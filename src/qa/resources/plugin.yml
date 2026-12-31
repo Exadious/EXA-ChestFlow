@@ -3,3 +3,6 @@ version: '1'
 main: de.exadious.chestflow.qa.RealPaperHarness
 api-version: '26.3'
 depend: [EXA-ChestFlow]
+commands:
+  qa-perm:
+    usage: /qa-perm <test-player> <chestflow-permission> <true|false|unset>

@@ -45,6 +45,17 @@ public final class RealPaperHarness extends JavaPlugin {
     private Object chest,craft;
     private Block hopper,input,output,incoming;
     private int passes;
+    private final Map<UUID,org.bukkit.permissions.PermissionAttachment> qaPermissions=new HashMap<>();
+    @Override public boolean onCommand(org.bukkit.command.CommandSender sender,org.bukkit.command.Command command,String label,String[] args){
+        if(!"permission-client".equals(System.getProperty("chestflow.qa.phase"))||!(sender instanceof org.bukkit.command.ConsoleCommandSender)
+                ||args.length!=3||!Set.of("QAOwning","QAVisitor").contains(args[0])||!args[1].matches("chestflow[.][a-z0-9.]+")
+                ||!Set.of("true","false","unset").contains(args[2]))return false;
+        org.bukkit.entity.Player player=Bukkit.getPlayerExact(args[0]);if(player==null)return false;
+        var attachment=qaPermissions.computeIfAbsent(player.getUniqueId(),id->player.addAttachment(this));
+        if(args[2].equals("unset"))attachment.unsetPermission(args[1]);else attachment.setPermission(args[1],Boolean.parseBoolean(args[2]));
+        getLogger().info("QA PERMISSION "+args[0]+" "+args[1]+" "+args[2]+" effective="+player.hasPermission(args[1]));
+        return true;
+    }
     @Override public void onEnable(){getServer().getScheduler().runTaskLater(this,this::begin,20);}
     private Object field(Object o,String name)throws Exception{Field f=o.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(o);}
     private void set(Object o,String name,Object v)throws Exception{Field f=o.getClass().getDeclaredField(name);f.setAccessible(true);f.set(o,v);}
@@ -102,6 +113,7 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("feature-lifecycle")){featurePhase(w);return;}
             if(phase.equals("block-protection")){blockProtectionPhase(w);return;}
             if(phase.equals("silk-life")){silkLifePhase(w);return;}
+            if(phase.equals("permission-client")){getLogger().info("QA READY PERMISSION_CLIENT");return;}
             if(phase.equals("pages")){pagesPhase(w);return;}
             if(phase.equals("furnace")){furnacePhase(w);return;}
             if(phase.equals("filter-overflow")){filterOverflowPhase(w);return;}
@@ -179,6 +191,7 @@ public final class RealPaperHarness extends JavaPlugin {
                 check(count(virtual(chest),Material.STONE)==saved,"Virtual item snapshot restored exactly");
                 check(((Set<?>)field(chest,"nodes")).size()==2,"Cross-world virtual nodes restored");
                 check(count(inv(w.getBlockAt(1,79,1)),Material.STONE)+saved==15,"Total stone conservation after restart");
+                check(count(virtual(chest),Material.OAK_SIGN)==12,"All twelve hopper-inserted signs survive actual clean restart");
                 check(Bukkit.dispatchCommand(Bukkit.getConsoleSender(),"chestflow version"),"Console version command");
                 getLogger().info("QA COMPLETE PHASE2 "+passes);
                 Bukkit.shutdown();return;
@@ -1687,7 +1700,16 @@ public final class RealPaperHarness extends JavaPlugin {
             check(count(inv(incoming),Material.STONE)==0,"Actual native hopper moves into virtual network");
             check(moved>0&&left+moved==15,"Authorized hopper transfers without loss or duplication");
             check(count(inv(input),Material.OAK_LOG)==0&&count(inv(output),Material.OAK_PLANKS)==12,"Real Paper recipe converts three logs to twelve planks");
-            grant(hopper,CHEST,false);grant(incoming,CHEST,false);
+            grant(hopper,CHEST,false);
+            inv(incoming).setItem(0,new ItemStack(Material.OAK_SIGN,12));
+            Bukkit.getScheduler().runTaskLater(this,this::finishSignPhase,130);
+        }catch(Throwable e){fail(e);}
+    }
+    private void finishSignPhase(){
+        try{
+            check(count(inv(incoming),Material.OAK_SIGN)==0&&count(virtual(chest),Material.OAK_SIGN)==12,"Actual native hopper conserves all twelve signs entering linked storage");
+            check(count(inv(hopper),Material.OAK_SIGN)==0&&count(inv(hopper.getWorld().getBlockAt(1,80,1)),Material.OAK_SIGN)==0,"No signs enter unauthorized output or physical linked chest");
+            grant(incoming,CHEST,false);
             long start=System.nanoTime();Inventory a=Bukkit.createInventory(null,54),b=Bukkit.createInventory(null,54);a.setItem(0,new ItemStack(Material.STONE,64));
             Class<?> ops=plugin.getClass().getClassLoader().loadClass("de.exadious.chestflow.InventoryOps");Method transfer=ops.getDeclaredMethod("transfer",Inventory.class,Inventory.class,int.class,java.util.function.Predicate.class,ItemStack.class);transfer.setAccessible(true);java.util.function.Predicate<ItemStack> all=x->true;
             for(int i=0;i<1000;i++){transfer.invoke(null,a,b,1,all,null);transfer.invoke(null,b,a,1,all,null);}

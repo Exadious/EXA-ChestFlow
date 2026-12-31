@@ -30,3 +30,29 @@ jobs:
       - run: RUN_PAPER_QA_EULA=true scripts/block-qa.sh
       - run: RUN_PAPER_QA_EULA=true scripts/persistence-qa.sh
       - run: RUN_PAPER_QA_EULA=true scripts/migration-qa.sh
+      - name: Native test runtime and pinned protection plugins
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/chestflow-paper" "$RUNNER_TEMP/chestflow-protection"
+          curl -fsSL --retry 2 -A 'EXA-ChestFlow-QA/1.0 (https://github.com/Exadious/EXA-ChestFlow)' https://fill-data.papermc.io/v1/objects/4f241ca112ac83c862ef6ccb06fa9b6f89a2e65a3ca20d0d3e0ab90815683a80/paper-26.3-278.jar -o "$RUNNER_TEMP/chestflow-paper/paper.jar"
+          cd "$RUNNER_TEMP/chestflow-paper"
+          echo '4f241ca112ac83c862ef6ccb06fa9b6f89a2e65a3ca20d0d3e0ab90815683a80 paper.jar' | sha256sum -c -
+          java -Dpaperclip.patchonly=true -jar paper.jar
+          cd "$RUNNER_TEMP/chestflow-protection"
+          curl -fsSL --retry 2 https://cdn.modrinth.com/data/DKY9btbd/versions/dsmlZDF4/worldguard-bukkit-7.0.22.jar -o worldguard.jar
+          curl -fsSL --retry 2 https://cdn.modrinth.com/data/1u6JkXh5/versions/YFnqiUlL/worldedit-bukkit-7.4.6.jar -o worldedit.jar
+          echo '63cd44720f57312dc23bdeddab8996c4a9453f977ed7fece546fedb916e42291 worldguard.jar' | sha256sum -c -
+          echo 'e0ce67d870ad1fef8a40dd9d7926360caf3bb44722438545d6b20b55f82a0c91 worldedit.jar' | sha256sum -c -
+      - name: Native multiplayer, protection and permission QA
+        shell: bash
+        env:
+          RUN_PAPER_QA_EULA: 'true'
+        run: |
+          set -euo pipefail
+          jars=(build/libs/EXA-ChestFlow-1*.jar)
+          test "${#jars[@]}" = 1
+          args=(--paper-runtime "$RUNNER_TEMP/chestflow-paper" --plugin "${jars[0]}" --worldguard "$RUNNER_TEMP/chestflow-protection/worldguard.jar" --worldedit "$RUNNER_TEMP/chestflow-protection/worldedit.jar")
+          python3 scripts/client-protection-qa.py "${args[@]}"
+          python3 scripts/silk-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
+          python3 scripts/permissions-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar

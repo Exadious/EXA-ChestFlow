@@ -9,7 +9,7 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 | Create via commands, signs, named tags | Implemented; actual allowed/denied command-and-right-click linking verified; sign and named-tag interaction still need specific tests |
 | Unlink/deletion, rename, sorting | Implemented with safety changes; deletion requires empty contents |
 | Owner-wide trust, named parties, invite/accept | Implemented; per-network selected scope, paginated owner/member/invitation GUI and actual native two-client acceptance, selective access, revocation and independent grant tests; creation/deletion remain command-based |
-| Group browsing, pagination and search parameter | Implemented; no live client test |
+| Group browsing, pagination and search parameter | Implemented; native alphabetical menu and owner label, remote/menu permission isolation and revoked remote-view closure tested; exhaustive search and pagination cases pending |
 | Recipe editor, shaped/shapeless automation, remainders | Implemented; atomic per-group minimum-output batches, bounded scheduler work; default exact matching plus optional registered material/item-type/exact choices and fixed result |
 | Hopper input/output, explicit authorized ports | Implemented with Paper search event, page selection, bounded per-network boosted mode and safe fallback; see QA report |
 | Filters exact/type, allow/deny and frame/filter editor | Implemented; named material groups, supported tag catalog and fail-closed stable bindings also implemented; all family combinations and live editor/protection UI remain unqualified |

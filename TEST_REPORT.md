@@ -1,3 +1,31 @@
+# Test report — 1.0.0-alpha.21
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `80d28128b5722810313d3d1d476d08cd84cd51f77381d739d26169420db4efef` (183,342 bytes).
+
+## Reproduced defect and verified issue work
+
+- Reference #46: a MockBukkit regression against the exact Alpha 20 source demonstrated that a player denied remote opening could still open a virtual storage Holder by clicking the browse menu. Alpha 21 separates browse and remote permission on every menu-open path, checks current view/catalog/menu/remote permission before deferred navigation, tracks remote views per player and cancels item movement immediately on revocation. A periodic view check closes already-open remote storage, page selectors, recipe and management views. Actual connected clients proved direct/menu denial, local chest and local management-page routes still available, permitted remote open, revoked storage/page/recipe views closed, and revoked menu permission preventing a browse click. The MockBukkit test additionally checks immediate cancelled click on a revoked remote view and queued navigation after view close.
+- References #19, #28, #80 and #102: native client browse order for __sort, _fur_input and i_cobblestone; deterministic case-insensitive name/owner/id order and labels distinguish foreign owners. Actual permission attachments: configured chest cap 1, greatest positive numeric grant 3 (denied 5 ignored), independent owner/visitor counts and existing-network node addition at cap. AutoCraft default cap 1 and independent numeric grant 2; further new group denied. Nonnegative link-distance configuration already restricts new links to same world.
+- Reference #21: twelve oak signs moved by an actual authorized native hopper into a linked chest network, none left in source or appearing in the raw physical linked chest/unauthorized output. Actual clean restart retained all twelve signs. Other stacking plugins remain unqualified.
+- Opt-in GitHub Paper QA workflow now includes all three native client scripts using pinned runtime and WorldGuard/WorldEdit downloads. New console permission attachment command is restricted to the test-only QA JAR, isolated phase and test player names; never install QA JAR on a live server.
+
+## Actual tests
+
+- Clean Gradle build: **78 JUnit/MockBukkit tests passed**, no failures, errors or skips.
+- **39 new actual native permission/limit assertions**, **71 native two-client/WorldGuard assertions**, **12 block protection** and **16 Silk Touch/client protection** assertions, all exit zero. Native protocol clients are not graphical renderers.
+- **27 feature/display lifecycle**, **22 persistence-failure**, **19 Copper Golem lifecycle** assertions repeated, all passed.
+- **41 depot/restart/scale assertions** (25/4/12), 128 networks and 256 hoppers; 16,384 items conserved without starvation. 101 recent positive tick samples per window: baseline p50/95/99 1.311/4.487/10.611 ms, average 2.340 ms; loaded 1.041/7.043/8.363 ms, average 2.406 ms. Synthetic isolated workload, not production TPS qualification.
+- **168 normal actual Paper assertions** across thirteen starts (10/7/13/4/14/7/15/16/10/12/16/19/25; three new sign assertions), including exact abrupt-stop/quarantine checksum comparison; 2,000 transfer micro-benchmark 27.34 ms including harness. **27 migration/restart assertions**, all passed.
+- Total **442 actual Paper assertions** and **78 unit/MockBukkit tests**; exact production/QA JAR digests unchanged across the full regression run. All disposable test worlds; no production data.
+
+## Remaining release gates
+
+Physical double-chest linking remains deliberately unsupported. Full graphical clients and broad GUI paths, exhaustive permission combinations, direct CraftBook and arbitrary third-party integrations, every historical migration backup, special/dynamic recipes, long-duration blocked-crafter memory profiling and large mixed-player load, full original issue parity, upstream Paper platform dependency advisories and whole-world save/crash atomicity remain open.
+
+**Decision:** alpha/pre-release only. Test in backed-up isolated worlds. Never install the QA JAR on a live server. Hosted build/release must be checked after publication; the opt-in Paper workflow remains a manually triggered test.
+
+---
+
 # Test report — 1.0.0-alpha.20
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `21fb0d29ac78f8f2550227c82b2c4628e56fd33c1ad116f895f66b86859257f3` (181,288 bytes).

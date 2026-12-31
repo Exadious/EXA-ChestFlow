@@ -64,12 +64,14 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     private final Map<Network.Node,UUID> displays=new HashMap<>();
     private final Map<Network.Node,Long> displayDue=new HashMap<>();
     private boolean rebuild=true;
+    private record RemoteView(Inventory inventory,Network.Kind kind){}
+    private final Map<UUID,RemoteView> remoteViews=new HashMap<>();
     enum MenuType { HUB, RECIPE, FILTER, PARTY, PARTY_DETAIL, PARTY_MEMBERS, PARTY_NETWORKS, PAGES, MANAGE, MEMBERS }
     enum PartyRole { NONE, INVITED, MEMBER, OWNER }
     static final class Editor implements InventoryHolder {
         final MenuType type;final UUID player,network;final Network.Kind kind;Inventory inv;
         final Map<Integer,UUID> entries=new HashMap<>(); int page; String query="";
-        final Set<UUID> listedMembers=new HashSet<>(); boolean wasPublic,remoteManagement;
+        final Set<UUID> listedMembers=new HashSet<>(); boolean wasPublic,remoteView;
         UUID partyId; Party.Scope partyScope; PartyRole partyRole;
         final Map<UUID,PartyRole> partyRoles=new HashMap<>(); final Set<UUID> selectedNetworks=new HashSet<>();
         Network.Node filterNode; String filterToken; final Filters.Rule[] filterRules=new Filters.Rule[8];
@@ -404,19 +406,46 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     public void piston(BlockPistonExtendEvent e){for(Block b:e.getBlocks())if(catalog.blocks.containsKey(Network.Node.of(b))){e.setCancelled(true);return;}}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void piston(BlockPistonRetractEvent e){for(Block b:e.getBlocks())if(catalog.blocks.containsKey(Network.Node.of(b))){e.setCancelled(true);return;}}
-    private void open(Player p,Network n){
-        if(n.kind==Network.Kind.CHEST){openPage(p,n,0);}
-        else recipeEditor(p,n);
+    private boolean mayOpen(Player p,Network n,boolean remote){
+        return n!=null&&catalog.groups.get(n.id)==n&&access(p,n)&&(!remote||allowed(p,n.kind,"remote"));
     }
-    private void openPage(Player p,Network n,int page){
-        if(catalog.groups.get(n.id)!=n||!access(p,n)||n.kind!=Network.Kind.CHEST||n.page(page)==null){notFound(p);return;}
-        InventoryView view=p.openInventory(n.page(page));if(view!=null)updateNetworkTitle(view,n);
+    private boolean viewAccess(Player p,Network n,Inventory inv){
+        RemoteView tracked=remoteViews.get(p.getUniqueId());
+        return mayOpen(p,n,tracked!=null&&tracked.inventory()==inv);
     }
-    private void pageMenu(Player p,Network n){
-        if(catalog.groups.get(n.id)!=n||!access(p,n)||n.kind!=Network.Kind.CHEST){notFound(p);return;}
-        Editor h=new Editor(MenuType.PAGES,p,n,n.kind);h.inv=Bukkit.createInventory(h,9,Component.text("ChestFlow | "+n.name+" pages"));
+    private InventoryView openTracked(Player p,Inventory inv,Network n,boolean remote){
+        if(!mayOpen(p,n,remote)){notFound(p);return null;}
+        InventoryView view=p.openInventory(inv);
+        if(view!=null&&p.getOpenInventory().getTopInventory()==inv){
+            if(remote)remoteViews.put(p.getUniqueId(),new RemoteView(inv,n.kind));else remoteViews.remove(p.getUniqueId());
+        }
+        return view;
+    }
+    private void closeRemoteDenied(){
+        for(var entry:new ArrayList<>(remoteViews.entrySet())){
+            Player p=Bukkit.getPlayer(entry.getKey());RemoteView view=entry.getValue();
+            if(p==null||p.getOpenInventory().getTopInventory()!=view.inventory()){remoteViews.remove(entry.getKey(),view);continue;}
+            if(!allowed(p,view.kind(),"remote"))p.closeInventory();
+        }
+    }
+    private void closeIfCurrent(Player p,Inventory inv){
+        Bukkit.getScheduler().runTask(this,()->{if(p.getOpenInventory().getTopInventory()==inv)p.closeInventory();});
+    }
+    private void open(Player p,Network n){open(p,n,false);}
+    private void open(Player p,Network n,boolean remote){
+        if(n.kind==Network.Kind.CHEST){openPage(p,n,0,remote);}
+        else recipeEditor(p,n,remote);
+    }
+    private void openPage(Player p,Network n,int page,boolean remote){
+        if(!mayOpen(p,n,remote)||n.kind!=Network.Kind.CHEST||n.page(page)==null){notFound(p);return;}
+        InventoryView view=openTracked(p,n.page(page),n,remote);if(view!=null)updateNetworkTitle(view,n);
+    }
+    private void pageMenu(Player p,Network n){pageMenu(p,n,false);}
+    private void pageMenu(Player p,Network n,boolean remote){
+        if(!mayOpen(p,n,remote)||n.kind!=Network.Kind.CHEST){notFound(p);return;}
+        Editor h=new Editor(MenuType.PAGES,p,n,n.kind);h.remoteView=remote;h.inv=Bukkit.createInventory(h,9,Component.text("ChestFlow | "+n.name+" pages"));
         for(int i=0;i<n.pageCount();i++){long used=Arrays.stream(n.page(i).getStorageContents()).filter(x->!InventoryOps.empty(x)).count();h.inv.setItem(i,icon(Material.CHEST,"Page "+(i+1)+" / "+n.pageCount()+" ("+used+"/54)"));}
-        p.openInventory(h.inv);
+        openTracked(p,h.inv,n,remote);
     }
     private int configuredPageLimit(){return Math.max(1,Math.min(Network.MAX_PAGES,getConfig().getInt("limits.storage-pages",8)));}
     @SuppressWarnings("deprecation") // Bukkit's view setter is still the supported update for an already created chest.
@@ -425,13 +454,13 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         String title="ChestFlow | "+n.name+(n.pageCount()>1?" ("+(page+1)+"/"+n.pageCount()+")":"")+(n.hopperRate>1?" [x"+n.hopperRate+"]":"");
         try{if(!view.getTitle().equals(title))view.setTitle(title);}catch(RuntimeException ex){getLogger().fine("Client view title update unavailable");}
     }
-    private void recipeEditor(Player p,Network n){
-        if(!n.own(p)){denied(p);return;}
-        Editor h=new Editor(MenuType.RECIPE,p,n,n.kind);
+    private void recipeEditor(Player p,Network n,boolean remote){
+        if(!mayOpen(p,n,remote)||!n.own(p)){denied(p);return;}
+        Editor h=new Editor(MenuType.RECIPE,p,n,n.kind);h.remoteView=remote;
         h.inv=Bukkit.createInventory(h,27,Component.text("Recipe | "+n.name));
         for(int i=0;i<9;i++)if(!InventoryOps.empty(n.recipe[i]))h.inv.setItem(i,n.recipe[i].clone());
         h.inv.setItem(22,icon(Material.LIME_DYE,"Save ghost recipe"));h.inv.setItem(26,icon(Material.BARRIER,"Cancel"));
-        p.openInventory(h.inv);
+        openTracked(p,h.inv,n,remote);
     }
 
     private boolean mayEditFilter(Player p,Block b){
@@ -531,17 +560,30 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
 
     private void hub(Player p,Network.Kind kind){hub(p,kind,0,"");}
     private void hub(Player p,Network.Kind kind,int page,String query){
+        if(!ready||quarantined||!enabled(kind)||!allowed(p,kind,"menu")){denied(p);return;}
         Editor h=new Editor(MenuType.HUB,p,null,kind);
         h.inv=Bukkit.createInventory(h,54,Component.text(kind==Network.Kind.CHEST?"ChestFlow networks":"ChestFlow crafting"));
-        var relevant=catalog.groups.values().stream().filter(n->n.kind==kind&&access(p,n)&&n.name.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))).sorted(java.util.Comparator.comparing(g->g.name.toLowerCase(Locale.ROOT))).toList();
+        var relevant=catalog.groups.values().stream().filter(n->n.kind==kind&&access(p,n)&&n.name.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))).sorted(java.util.Comparator.comparing((Network g)->g.name,String.CASE_INSENSITIVE_ORDER).thenComparing(g->g.owner).thenComparing(g->g.id)).toList();
         h.query=query;h.page=Math.max(0,Math.min(page,Math.max(0,(relevant.size()-1)/45)));
         int slot=0;for(int j=h.page*45;j<Math.min(relevant.size(),(h.page+1)*45);j++){
-            Network n=relevant.get(j);h.entries.put(slot,n.id);h.inv.setItem(slot++,icon(kind==Network.Kind.CHEST?Material.CHEST:Material.CRAFTING_TABLE,n.name+" ("+n.nodes.size()+")"));
+            Network n=relevant.get(j);h.entries.put(slot,n.id);h.inv.setItem(slot++,icon(kind==Network.Kind.CHEST?Material.CHEST:Material.CRAFTING_TABLE,(n.owner.equals(p.getUniqueId())?n.name:localName(n.owner)+": "+n.name)+" ("+n.nodes.size()+")"+(!allowed(p,kind,"remote")?menuText(" - local only"," - nur vor Ort"):"")));
         }
         if(h.page>0)h.inv.setItem(45,icon(Material.ARROW,"Previous page"));
         if((h.page+1)*45<relevant.size())h.inv.setItem(53,icon(Material.ARROW,"Next page"));
         h.inv.setItem(49,icon(Material.PAPER,"Page "+(h.page+1)));
         p.openInventory(h.inv);
+    }
+    private void hubClick(Player p,Editor ed,int slot,InventoryClickEvent e){
+        if(e.getClick()!=ClickType.LEFT)return;
+        laterView(p,()->{
+            if(p.getOpenInventory().getTopInventory()!=ed.inv)return;
+            if(!enabled(ed.kind)||!allowed(p,ed.kind,"menu")){p.closeInventory();return;}
+            if(slot==45&&ed.page>0){hub(p,ed.kind,ed.page-1,ed.query);return;}
+            if(slot==53&&!InventoryOps.empty(ed.inv.getItem(53))){hub(p,ed.kind,ed.page+1,ed.query);return;}
+            Network n=catalog.groups.get(ed.entries.get(slot));
+            if(n!=null&&n.kind==ed.kind&&mayOpen(p,n,true))open(p,n,true);
+            else if(n!=null)denied(p);
+        });
     }
     private boolean mayManage(Player p,Network n,boolean remote){
         return n!=null&&catalog.groups.get(n.id)==n&&n.own(p)&&access(p,n)&&allowed(p,n.kind,"members")&&(!remote||allowed(p,n.kind,"remote"));
@@ -549,7 +591,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     private String menuText(String en,String de){return getConfig().getString("language","en").equalsIgnoreCase("de")?de:en;}
     private void management(Player p,Network n,boolean remote){
         if(!mayManage(p,n,remote)){denied(p);return;}
-        Editor h=new Editor(MenuType.MANAGE,p,n,n.kind);h.remoteManagement=remote;h.wasPublic=n.publiclyAccessible;
+        Editor h=new Editor(MenuType.MANAGE,p,n,n.kind);h.remoteView=remote;h.wasPublic=n.publiclyAccessible;
         h.inv=Bukkit.createInventory(h,27,Component.text(menuText("Manage | ","Verwalten | ")+n.name));
         h.inv.setItem(10,icon(Material.PLAYER_HEAD,menuText("Direct members: ","Direkte Mitglieder: ")+n.members.size()));
         h.inv.setItem(12,icon(n.publiclyAccessible?Material.LIME_DYE:Material.GRAY_DYE,n.publiclyAccessible?
@@ -558,11 +600,11 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         h.inv.setItem(16,icon(n.kind==Network.Kind.CHEST?Material.CHEST:Material.CRAFTING_TABLE,n.kind==Network.Kind.CHEST?
                 menuText("Storage pages","Speicherseiten"):menuText("Edit recipe","Rezept bearbeiten")));
         h.inv.setItem(26,icon(Material.BARRIER,menuText("Close","Schließen")));
-        p.openInventory(h.inv);
+        openTracked(p,h.inv,n,remote);
     }
     private void memberMenu(Player p,Network n,boolean remote,int page){
         if(!mayManage(p,n,remote)){denied(p);return;}
-        Editor h=new Editor(MenuType.MEMBERS,p,n,n.kind);h.remoteManagement=remote;h.listedMembers.addAll(n.members);
+        Editor h=new Editor(MenuType.MEMBERS,p,n,n.kind);h.remoteView=remote;h.listedMembers.addAll(n.members);
         // No name/skin lookup over the network. Existing offline grants are
         // revocable by UUID even when the local profile cache has no name.
         Map<UUID,String> names=new HashMap<>();
@@ -582,7 +624,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(h.page>0)h.inv.setItem(45,icon(Material.ARROW,menuText("Previous page","Vorherige Seite")));
         h.inv.setItem(49,icon(Material.BARRIER,menuText("Back","Zurück")+" ("+(h.page+1)+")"));
         if((h.page+1)*45<ids.size())h.inv.setItem(53,icon(Material.ARROW,menuText("Next page","Nächste Seite")));
-        p.openInventory(h.inv);
+        openTracked(p,h.inv,n,remote);
     }
     private void manageClick(Player p,Editor ed,int slot,InventoryClickEvent e){
         // Ghost controls are activated only by an ordinary left click. All item
@@ -591,20 +633,20 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         laterView(p,()->{
             if(p.getOpenInventory().getTopInventory()!=ed.inv)return;
             Network n=catalog.groups.get(ed.network);
-            if(!mayManage(p,n,ed.remoteManagement)){p.closeInventory();return;}
+            if(!mayManage(p,n,ed.remoteView)){p.closeInventory();return;}
             try{
                 if(ed.type==MenuType.MANAGE){
-                    if(slot==10)memberMenu(p,n,ed.remoteManagement,0);
+                    if(slot==10)memberMenu(p,n,ed.remoteView,0);
                     else if(slot==12){
                         if(n.publiclyAccessible==ed.wasPublic){n.publiclyAccessible=!ed.wasPublic;closeRevoked(n);structural();}
-                        management(p,n,ed.remoteManagement);
+                        management(p,n,ed.remoteView);
                     }else if(slot==16){
-                        if(n.kind==Network.Kind.CHEST)pageMenu(p,n);else recipeEditor(p,n);
+                        if(n.kind==Network.Kind.CHEST)pageMenu(p,n,ed.remoteView);else recipeEditor(p,n,ed.remoteView);
                     }else if(slot==26)p.closeInventory();
                 }else {
-                    if(slot==45&&ed.page>0){memberMenu(p,n,ed.remoteManagement,ed.page-1);return;}
-                    if(slot==49){management(p,n,ed.remoteManagement);return;}
-                    if(slot==53&&!InventoryOps.empty(ed.inv.getItem(53))){memberMenu(p,n,ed.remoteManagement,ed.page+1);return;}
+                    if(slot==45&&ed.page>0){memberMenu(p,n,ed.remoteView,ed.page-1);return;}
+                    if(slot==49){management(p,n,ed.remoteView);return;}
+                    if(slot==53&&!InventoryOps.empty(ed.inv.getItem(53))){memberMenu(p,n,ed.remoteView,ed.page+1);return;}
                     UUID id=ed.entries.get(slot);
                     if(id==null||id.equals(n.owner))return;
                     boolean wasMember=ed.listedMembers.contains(id);
@@ -614,7 +656,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
                         if(wasMember)n.members.remove(id);else n.members.add(id);
                         closeRevoked(n);structural();
                     }
-                    memberMenu(p,n,ed.remoteManagement,ed.page);
+                    memberMenu(p,n,ed.remoteView,ed.page);
                 }
             }catch(IllegalArgumentException ex){p.closeInventory();p.sendMessage("ChestFlow: "+ex.getMessage());}
         });
@@ -880,23 +922,27 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(!ready)return;
         if(top.getHolder() instanceof Network.Holder h){
             Network n=catalog.groups.get(h.id);
-            if(n==null||!n.containsPage(top)||!access(p,n)){e.setCancelled(true);Bukkit.getScheduler().runTask(this,()->p.closeInventory());}
+            if(n==null||!n.containsPage(top)||!viewAccess(p,n,top)){e.setCancelled(true);closeIfCurrent(p,top);}
             else changed();return;
         }
         if(!(top.getHolder() instanceof Editor ed))return;
         e.setCancelled(true);if(!ed.player.equals(p.getUniqueId()))return;
+        if(ed.remoteView&&!allowed(p,ed.kind,"remote")){closeIfCurrent(p,top);return;}
         int slot=e.getRawSlot();
         if(slot<0||slot>=top.getSize())return;
-        if(ed.type==MenuType.HUB){
-            if(slot==45&&ed.page>0){laterView(p,()->hub(p,ed.kind,ed.page-1,ed.query));return;}if(slot==53){laterView(p,()->hub(p,ed.kind,ed.page+1,ed.query));return;}
-            Network n=catalog.groups.get(ed.entries.get(slot));if(n!=null&&access(p,n))laterView(p,()->{if(access(p,n))open(p,n);});
+        if(ed.type==MenuType.HUB){hubClick(p,ed,slot,e);
         }else if(ed.type==MenuType.PAGES){
-            Network n=catalog.groups.get(ed.network);if(n!=null&&access(p,n)&&slot<n.pageCount())laterView(p,()->openPage(p,n,slot));
+            if(e.getClick()==ClickType.LEFT)laterView(p,()->{
+                if(p.getOpenInventory().getTopInventory()!=ed.inv)return;
+                Network n=catalog.groups.get(ed.network);
+                if(!mayOpen(p,n,ed.remoteView)){p.closeInventory();return;}
+                if(slot<n.pageCount())openPage(p,n,slot,ed.remoteView);
+            });
         }else if(partyMenu(ed.type)){partyClick(p,ed,slot,e);
         }else if(ed.type==MenuType.MANAGE||ed.type==MenuType.MEMBERS){manageClick(p,ed,slot,e);
         }else if(ed.type==MenuType.FILTER){editFilterClick(p,ed,slot,e);
         }else if(ed.type==MenuType.RECIPE){
-            Network n=catalog.groups.get(ed.network);if(n==null||!access(p,n)||!n.own(p)){Bukkit.getScheduler().runTask(this,()->p.closeInventory());return;}
+            Network n=catalog.groups.get(ed.network);if(!mayOpen(p,n,ed.remoteView)||!n.own(p)){closeIfCurrent(p,top);return;}
             if(slot<9){ItemStack held=e.getCursor();top.setItem(slot,InventoryOps.empty(held)?null:InventoryOps.withAmount(held,1));}
             else if(slot==22){
                 ItemStack[] matrix=Arrays.copyOf(InventoryOps.copy(top.getContents()),9);
@@ -915,10 +961,10 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(!ready)return;
         InventoryHolder h=e.getView().getTopInventory().getHolder();
         if(h instanceof Editor)e.setCancelled(true);
-        if(h instanceof Network.Holder nh){Network n=catalog.groups.get(nh.id);if(!(e.getWhoClicked() instanceof Player p)||n==null||!n.containsPage(e.getView().getTopInventory())||!access(p,n))e.setCancelled(true);else changed();}
+        if(h instanceof Network.Holder nh){Network n=catalog.groups.get(nh.id);if(!(e.getWhoClicked() instanceof Player p)||n==null||!n.containsPage(e.getView().getTopInventory())||!viewAccess(p,n,e.getView().getTopInventory())){e.setCancelled(true);if(e.getWhoClicked() instanceof Player deniedPlayer)closeIfCurrent(deniedPlayer,e.getView().getTopInventory());}else changed();}
     }
-    @EventHandler public void quit(PlayerQuitEvent e){pending.remove(e.getPlayer().getUniqueId());pendingPorts.remove(e.getPlayer().getUniqueId());pendingGolems.remove(e.getPlayer().getUniqueId());pendingCarts.remove(e.getPlayer().getUniqueId());pendingDepots.remove(e.getPlayer().getUniqueId());pendingFilters.remove(e.getPlayer().getUniqueId());pendingFurnaces.remove(e.getPlayer().getUniqueId());}
-    @EventHandler public void close(InventoryCloseEvent e){if(e.getInventory().getHolder() instanceof Network.Holder)changed();}
+    @EventHandler public void quit(PlayerQuitEvent e){remoteViews.remove(e.getPlayer().getUniqueId());pending.remove(e.getPlayer().getUniqueId());pendingPorts.remove(e.getPlayer().getUniqueId());pendingGolems.remove(e.getPlayer().getUniqueId());pendingCarts.remove(e.getPlayer().getUniqueId());pendingDepots.remove(e.getPlayer().getUniqueId());pendingFilters.remove(e.getPlayer().getUniqueId());pendingFurnaces.remove(e.getPlayer().getUniqueId());}
+    @EventHandler public void close(InventoryCloseEvent e){RemoteView tracked=remoteViews.get(e.getPlayer().getUniqueId());if(tracked!=null&&tracked.inventory()==e.getInventory())remoteViews.remove(e.getPlayer().getUniqueId(),tracked);if(e.getInventory().getHolder() instanceof Network.Holder)changed();}
 
     private NamespacedKey portKey(Network n){return new NamespacedKey(this,"port-"+n.id);}
     private boolean authorizedPort(Block b,Network network){
@@ -1425,6 +1471,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     private void tick(){
         observePersistenceFault();if(!ready)return;
         tick++;
+        if(tick%10==0&&!remoteViews.isEmpty())closeRemoteDenied();
         if(rebuild||work.isEmpty()){work.clear();work.addAll(catalog.blocks.keySet());rebuild=false;}
         int budget=Math.max(1,getConfig().getInt("work-per-tick",64));int count=Math.min(budget,work.size());
         int craftBudget=Math.max(64,Math.min(1024,getConfig().getInt("craft-batch-work-budget",64)));
@@ -1583,7 +1630,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         for(Player p:Bukkit.getOnlinePlayers()){
             InventoryView view=p.getOpenInventory();Inventory top=view==null?null:view.getTopInventory();
             InventoryHolder h=top==null?null:top.getHolder();
-            if(h instanceof Editor ed&&n.id.equals(ed.network)&&(!access(p,n)||ed.type==MenuType.RECIPE&&!n.own(p)||(ed.type==MenuType.MANAGE||ed.type==MenuType.MEMBERS)&&!mayManage(p,n,ed.remoteManagement)))p.closeInventory();
+            if(h instanceof Editor ed&&n.id.equals(ed.network)&&(!access(p,n)||ed.type==MenuType.RECIPE&&!n.own(p)||(ed.type==MenuType.MANAGE||ed.type==MenuType.MEMBERS)&&!mayManage(p,n,ed.remoteView)))p.closeInventory();
         }
     }
     private void reloadSettings(){
@@ -1677,7 +1724,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
                     n.resize(count);for(var viewer:n.viewers())updateNetworkTitle(viewer.getOpenInventory(),n);structural();tell(p,"Storage: "+(n.pageCount()*54)+" slots.","Speicher: "+(n.pageCount()*54)+" Plätze.");return true;
                 }
                 if(n==null||!allowed(p,kind,"remote")||!access(p,n)){notFound(p);return true;}
-                if(listing)pageMenu(p,n);else openPage(p,n,Integer.parseInt(args[1])-1);
+                if(listing)pageMenu(p,n,true);else openPage(p,n,Integer.parseInt(args[1])-1,true);
                 return true;
             }
             if(sub.equals("furnace")){
@@ -1773,7 +1820,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             }else n=resolve(p,kind,CommandWords.join(args,1,args.length));
             if(sub.equals("manage")){management(p,n,true);return true;}
             if(sub.equals("open")){
-                if(n==null||!allowed(p,kind,"remote")||!access(p,n)){notFound(p);return true;}open(p,n);return true;
+                if(n==null||!allowed(p,kind,"remote")||!access(p,n)){notFound(p);return true;}open(p,n,true);return true;
             }
             if(n==null||!n.own(p)){notFound(p);return true;}
             switch(sub){

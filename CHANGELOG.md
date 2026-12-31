@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.21 (2026-12-31)
+
+- Fix reproduced remote-open permission bypass via the browse menu (reference #46). Remote permission checked on command and deferred GUI routes; already remotely opened storage and editors are tracked per viewer, closed on permission loss and reject item movement immediately. Local block interaction remains available.
+- Deterministic case-insensitive network ordering and owner labels, stale/closed browse and page-click guards; native player permission/limit regression suite (reference #19/#28/#80/#102).
+- Add native sign transfer and restart conservation regression (reference #21); include native multiplayer/protection/permission scenarios in opt-in Paper QA workflow.
+
 ## 1.0.0-alpha.20 (2026-12-31)
 
 - Extend party menu with paginated party/invitation lists, explicit owner/member detail screens, member and pending invite management, all/selected scope control and selected chest/crafting network access (reference issues #24/#35).
