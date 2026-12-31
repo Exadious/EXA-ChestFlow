@@ -26,8 +26,8 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 | Dynamic recipe choices, custom plugin-specific recipes | Optional registered shaped/shapeless item choices implemented with persistent key/result; special/predicate choices and arbitrary dynamic outcomes not qualified |
 | Multiword group management | Implemented; unambiguous or quoted/arrow rename, member/public/sort/remove/open and craft-batch commands tested with MockBukkit command dispatch |
 | Bulk member commands, legacy permission compatibility, every GUI path | Not complete |
-| Data integrity during concurrent clicks and automation | Same-server-thread planning and bounded scheduler; two real native protocol-777 clients shared second page, actual shift-click transfer and simultaneous extraction; broader graphical and load tests pending |
-| Shutdown and restart | Real Paper QA |
+| Data integrity during concurrent clicks and automation | Ordered synchronous structural checkpoint, periodic async snapshots, sticky writer failure quarantine; same-server-thread planning and bounded scheduler; two real native protocol-777 clients shared second page, actual shift-click transfer and simultaneous extraction; broader graphical and load tests pending |
+| Shutdown and restart | Real Paper QA; acknowledged structural snapshot before SIGKILL and live write-failure quarantine, exact prior state retained |
 | Forced interruption / whole-world item conservation | Dirty-run marker, exclusive process lock and quarantine implemented; whole-world conservation remains a mandatory unmet gate |
 | Scale and memory benchmarks | Micro-benchmark for transfers only; live server load and profiling pending |
 | Security / dependency checks | No runtime extra plugin dependencies; automated checks configured; review not a complete security audit |

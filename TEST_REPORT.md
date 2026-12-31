@@ -1,3 +1,29 @@
+# Test report — 1.0.0-alpha.14
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `063e8a7e3d57e41fdbcb803783fa576494c2f851c6165895483f637a0fce7492` (154,925 bytes).
+
+## Verified issue work
+
+- Ordered structural snapshots are committed before acknowledgement, using the same serialized writer as coalesced periodic snapshots. Earlier pending snapshots cannot overwrite a newer completed structural snapshot. A persistence fault is sticky; the plugin enters live quarantine when observed, blocks linked inventories, automation and ghost editors, preserves the dirty marker and does not retry uncertain writes. Clean shutdown flushes through that ordered writer and clears the marker only after termination; a still-running writer retains the state lock.
+- Actual Paper structural and periodic write-failure tests used a regular file as a blocking parent path in disposable worlds. Structural failure was not acknowledged; both faults froze linked inventories and a real authorized hopper. The last durable snapshot and blocker file remained intact, and the dirty marker stayed after shutdown; byte-for-byte comparison of previous snapshot also passed externally.
+- Actual abrupt-stop regression created and linked a fresh group with nine emeralds, verified its entire new node and contents from the disk snapshot immediately on returning from the structural checkpoint, and confirmed the same saved group/items during quarantine after isolated SIGKILL. This narrows the unsaved structural-node problem, not an atomic transaction with world/player saves.
+
+## Actual tests
+
+- Clean Gradle build: **67 JUnit/MockBukkit tests passed**, no failures/errors/skips. All 64 prior tests repeated plus ordered synchronous flush, sticky structural failure and asynchronous failure tests.
+- **15 actual persistence-failure assertions across two isolated starts** (8 structural, 7 periodic). Both server/script exit codes zero; last-durable bytes and dirty marker separately verified after each shutdown.
+- **161 normal actual Paper assertions across thirteen isolated starts**: 8, 6, 13, 4, 14, 7, 15, 16, 10, 12, 12 variants, 19 abrupt-stop preparation, 25 quarantine. Exact script exit zero, isolated SIGKILL 137, snapshot/marker checksums identical after quarantine.
+- **27 actual migration/restore assertions** across two isolated starts and **22 actual client/WorldGuard assertions** repeated with native protocol-777 test clients, WorldGuard 7.0.22, WorldEdit 7.4.6. Both suites exited zero. Total **225 actual Paper assertions** across all suites. No production data. 2,000 transfer operations in 31.25 ms including harness overhead. Not a TPS/multi-client benchmark.
+- Only the exact production JAR above is qualified. Persistence tests are reproducible with `scripts/persistence-qa.sh`.
+
+## Remaining release gates
+
+Full cross-file world/player/plugin atomicity and crash after vanilla save remain incomplete; do not remove quarantine marker without backup and reconciliation. Structural checkpoint waits can affect server tick latency, especially on slow storage; load qualification remains pending. Full graphical clients and editor paths, other protection plugins, CraftBook whole-cart collector, arbitrary dynamic/predicate recipes, real historical migration backups, multi-golem unload/death cases, XP and third-party compatibility remain unqualified. Paper platform dependency advisories still require review; none are bundled in ChestFlow. No claim is made that every upstream issue is fixed.
+
+**Decision:** alpha/pre-release only. Hosted CI must be checked after publication. Do not install the QA JAR in production.
+
+---
+
 # Test report — 1.0.0-alpha.13
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `85e229c9cbe1e9f1fa1018dda643d1753624623c95ed5e0181e9f41031cfe7c1` (153,116 bytes).

@@ -35,6 +35,7 @@ public final class RealPaperHarness extends JavaPlugin {
     private static final UUID PAGES_CRAFT_OUTPUT=UUID.fromString("4259f351-4d15-445b-bccc-666666666673");
     private static final UUID VARIANTS=UUID.fromString("4259f351-4d15-445b-bccc-666666666675");
     private static final UUID VARIANTS_SHAPELESS=UUID.fromString("4259f351-4d15-445b-bccc-666666666676");
+    private static final UUID STRUCTURAL=UUID.fromString("4259f351-4d15-445b-bccc-666666666677");
     private static final UUID BOOST=UUID.fromString("4259f351-4d15-445b-bccc-666666666674");
     private static final UUID OWNER=UUID.fromString("4259f351-4d15-445b-bccc-111111111111");
     private Plugin plugin;
@@ -89,6 +90,8 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("variants")){variantsPhase(w);return;}
             if(phase.equals("migration")){migrationPhase(w,false);return;}
             if(phase.equals("migration-restart")){migrationPhase(w,true);return;}
+            if(phase.equals("structural-failure")){persistenceFailurePhase(w,false);return;}
+            if(phase.equals("periodic-failure")){persistenceFailurePhase(w,true);return;}
             if(phase.equals("pages")){pagesPhase(w);return;}
             if(phase.equals("furnace")){furnacePhase(w);return;}
             if(phase.equals("filter-overflow")){filterOverflowPhase(w);return;}
@@ -124,11 +127,20 @@ public final class RealPaperHarness extends JavaPlugin {
                 check(Files.isRegularFile(plugin.getDataFolder().toPath().resolve("state.running")),"Persistent dirty-session marker present");
                 if(phase.equals("abrupt-stop")){
                     check((boolean)field(plugin,"ready")&&!(boolean)field(plugin,"quarantined"),"Clean predecessor allows normal start");
+                    Block fresh=w.getBlockAt(14,90,14);fresh.setType(Material.BARREL);
+                    Object newlyLinked=make(STRUCTURAL,"CHEST","QA Immediately Durable");attach(newlyLinked,fresh);
+                    virtual(newlyLinked).setItem(0,new ItemStack(Material.EMERALD,9));
+                    call(plugin,"structural",new Class<?>[0]);
+                    Constructor<?> constructor=catalog.getClass().getDeclaredConstructor();constructor.setAccessible(true);Object disk=constructor.newInstance();
+                    call(disk,"load",new Class<?>[]{Path.class},plugin.getDataFolder().toPath().resolve("state.yml"));
+                    Object restored=((Map<?,?>)field(disk,"groups")).get(STRUCTURAL);
+                    check(restored!=null&&count(virtual(restored),Material.EMERALD)==9&&((Set<?>)field(restored,"nodes")).size()==1,"Structural change and its contained items durable immediately before returning, without async wait");
                     // The launcher alone sends SIGKILL to this isolated process.
                     getLogger().info("QA READY FOR ABRUPT STOP");
                     return;
                 }
                 check((boolean)field(plugin,"quarantined")&&!(boolean)field(plugin,"ready"),"Unclean predecessor enters quarantine");
+                Object restoredImmediately=groups.get(STRUCTURAL);check(restoredImmediately!=null&&count(virtual(restoredImmediately),Material.EMERALD)==9&&((Set<?>)field(restoredImmediately,"nodes")).size()==1,"Immediately committed new node and its items known after SIGKILL");
                 incoming=w.getBlockAt(2,80,1);
                 check(incoming.getType()==Material.HOPPER,"Known physical hopper restored");
                 grant(incoming,CHEST,true);inv(incoming).setItem(0,new ItemStack(Material.EMERALD,5));
@@ -746,6 +758,44 @@ public final class RealPaperHarness extends JavaPlugin {
                     default -> throw new IllegalStateException("Unexpected QA stage");
                 }
             }catch(Throwable error){task[0].cancel();fail(error);}
+        },2,2);
+    }
+
+    private void persistenceFailurePhase(World w,boolean async)throws Exception{
+        Block target=w.getBlockAt(1,80,1),incoming=w.getBlockAt(1,81,1);
+        target.setType(Material.CHEST);incoming.setType(Material.HOPPER);w.getBlockAt(1,79,1).setType(Material.STONE);
+        Object n=make(CHEST,"CHEST","QA Last Durable");attach(n,target);grant(incoming,CHEST,true);virtual(n).setItem(0,new ItemStack(Material.EMERALD,10));
+        call(plugin,"structural",new Class<?>[0]);
+        Path data=plugin.getDataFolder().toPath().resolve("state.yml");byte[] last=Files.readAllBytes(data);
+        check(new String(last,java.nio.charset.StandardCharsets.UTF_8).contains(CHEST.toString()),"Initial real snapshot committed before structural operation returned");
+        Files.createDirectories(getDataFolder().toPath());Files.write(getDataFolder().toPath().resolve("last-durable.yml"),last);
+        Object original=field(plugin,"store");call(original,"close",new Class<?>[0]);
+        Path blocker=plugin.getDataFolder().toPath().resolve("qa-write-blocker");Files.writeString(blocker,"untouched blocker");
+        Class<?> storeClass=original.getClass();Constructor<?> constructor=storeClass.getDeclaredConstructor(Path.class,java.util.logging.Logger.class);constructor.setAccessible(true);
+        Object failing=constructor.newInstance(blocker.resolve("state.yml"),plugin.getLogger());set(plugin,"store",failing);
+        if(async)call(failing,"enqueue",new Class<?>[]{String.class},"format: 1\n");
+        else {
+            Block fresh=w.getBlockAt(4,80,1);fresh.setType(Material.BARREL);
+            Object rejected=make(STRUCTURAL,"CHEST","QA Failed Structural");attach(rejected,fresh);
+            boolean refused=false;try{call(plugin,"structural",new Class<?>[0]);}catch(InvocationTargetException x){refused=x.getCause() instanceof IllegalArgumentException;}
+            check(refused,"Failed structural write not acknowledged");
+        }
+        final int[] time={0};final BukkitTask[] task={null};
+        task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                time[0]+=2;
+                if(time[0]==20){
+                    check((boolean)field(plugin,"quarantined")&&!(boolean)field(plugin,"ready")&&(boolean)call(failing,"failed",new Class<?>[0]),"Observed persistence fault freezes plugin, error remains sticky");
+                    check(Arrays.equals(last,Files.readAllBytes(data))&&Files.readString(blocker).equals("untouched blocker"),"Exact last durable state and unrelated blocking file unchanged");
+                    check(Files.isRegularFile(plugin.getDataFolder().toPath().resolve("state.running")),"Dirty marker retained on persistence fault");
+                    inv(incoming).setItem(0,new ItemStack(Material.EMERALD,5));
+                }
+                if(time[0]>=70){
+                    check(count(inv(incoming),Material.EMERALD)==5&&count(virtual(n),Material.EMERALD)==10&&inv(target).isEmpty(),"Native hopper and virtual network remain frozen after persistence failure");
+                    check(Bukkit.dispatchCommand(Bukkit.getConsoleSender(),"chestflow version"),"Version command remains available in live quarantine");
+                    task[0].cancel();getLogger().info("QA COMPLETE "+(async?"PERIODIC_FAILURE":"STRUCTURAL_FAILURE")+" "+passes);Bukkit.shutdown();
+                }
+            }catch(Throwable failure){task[0].cancel();fail(failure);}
         },2,2);
     }
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.14 (2026-12-31)
+
+- Acknowledge structural changes only after ordered durable atomic snapshot; periodic snapshots remain asynchronous. Sticky write failure enters live quarantine, blocks linked inventories and ghost editors, retains dirty marker and avoids uncertain retry.
+- Clean shutdown flushes through the same writer and clears marker only after termination; data-directory lock stays held if a writer could still commit.
+- Actual Paper write-failure regressions and abrupt-stop test for immediately committed structural nodes. No claim of atomic cross-file vanilla save consistency.
+
 ## 1.0.0-alpha.13 (2026-12-31)
 
 - Require same-sender, ten-minute migration dry-run tied to exact source SHA-256 and equivalent validated serialized state. Changed source, conflicting/unknown data, locked or nonempty physical nodes fail closed.

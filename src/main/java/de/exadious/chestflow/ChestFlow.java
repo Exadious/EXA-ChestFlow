@@ -102,22 +102,41 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         }
     }
     @Override public void onDisable(){
-        if(!ready){closeRunGuard();return;}
+        boolean clean=ready&&!quarantined;
         ready=false;
         try{
+            closeChestFlowViews();
             for(UUID id:displays.values()){Entity ent=Bukkit.getEntity(id);if(ent!=null)ent.remove();}displays.clear();
-            for(Player p:Bukkit.getOnlinePlayers()){
-                InventoryView view=p.getOpenInventory();Inventory top=view==null?null:view.getTopInventory();
-                InventoryHolder h=top==null?null:top.getHolder();
-                if(h instanceof Network.Holder||h instanceof Editor)p.closeInventory();
+            if(clean&&store!=null){
+                store.flush(catalog.snapshot());store.close();runGuard.markClean();
             }
-            store.enqueue(catalog.snapshot());store.close();StateFile.write(data,catalog.snapshot());runGuard.markClean();
         }catch(Exception e){getLogger().log(Level.SEVERE,"Final persistence failed; unclean-session marker retained.",e);}
         finally{
-            // A cleanup error must not leave the snapshot worker running after the lock is released.
-            try{if(store!=null)store.close();}catch(Exception e){getLogger().log(Level.SEVERE,"Persistence worker did not terminate",e);}
-            closeRunGuard();
+            try{if(store!=null&&!store.terminated())store.close();}
+            catch(Exception e){getLogger().log(Level.SEVERE,"Persistence worker did not terminate; state lock retained",e);}
+            // Never hand the data directory to another instance while a writer
+            // could still commit a snapshot.
+            if(store==null||store.terminated())closeRunGuard();
+            else getLogger().severe("State lock retained until persistence worker stops or JVM exits.");
         }
+    }
+    private void closeChestFlowViews(){
+        for(Player p:Bukkit.getOnlinePlayers()){
+            InventoryView view=p.getOpenInventory();Inventory top=view==null?null:view.getTopInventory();
+            InventoryHolder h=top==null?null:top.getHolder();
+            if(h instanceof Network.Holder||h instanceof Editor)p.closeInventory();
+        }
+    }
+    private void persistenceQuarantine(Throwable cause){
+        if(quarantined)return;
+        quarantined=true;ready=false;
+        pending.clear();pendingPorts.clear();pendingGolems.clear();pendingFilters.clear();pendingCarts.clear();pendingFurnaces.clear();migrationPreviews.clear();
+        getLogger().log(Level.SEVERE,"ChestFlow persistence fault: linked inventory and automation frozen. The dirty-session marker is retained; preserve and reconcile all data offline.",cause);
+        // Close on the next tick rather than inside an inventory click callback.
+        getServer().getScheduler().runTask(this,this::closeChestFlowViews);
+    }
+    private void observePersistenceFault(){
+        if(ready&&store!=null&&store.failed())persistenceQuarantine(new java.io.IOException("Snapshot writer reported a failure"));
     }
     private void closeRunGuard(){
         if(runGuard==null)return;
@@ -127,15 +146,33 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     private boolean linked(Inventory inventory){
         return inventory.getHolder() instanceof Network.Holder || catalog.blocks.containsKey(Network.Node.of(inventory.getLocation()));
     }
-    private void quarantineMessage(CommandSender sender){tell(sender,"ChestFlow is quarantined after an unclean state session. Contact the server administrator.","ChestFlow ist nach einem unsauberen Datenlauf gesperrt. Wende dich an die Serveradministration.");}
+    private void quarantineMessage(CommandSender sender){tell(sender,"ChestFlow is quarantined after an unsafe data state. Contact the server administrator.","ChestFlow ist nach einem unsicheren Datenstand gesperrt. Wende dich an die Serveradministration.");}
     private void changed(){dirty=true;}
-    private void structural(){changed();rebuild=true;cooldown.keySet().retainAll(catalog.blocks.keySet());overflowDue.keySet().retainAll(catalog.groups.keySet());for(Network.Node node:new ArrayList<>(displays.keySet()))if(!catalog.blocks.containsKey(node))removeDisplay(node);save();}
-    private void save(){
-        if(!ready||(!dirty&&!store.failed()))return;
+    private String snapshotForSave(){
         for(Network n:catalog.groups.values())if(n.inventory!=null&&n.viewers().isEmpty()&&n.sort!=Network.Sort.OFF)n.sortAll();
-        String snapshot=catalog.snapshot();
-        if(store.failed()||!snapshot.equals(previous)){store.enqueue(snapshot);previous=snapshot;}
-        dirty=false;
+        return catalog.snapshot();
+    }
+    private void structural(){
+        changed();rebuild=true;cooldown.keySet().retainAll(catalog.blocks.keySet());overflowDue.keySet().retainAll(catalog.groups.keySet());
+        for(Network.Node node:new ArrayList<>(displays.keySet()))if(!catalog.blocks.containsKey(node))removeDisplay(node);
+        if(!ready||quarantined)throw new IllegalArgumentException("ChestFlow is quarantined; no structural change acknowledged.");
+        try{
+            String snapshot=snapshotForSave();
+            store.flush(snapshot);previous=snapshot;dirty=false;
+        }catch(Exception ex){
+            persistenceQuarantine(ex);
+            throw new IllegalArgumentException("Could not save structural change; ChestFlow quarantined.",ex);
+        }
+    }
+    private void save(){
+        if(!ready)return;
+        if(store.failed()){persistenceQuarantine(new java.io.IOException("Snapshot writer reported a failure"));return;}
+        if(!dirty)return;
+        try{
+            String snapshot=snapshotForSave();
+            if(!snapshot.equals(previous)){store.enqueue(snapshot);previous=snapshot;}
+            dirty=false;
+        }catch(RuntimeException ex){persistenceQuarantine(ex);}
     }
     private boolean enabled(Network.Kind kind){return getConfig().getBoolean(kind==Network.Kind.CHEST?"features.chestlinks":"features.autocraft",true);}
     private boolean filters(){return getConfig().getBoolean("features.hopper-filters",true);}
@@ -220,6 +257,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void interact(PlayerInteractEvent e){
+        observePersistenceFault();
         if(e.getAction()!=Action.RIGHT_CLICK_BLOCK||e.getClickedBlock()==null)return;
         if(quarantined&&catalog.blocks.containsKey(Network.Node.of(e.getClickedBlock()))){e.setCancelled(true);quarantineMessage(e.getPlayer());return;}
         if(!ready||e.getHand()!=EquipmentSlot.HAND)return;
@@ -265,6 +303,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void place(BlockPlaceEvent e){
+        observePersistenceFault();
         Block b=e.getBlockPlaced();
         if(quarantined&&catalog.blocks.containsKey(Network.Node.of(b))){e.setCancelled(true);quarantineMessage(e.getPlayer());return;}
         if(b.getState() instanceof Chest){
@@ -273,17 +312,20 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
     public void relinkPlaced(BlockPlaceEvent e){
+        observePersistenceFault();
         if(!ready)return;
         ItemStack item=e.getItemInHand();if(!item.hasItemMeta())return;
         String id=item.getItemMeta().getPersistentDataContainer().get(silk,PersistentDataType.STRING);if(id==null)return;
         Block b=e.getBlockPlaced();Player p=e.getPlayer();
         Bukkit.getScheduler().runTask(this,()->{try{
+            observePersistenceFault();if(!ready)return;
             Network n=catalog.groups.get(UUID.fromString(id));
             if(n!=null&&n.own(p)&&allowed(p,n.kind,"create")&&enabled(n.kind)&&worldAllowed(b.getWorld())&&worldGuardProtection.canModify(p,b)&&validLink(b,n.kind)&&linkDistanceAllowed(n,b)&&!catalog.blocks.containsKey(Network.Node.of(b))){catalog.attach(n,Network.Node.of(b));structural();}
         }catch(IllegalArgumentException x){getLogger().warning("Invalid relink item ignored");}});
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void breakBlock(BlockBreakEvent e){
+        observePersistenceFault();
         Network n=catalog.blocks.get(Network.Node.of(e.getBlock()));if(n==null)return;
         if(quarantined){e.setCancelled(true);quarantineMessage(e.getPlayer());return;}
         if(!n.own(e.getPlayer())||!allowed(e.getPlayer(),n.kind,"remove")){e.setCancelled(true);denied(e.getPlayer());}
@@ -302,7 +344,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
     public void broken(BlockBreakEvent e){
         Network.Node node=Network.Node.of(e.getBlock());Network n=catalog.blocks.get(node);if(n==null)return;
-        Bukkit.getScheduler().runTask(this,()->{Block b=node.loadedBlock();if(b!=null&&!typeMatches(b,n.kind)){catalog.detach(node);cooldown.remove(node);structural();}});
+        Bukkit.getScheduler().runTask(this,()->{observePersistenceFault();if(!ready)return;Block b=node.loadedBlock();if(b!=null&&!typeMatches(b,n.kind)){catalog.detach(node);cooldown.remove(node);structural();}});
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void entityExplode(EntityExplodeEvent e){e.blockList().removeIf(b->catalog.blocks.containsKey(Network.Node.of(b)));}
@@ -520,9 +562,10 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     private ItemStack icon(Material type,String name){ItemStack item=new ItemStack(type);ItemMeta meta=item.getItemMeta();meta.displayName(Component.text(name));item.setItemMeta(meta);return item;}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void inventoryOpen(InventoryOpenEvent e){
+        observePersistenceFault();
         if(!(e.getPlayer() instanceof Player p))return;
         Inventory top=e.getInventory();
-        if(quarantined&&linked(top)){e.setCancelled(true);return;}
+        if(quarantined&&(linked(top)||top.getHolder() instanceof Editor)){e.setCancelled(true);return;}
         if(top.getHolder() instanceof Network.Holder h){
             Network n=catalog.groups.get(h.id);if(n==null||!n.containsPage(top)||!access(p,n))e.setCancelled(true);return;
         }
@@ -530,9 +573,10 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void inventoryClick(InventoryClickEvent e){
+        observePersistenceFault();
         Inventory top=e.getView().getTopInventory();
         if(!(e.getWhoClicked() instanceof Player p))return;
-        if(quarantined&&linked(top)){e.setCancelled(true);return;}
+        if(quarantined&&(linked(top)||top.getHolder() instanceof Editor)){e.setCancelled(true);return;}
         if(!ready)return;
         if(top.getHolder() instanceof Network.Holder h){
             Network n=catalog.groups.get(h.id);
@@ -566,7 +610,8 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void inventoryDrag(InventoryDragEvent e){
-        if(quarantined&&linked(e.getView().getTopInventory())){e.setCancelled(true);return;}
+        observePersistenceFault();
+        if(quarantined&&(linked(e.getView().getTopInventory())||e.getView().getTopInventory().getHolder() instanceof Editor)){e.setCancelled(true);return;}
         if(!ready)return;
         InventoryHolder h=e.getView().getTopInventory().getHolder();
         if(h instanceof Editor)e.setCancelled(true);
@@ -621,6 +666,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     @EventHandler(priority=EventPriority.HIGHEST)
     public void validateGolem(io.papermc.paper.event.entity.ItemTransportingEntityValidateTargetEvent e){
+        observePersistenceFault();
         Block b=e.getBlock();Network n=catalog.blocks.get(Network.Node.of(b));
         if(!(e.getEntity() instanceof CopperGolem golem)){if(n!=null)e.setAllowed(false);return;}
         ItemStack held=golem.getEquipment().getItemInMainHand();
@@ -641,6 +687,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
     public void golemOpen(org.bukkit.event.world.GenericGameEvent e){
+        observePersistenceFault();
         if(!ready||e.getEvent()!=GameEvent.CONTAINER_OPEN||!(e.getEntity() instanceof CopperGolem golem))return;
         Network.Node node=Network.Node.of(e.getLocation());Network n=catalog.blocks.get(node);
         Block b=node==null?null:node.loadedBlock();
@@ -711,6 +758,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     @EventHandler(priority=EventPriority.MONITOR)
     public void cartUpdate(org.bukkit.event.vehicle.VehicleUpdateEvent e){
+        observePersistenceFault();
         if(!(e.getVehicle() instanceof Minecart cart)||!(cart instanceof HopperMinecart||cart instanceof StorageMinecart)||!ready||quarantined)return;
         long interval=Math.max(1,Math.min(1200,getConfig().getLong("minecart-interval-ticks",8)));
         if(Math.floorMod(cart.getTicksLived(),interval)!=0||!stationInFlight.add(cart.getUniqueId()))return;
@@ -829,6 +877,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     @EventHandler(priority=EventPriority.HIGHEST)
     public void prepareHopper(io.papermc.paper.event.inventory.PrepareHopperTransferEvent e){
+        observePersistenceFault();
         if(quarantinedNamed(e.getDestination())){for(int i=0;i<Math.min(64,e.getSource().getSize());i++)e.setSlotAllowed(i,false);return;}
         if(!ready||!filters())return;
         Network.Node loc=Network.Node.of(e.getDestination().getLocation());Block b=loc==null?null:loc.loadedBlock();
@@ -840,6 +889,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
 
     @EventHandler(priority=EventPriority.HIGHEST)
     public void hopperSearch(HopperInventorySearchEvent e){
+        observePersistenceFault();
         Block searched=e.getSearchBlock(),hopper=e.getBlock();
         Network n=catalog.blocks.get(Network.Node.of(searched));if(n==null)return;
         if(quarantined){e.setInventory(null);return;}
@@ -863,6 +913,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void move(InventoryMoveItemEvent e){
+        observePersistenceFault();
         if(stationEvents.contains(e))return;
         if(quarantined&&(linked(e.getSource())||linked(e.getDestination())||quarantinedNamed(e.getDestination()))){e.setCancelled(true);return;}
         if(!ready)return;
@@ -896,6 +947,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void pickup(InventoryPickupItemEvent e){
+        observePersistenceFault();
         if(quarantined&&(linked(e.getInventory())||quarantinedNamed(e.getInventory()))){e.setCancelled(true);return;}
         if(!ready||!filters())return;Network.Node node=Network.Node.of(e.getInventory().getLocation());
         Block b=node==null?null:node.loadedBlock();
@@ -910,7 +962,8 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     private long tick;
     private void tick(){
-        if(!ready)return; tick++;
+        observePersistenceFault();if(!ready)return;
+        tick++;
         if(rebuild||work.isEmpty()){work.clear();work.addAll(catalog.blocks.keySet());rebuild=false;}
         int budget=Math.max(1,getConfig().getInt("work-per-tick",64));int count=Math.min(budget,work.size());
         int craftBudget=Math.max(64,Math.min(1024,getConfig().getInt("craft-batch-work-budget",64)));
@@ -1039,6 +1092,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         for(var v:n.viewers())if(v instanceof Player p&&!access(p,n))p.closeInventory();
     }
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
+        observePersistenceFault();
         if(quarantined){
             if(cmd.getName().equals("chestflow")&&args.length==1&&args[0].equalsIgnoreCase("version"))sender.sendMessage(getPluginMeta().getName()+" "+getPluginMeta().getVersion()+" (quarantined)");
             else quarantineMessage(sender);
@@ -1263,8 +1317,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             if(!Files.exists(backup))Files.write(backup,plan.original(),StandardOpenOption.CREATE_NEW);
             if(Files.size(backup)!=plan.original().length||!Arrays.equals(Files.readAllBytes(backup),plan.original()))throw new IllegalArgumentException("Backup does not match the source");
             if(!Files.isRegularFile(source)||Files.mismatch(source,backup)!=-1)throw new IllegalArgumentException("Source changed during migration; run another dry-run");
-            store.close();
-            try{StateFile.write(data,finalSnapshot);}finally{store=new StateFile(data,getLogger());}
+            try{store.flush(finalSnapshot);}catch(Exception ex){persistenceQuarantine(ex);throw ex;}
             catalog=verified;previous=verified.snapshot();rebuild=true;dirty=false;migrationPreviews.clear();
             sender.sendMessage("Import completed. Original data was not modified; source copy stored in ChestFlow.");
         }catch(Exception e){getLogger().log(Level.WARNING,"Migration aborted safely",e);sender.sendMessage("Migration was not applied: "+e.getMessage());}

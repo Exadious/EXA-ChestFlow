@@ -33,4 +33,30 @@ class StateFileTest {
         assertThrows(IllegalArgumentException.class,()->Network.validName("a".repeat(33)));
         assertThrows(IllegalArgumentException.class,()->Network.validName(""));
     }
+    @Test void structuralBarrierCommitsExactStateBeforeReturning()throws Exception{
+        Path file=temp.resolve("state.yml");
+        try(StateFile s=new StateFile(file,Logger.getAnonymousLogger())){
+            for(int i=0;i<100;i++)s.enqueue("queued: "+i+"\n");
+            s.flush("structural: new\n");
+            assertEquals("structural: new\n",Files.readString(file));
+            assertFalse(s.failed());
+            s.enqueue("periodic: newer\n");
+        }
+        assertEquals("periodic: newer\n",Files.readString(file));
+    }
+    @Test void structuralFailureIsStickyAndDoesNotReplaceExistingDirectory()throws Exception{
+        Path file=temp.resolve("existing");Files.createDirectory(file);Files.writeString(file.resolve("sentinel"),"untouched");
+        try(StateFile s=new StateFile(file,Logger.getAnonymousLogger())){
+            assertThrows(java.io.IOException.class,()->s.flush("not committed"));
+            assertTrue(s.failed());assertThrows(IllegalStateException.class,()->s.enqueue("later"));
+            assertThrows(java.io.IOException.class,()->s.flush("retry"));
+            assertEquals("untouched",Files.readString(file.resolve("sentinel")));
+        }
+    }
+    @Test void asynchronousFailureRemainsObservableAfterWorkerShutdown()throws Exception{
+        Path blocker=temp.resolve("blocker");Files.writeString(blocker,"unchanged");
+        StateFile s=new StateFile(blocker.resolve("state.yml"),Logger.getAnonymousLogger());
+        s.enqueue("cannot write");s.close();
+        assertTrue(s.failed());assertTrue(s.terminated());assertEquals("unchanged",Files.readString(blocker));
+    }
 }
