@@ -87,6 +87,8 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("cart")){cartPhase(w);return;}
             if(phase.equals("boosted")){boostedPhase(w);return;}
             if(phase.equals("variants")){variantsPhase(w);return;}
+            if(phase.equals("migration")){migrationPhase(w,false);return;}
+            if(phase.equals("migration-restart")){migrationPhase(w,true);return;}
             if(phase.equals("pages")){pagesPhase(w);return;}
             if(phase.equals("furnace")){furnacePhase(w);return;}
             if(phase.equals("filter-overflow")){filterOverflowPhase(w);return;}
@@ -747,6 +749,92 @@ public final class RealPaperHarness extends JavaPlugin {
         },2,2);
     }
 
+    private static final UUID MIGRATION_MEMBER=UUID.fromString("4259f351-4d15-445b-bccc-555555555577");
+    private static final UUID MIGRATION_PARTY_MEMBER=UUID.fromString("4259f351-4d15-445b-bccc-555555555578");
+    private ItemStack[] migrationItems(){
+        ItemStack[] items=new ItemStack[54];items[0]=new ItemStack(Material.DIAMOND,17);
+        ItemStack sword=new ItemStack(Material.DIAMOND_SWORD);var swordMeta=(org.bukkit.inventory.meta.Damageable)sword.getItemMeta();
+        swordMeta.setDamage(24);swordMeta.displayName(net.kyori.adventure.text.Component.text("QA Legacy Sword"));
+        swordMeta.addEnchant(org.bukkit.enchantments.Enchantment.SHARPNESS,3,true);
+        swordMeta.getPersistentDataContainer().set(new NamespacedKey(this,"legacy-token"),PersistentDataType.STRING,"preserve-me");
+        sword.setItemMeta(swordMeta);items[2]=sword;
+        ItemStack potion=new ItemStack(Material.POTION);var potionMeta=(org.bukkit.inventory.meta.PotionMeta)potion.getItemMeta();
+        potionMeta.setBasePotionType(org.bukkit.potion.PotionType.HEALING);potionMeta.setColor(Color.fromRGB(11,22,33));potion.setItemMeta(potionMeta);items[5]=potion;
+        ItemStack book=new ItemStack(Material.ENCHANTED_BOOK);var bookMeta=(org.bukkit.inventory.meta.EnchantmentStorageMeta)book.getItemMeta();
+        bookMeta.addStoredEnchant(org.bukkit.enchantments.Enchantment.UNBREAKING,3,true);book.setItemMeta(bookMeta);items[7]=book;
+        ItemStack box=new ItemStack(Material.SHULKER_BOX);var boxMeta=(org.bukkit.inventory.meta.BlockStateMeta)box.getItemMeta();
+        org.bukkit.block.ShulkerBox nested=(org.bukkit.block.ShulkerBox)boxMeta.getBlockState();
+        nested.getInventory().setItem(3,new ItemStack(Material.GOLD_INGOT,5));boxMeta.setBlockState(nested);box.setItemMeta(boxMeta);items[9]=box;
+        ItemStack written=new ItemStack(Material.WRITTEN_BOOK);var writtenMeta=(org.bukkit.inventory.meta.BookMeta)written.getItemMeta();
+        writtenMeta.title(net.kyori.adventure.text.Component.text("QA Legacy Book"));writtenMeta.author(net.kyori.adventure.text.Component.text("QA"));
+        writtenMeta.pages(List.of(net.kyori.adventure.text.Component.text("Nested test content")));written.setItemMeta(writtenMeta);items[11]=written;
+        items[53]=new ItemStack(Material.EMERALD,42);return items;
+    }
+    private Map<String,Object> legacyLocation(Block b){
+        return Map.of("==","LocationInfo","Location",Map.of("==","org.bukkit.Location","world",b.getWorld().getName(),"x",(double)b.getX(),"y",(double)b.getY(),"z",(double)b.getZ(),"yaw",0.0,"pitch",0.0));
+    }
+    private String fixture(World w,Block a,Block b,Block table){
+        List<Object> serialized=new ArrayList<>(Arrays.asList(migrationItems()));
+        // Representative old Bukkit item map plus current Paper-serialized nested components.
+        serialized.set(0,Map.of("==","org.bukkit.inventory.ItemStack","v",2230,"type","DIAMOND","amount",17));
+        Map<String,Object> chest=new LinkedHashMap<>();
+        chest.put("==","ChestLinkStorage");chest.put("inventoryName","Warehouse");chest.put("playerUUID",OWNER.toString());chest.put("isPublic",false);
+        chest.put("members",List.of(MIGRATION_MEMBER.toString()));chest.put("sortMethod","AMOUNT_DESC");chest.put("inventory",serialized);
+        chest.put("locationInfo",List.of(legacyLocation(a),legacyLocation(b)));
+        Map<String,Object> crafter=new LinkedHashMap<>();
+        crafter.put("==","AutoCraftingStorage");crafter.put("identifier","Oak Craft");crafter.put("playerUUID",OWNER.toString());crafter.put("isPublic",true);crafter.put("members",List.of());
+        crafter.put("locationInfo",List.of(legacyLocation(table)));
+        ItemStack[] recipe=new ItemStack[9];recipe[0]=new ItemStack(Material.OAK_LOG);
+        crafter.put("recipe",Map.of("==","C++Recipe","namespace","minecraft","key","oak_planks","items",Arrays.asList(recipe)));
+        Map<String,Object> party=Map.of("==","PlayerParty","owner",OWNER.toString(),"partyName","Farm Workers","members",List.of(MIGRATION_PARTY_MEMBER.toString()));
+        Map<String,Object> ownerParty=Map.of("==","PlayerPartyStorage","owner",OWNER.toString(),"ownedParties",Map.of("Farm Workers",party));
+        var legacy=new org.bukkit.configuration.file.YamlConfiguration();
+        legacy.set("chests++",Map.of("==","ConfigStorage","chests",Map.of(OWNER.toString(),Map.of("Warehouse",chest)),
+                "autocraftingtables",Map.of(OWNER.toString(),Map.of("Oak Craft",crafter)),"parties",Map.of(OWNER.toString(),ownerParty)));
+        return legacy.saveToString();
+    }
+    private void runMigration(String command)throws Exception{
+        if(!Bukkit.dispatchCommand(Bukkit.getConsoleSender(),"chestflow migrate"+command))throw new IllegalStateException("Migration command unavailable");
+        catalog=field(plugin,"catalog");
+    }
+    private String sha(byte[] bytes)throws Exception{return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));}
+    private void migrationPhase(World w,boolean restart)throws Exception{
+        Block a=w.getBlockAt(2,80,2),b=w.getBlockAt(4,80,2),table=w.getBlockAt(6,80,2);
+        Path source=plugin.getDataFolder().toPath().getParent().resolve("ChestsPlusPlus/data/storage.yml");
+        if(!restart){
+            check(((Map<?,?>)field(catalog,"groups")).isEmpty(),"Fresh target catalog is empty");
+            a.setType(Material.CHEST);b.setType(Material.BARREL);table.setType(Material.CRAFTING_TABLE);
+            Files.createDirectories(source.getParent());String yaml=fixture(w,a,b,table);Files.writeString(source,yaml);
+            getLogger().info("QA migration synthetic source file "+source);
+            runMigration(" confirm");check(((Map<?,?>)field(catalog,"groups")).isEmpty(),"Confirm without preview refuses import");
+            var barrel=(Barrel)b.getState();barrel.setLock("QA locked barrel");barrel.update();
+            runMigration("");runMigration(" confirm");check(((Map<?,?>)field(catalog,"groups")).isEmpty(),"Locked physical legacy barrel prevents preview and import");
+            barrel=(Barrel)b.getState();barrel.setLock(null);barrel.update();
+            runMigration("");check(((Map<?,?>)field(catalog,"groups")).isEmpty()&&Files.readString(source).equals(yaml)&&!((Map<?,?>)field(plugin,"migrationPreviews")).isEmpty(),"Successful dry run creates no networks and leaves source intact");
+            String changed=yaml+"\n# source changed after preview\n";Files.writeString(source,changed);
+            runMigration(" confirm");check(((Map<?,?>)field(catalog,"groups")).isEmpty()&&Files.readString(source).equals(changed),"Altered source cannot be confirmed against prior checksum");
+            runMigration("");runMigration(" confirm");
+        }
+        byte[] sourceBytes=Files.readAllBytes(source);String fingerprint=sha(sourceBytes);
+        @SuppressWarnings("unchecked") Map<UUID,Object> groups=(Map<UUID,Object>)field(catalog,"groups");
+        check(groups.size()==2,"Exactly two expected legacy networks present");
+        Object stored=groups.values().stream().filter(n->{try{return "Warehouse".equals(field(n,"name"));}catch(Exception e){throw new RuntimeException(e);}}).findFirst().orElseThrow();
+        Object craft=groups.values().stream().filter(n->{try{return "Oak Craft".equals(field(n,"name"));}catch(Exception e){throw new RuntimeException(e);}}).findFirst().orElseThrow();
+        ItemStack[] expected=migrationItems(),actual=virtual(stored).getStorageContents();
+        check(Arrays.equals(expected,actual),"All seven populated legacy slots including old item, metadata, potion, nested shulker and book equal exactly");
+        check((boolean)field(craft,"publiclyAccessible")&&!(boolean)field(stored,"publiclyAccessible")&&((Set<?>)field(stored,"members")).contains(MIGRATION_MEMBER),"Group privacy and direct legacy membership preserved");
+        check(field(stored,"owner").equals(OWNER)&&field(craft,"owner").equals(OWNER)&&field(stored,"sort").toString().equals("AMOUNT_DESC"),"Exact owner and sorting settings preserved");
+        check(((Set<?>)field(stored,"nodes")).size()==2&&((Set<?>)field(craft,"nodes")).size()==1&&inv(a).isEmpty()&&inv(b).isEmpty(),"Three legitimate physical nodes registered without materializing virtual items");
+        ItemStack[] recipe=(ItemStack[])field(craft,"recipe");
+        check(recipe[0].equals(new ItemStack(Material.OAK_LOG))&&Arrays.stream(recipe).filter(Objects::nonNull).count()==1&&Bukkit.getCraftingRecipe(recipe,w) instanceof Keyed k&&k.getKey().equals(NamespacedKey.minecraft("oak_planks")),"Legacy AutoCraft ghost recipe retains exact registered result");
+        check((boolean)call(catalog,"partyAccess",new Class<?>[]{network,UUID.class},stored,MIGRATION_PARTY_MEMBER),"Named legacy party has equivalent owner-wide access");
+        Object party=call(catalog,"party",new Class<?>[]{UUID.class,String.class},OWNER,"Farm Workers");
+        check(party!=null&&field(party,"scope").toString().equals("ALL")&&((Set<?>)field(party,"members")).contains(MIGRATION_PARTY_MEMBER),"Party name, scope and exact member retained for management");
+        Path backup=plugin.getDataFolder().toPath().resolve("legacy-"+fingerprint+".yml");
+        check(Files.isRegularFile(backup)&&Files.mismatch(source,backup)==-1&&fingerprint.equals(field(catalog,"legacyFingerprint")),"Source and archived byte-for-byte backup match persisted fingerprint");
+        runMigration("");runMigration(" confirm");check(((Map<?,?>)field(catalog,"groups")).size()==2&&Files.mismatch(source,backup)==-1,"Repeat import refused and original source still untouched");
+        getLogger().info("QA COMPLETE "+(restart?"MIGRATION_RESTART":"MIGRATION")+" "+passes);Bukkit.shutdown();
+    }
     private Object variantBinding(ItemStack[] recipe,World w)throws Exception{
         Class<?> variants=plugin.getClass().getClassLoader().loadClass("de.exadious.chestflow.RecipeVariants");
         Method method=variants.getDeclaredMethod("bind",ItemStack[].class,World.class);method.setAccessible(true);

@@ -1,3 +1,29 @@
+# Test report — 1.0.0-alpha.13
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `85e229c9cbe1e9f1fa1018dda643d1753624623c95ed5e0181e9f41031cfe7c1` (153,116 bytes).
+
+## Verified issue work
+
+- Migration safety: a successful dry-run is required from the same authorized sender within ten minutes and is bound to the exact source SHA-256 and equivalent resolved snapshot. Changed source or plan, unrecognized/conflicting schema, invalid item quantity or missing/locked/nonempty physical node aborts without applying anything. Source and checksum-named backup must match byte-for-byte; import remains one-time into an empty, never-imported catalog. Before import a second catalog is loaded from the serialized state and every stored field and actual item stack is compared semantically, independently of YAML key ordering.
+- Known v2 format aliases and fields are validated independently; original code is not incorporated. Named legacy parties retain owner-wide scope and actual member list, instead of flattening to a trust grant. Exact owner, names, sort mode, direct access/privacy, registered ghost recipe identity and item slots are preserved. Legacy unknown fields are refused rather than silently discarded.
+- Actual Paper migration corpus is **synthetic**, not a user production backup or full historical corpus: representative old Bukkit v2230 diamond item map, current Paper-serialized named enchanted damaged PDC sword, potion/color, enchanted book, nested shulker contents, written book and last-slot emeralds. Real command checks refused confirmation without preview, a locked barrel and a changed source, then imported exact two groups, three nodes, seven occupied slots, named owner-wide party, registered recipe and source fingerprint. Exact item metadata and quantities and all group/party data restored after restart; original and archived copy remained byte-for-byte identical. Reimport refused. Other config/display conversions and undisclosed historical formats remain unsupported until verified.
+
+## Actual tests
+
+- Clean Gradle build: **64 JUnit/MockBukkit tests passed**, no failures/errors/skips. All 59 prior tests repeated plus five additional validation, named-party, invalid quantity/schema, same-source preview/confirm tests.
+- **27 actual migration Paper assertions across two isolated starts** (16 migration, 11 restart); exact script exited zero. One preliminary run rejected the import because a bytewise comparison of YAML text was too strict; the final build used complete semantic state equality, repeated real migration and restart, and succeeded with exact item equality.
+- **159 normal actual Paper assertions across thirteen isolated starts** repeated: 8, 6, 13, 4, 14, 7, 15, 16, 10, 12, 12 variants, 18 abrupt-stop preparation, 24 quarantine. Entire exact normal script exited zero. Isolated SIGKILL exit 137, snapshot/marker checksums unchanged after subsequent quarantine; persistent recipe key/result verified.
+- **22 actual client/WorldGuard assertions** repeated with native protocol-777 test clients, WorldGuard 7.0.22 and WorldEdit 7.4.6; both processes exited zero. Total **208 actual Paper assertions** across all suites. No production data. 2,000 transfer operations in 25.32 ms including harness overhead. Not a TPS/multi-client benchmark.
+- Only the exact production JAR above is qualified. The migration test can be reproduced with `scripts/migration-qa.sh`.
+
+## Remaining release gates
+
+Full graphical client/editor paths, other protection plugins, automation effects after region changes, CraftBook collector compatibility, arbitrary dynamic/predicate recipe choices, real historic migration backups and other config conversion, multi-golem unload/death cases, full world/plugin crash reconciliation, XP bookkeeping, third-party compatibility and load tests remain incomplete. Paper platform dependency advisories still require review; none are bundled in ChestFlow. No claim is made that every upstream issue is fixed.
+
+**Decision:** alpha/pre-release only. Hosted CI must be checked after publication. Do not install the QA JAR in production.
+
+---
+
 # Test report — 1.0.0-alpha.12
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `4eebe2657a7d929575bb5098712375bea9b27f857a1e5831c66dda413af3a2c4` (147,792 bytes).

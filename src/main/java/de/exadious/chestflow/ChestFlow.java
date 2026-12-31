@@ -34,6 +34,8 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     private final Set<String> scheduledMoves=new HashSet<>();
     private final Map<Network.Node,Long> cooldown=new HashMap<>();
     private final Map<UUID,PendingLink> pending=new HashMap<>();
+    private record MigrationPreview(String sourceHash,String snapshot,long expires){}
+    private final Map<String,MigrationPreview> migrationPreviews=new HashMap<>();
     private record PendingLink(Network.Kind kind,String name,long expires){}
     private record PendingPort(UUID network,long expires){}
     private final Map<UUID,PendingPort> pendingPorts=new HashMap<>();
@@ -149,7 +151,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(b.getState() instanceof Chest c){
             return b.getBlockData() instanceof org.bukkit.block.data.type.Chest d&&d.getType()==org.bukkit.block.data.type.Chest.Type.SINGLE&&c.getBlockInventory().isEmpty()&&!c.isLocked()&&c.getLootTable()==null;
         }
-        return b.getState() instanceof Barrel barrel&&barrel.getInventory().isEmpty();
+        return b.getState() instanceof Barrel barrel&&barrel.getInventory().isEmpty()&&!barrel.isLocked()&&barrel.getLootTable()==null;
     }
     private Inventory physical(Block b){
         if(b==null)return null;
@@ -1231,24 +1233,39 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
 
     private void migrate(CommandSender sender,boolean confirm){
         if(!sender.hasPermission("chestflow.admin.migrate")){denied(sender);return;}
+        String actor=sender instanceof Player p?"player:"+p.getUniqueId():"console:"+sender.getName();
+        long now=System.currentTimeMillis();
+        migrationPreviews.values().removeIf(preview->preview.expires()<now);
+        MigrationPreview preview=migrationPreviews.remove(actor);
+        if(confirm&&preview==null){sender.sendMessage("Run /chestflow migrate first; a dry-run for this sender is required.");return;}
         if(getServer().getPluginManager().isPluginEnabled("ChestsPlusPlus")){sender.sendMessage("Disable the original plugin before importing.");return;}
         if(!catalog.groups.isEmpty()||!catalog.filterGroups.isEmpty()||!catalog.parties.isEmpty()||!catalog.trust.isEmpty()||catalog.legacyFingerprint!=null){sender.sendMessage("Import requires an empty, never-imported ChestFlow catalog.");return;}
         Path source=getDataFolder().toPath().getParent().resolve("ChestsPlusPlus").resolve("data").resolve("storage.yml");
         try{
             LegacyImport.Plan plan=LegacyImport.read(source);
-            sender.sendMessage("Dry-run: "+plan.catalog().groups.size()+" groups, "+plan.catalog().blocks.size()+" nodes. Source SHA-256 "+plan.fingerprint());
-            for(String line:plan.report())sender.sendMessage(line);
             for(var e:plan.catalog().blocks.entrySet()){
                 Block b=e.getKey().loadedBlock();if(b==null||!validLink(b,e.getValue().kind))throw new IllegalArgumentException("Load the correct empty legacy node to import safely: "+e.getKey().encode());
             }
-            if(!confirm){sender.sendMessage("No data changed. Re-run with /chestflow migrate confirm to import. Keep an independent full server backup.");return;}
+            String finalSnapshot=plan.catalog().snapshot();
+            Catalog verified=new Catalog();verified.loadSnapshot(finalSnapshot);
+            if(!plan.catalog().sameState(verified))throw new IllegalArgumentException("Legacy state did not survive exact snapshot round-trip");
+            if(!confirm){
+                sender.sendMessage("Dry-run: "+plan.catalog().groups.size()+" groups, "+plan.catalog().blocks.size()+" nodes, "+plan.catalog().parties.size()+" parties. Source SHA-256 "+plan.fingerprint());
+                for(String line:plan.report())sender.sendMessage(line);
+                if(migrationPreviews.size()>=8)throw new IllegalArgumentException("Too many pending migration previews; retry when another preview expires");
+                migrationPreviews.put(actor,new MigrationPreview(plan.fingerprint(),finalSnapshot,now+600_000));
+                sender.sendMessage("No data changed. Re-run /chestflow migrate confirm within ten minutes to import this exact preview. Keep an independent full server backup.");return;
+            }
+            Catalog previewState=new Catalog();previewState.loadSnapshot(preview.snapshot());
+            if(!preview.sourceHash().equals(plan.fingerprint())||!previewState.sameState(verified))
+                throw new IllegalArgumentException("Source or resolved migration preview changed; run /chestflow migrate again");
             Path backup=getDataFolder().toPath().resolve("legacy-"+plan.fingerprint()+".yml");
             if(!Files.exists(backup))Files.write(backup,plan.original(),StandardOpenOption.CREATE_NEW);
-            if(!Arrays.equals(Files.readAllBytes(backup),plan.original()))throw new IllegalArgumentException("Backup does not match the source");
-            String finalSnapshot=plan.catalog().snapshot();
+            if(Files.size(backup)!=plan.original().length||!Arrays.equals(Files.readAllBytes(backup),plan.original()))throw new IllegalArgumentException("Backup does not match the source");
+            if(!Files.isRegularFile(source)||Files.mismatch(source,backup)!=-1)throw new IllegalArgumentException("Source changed during migration; run another dry-run");
             store.close();
             try{StateFile.write(data,finalSnapshot);}finally{store=new StateFile(data,getLogger());}
-            catalog=plan.catalog();previous=finalSnapshot;rebuild=true;dirty=false;
+            catalog=verified;previous=verified.snapshot();rebuild=true;dirty=false;migrationPreviews.clear();
             sender.sendMessage("Import completed. Original data was not modified; source copy stored in ChestFlow.");
         }catch(Exception e){getLogger().log(Level.WARNING,"Migration aborted safely",e);sender.sendMessage("Migration was not applied: "+e.getMessage());}
     }

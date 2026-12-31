@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.13 (2026-12-31)
+
+- Require same-sender, ten-minute migration dry-run tied to exact source SHA-256 and equivalent validated serialized state. Changed source, conflicting/unknown data, locked or nonempty physical nodes fail closed.
+- Preserve named legacy owner-wide parties, direct members, owner/name/sort, exact slots and metadata, validated recipe identity and byte-for-byte legacy backup.
+- Actual Paper synthetic migration/restart corpus includes legacy Bukkit item encoding and complex current item components; historical files and production data still require individual qualification.
+
 ## 1.0.0-alpha.12 (2026-12-31)
 
 - Opt-in AutoCraft ingredient alternatives with persistent recipe key and exact result, shaped offset/mirror and shapeless allocation, including item-type and exact-metadata choices. Legacy exact matching unchanged.

@@ -58,7 +58,12 @@ final class Catalog {
     }
     void load(Path path)throws Exception{
         if(!Files.exists(path))return;
-        YamlConfiguration y=new YamlConfiguration();y.load(path.toFile());
+        YamlConfiguration y=new YamlConfiguration();y.load(path.toFile());load(y);
+    }
+    void loadSnapshot(String snapshot)throws Exception{
+        YamlConfiguration y=new YamlConfiguration();y.loadFromString(snapshot);load(y);
+    }
+    private void load(YamlConfiguration y)throws Exception{
         if(y.getInt("format",-1)!=1)throw new IllegalArgumentException("Unknown state format");
         legacyFingerprint=y.getString("legacy-fingerprint");
         ConfigurationSection section=y.getConfigurationSection("networks");
@@ -112,6 +117,31 @@ final class Catalog {
             Set<UUID> ids=new LinkedHashSet<>();for(String v:t.getStringList(k))ids.add(UUID.fromString(v));
             trust.put(UUID.fromString(k),ids);
         }
+    }
+    /** Equality of all stored fields and actual item stacks, independent of YAML key order. */
+    boolean sameState(Catalog other){
+        if(!Objects.equals(legacyFingerprint,other.legacyFingerprint)||!groups.keySet().equals(other.groups.keySet())
+                ||!parties.keySet().equals(other.parties.keySet())||!filterGroups.keySet().equals(other.filterGroups.keySet())
+                ||!trust.equals(other.trust)||!blocks.keySet().equals(other.blocks.keySet()))return false;
+        for(var entry:groups.entrySet()){
+            Network a=entry.getValue(),b=other.groups.get(entry.getKey());
+            if(!a.owner.equals(b.owner)||a.kind!=b.kind||!a.name.equals(b.name)||a.publiclyAccessible!=b.publiclyAccessible
+                    ||a.sort!=b.sort||!a.members.equals(b.members)||!a.nodes.equals(b.nodes)||a.pageCount()!=b.pageCount()
+                    ||a.hopperRate!=b.hopperRate||!Objects.equals(a.overflow,b.overflow)||a.minimumCraftOutput!=b.minimumCraftOutput
+                    ||!Objects.equals(a.recipeVariants,b.recipeVariants))return false;
+            if(a.kind==Network.Kind.CHEST&&!Arrays.equals(InventoryOps.copy(a.contents()),InventoryOps.copy(b.contents())))return false;
+            if(a.kind==Network.Kind.CRAFT&&!Arrays.equals(InventoryOps.copy(a.recipe),InventoryOps.copy(b.recipe)))return false;
+        }
+        for(var entry:blocks.entrySet())if(!entry.getValue().id.equals(other.blocks.get(entry.getKey()).id))return false;
+        for(var entry:parties.entrySet()){
+            Party a=entry.getValue(),b=other.parties.get(entry.getKey());
+            if(!a.owner.equals(b.owner)||!a.name.equals(b.name)||a.scope!=b.scope||!a.members.equals(b.members)||!a.invites.equals(b.invites)||!a.networks.equals(b.networks))return false;
+        }
+        for(var entry:filterGroups.entrySet()){
+            FilterGroup a=entry.getValue(),b=other.filterGroups.get(entry.getKey());
+            if(!a.owner.equals(b.owner)||!a.name.equals(b.name)||!a.materials.equals(b.materials))return false;
+        }
+        return true;
     }
     String snapshot(){
         YamlConfiguration y=new YamlConfiguration(); y.set("format",1);if(legacyFingerprint!=null)y.set("legacy-fingerprint",legacyFingerprint); y.createSection("networks"); y.createSection("trust"); y.createSection("parties");y.createSection("filter-groups");
