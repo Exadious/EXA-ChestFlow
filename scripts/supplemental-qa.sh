@@ -41,11 +41,16 @@ echo '4f241ca112ac83c862ef6ccb06fa9b6f89a2e65a3ca20d0d3e0ab90815683a80  paper.ja
 port="${PAPER_QA_PORT:-25590}"
 [[ "$port" =~ ^[0-9]{4,5}$ ]] && (( 10#$port >= 1024 && 10#$port <= 65535 )) || { echo "Invalid PAPER_QA_PORT"; exit 2; }
 ticks="${PAPER_QA_PROFILE_TICKS:-2400}"
-[[ "$ticks" =~ ^[0-9]{3,5}$ ]] && (( 10#$ticks >= 200 && 10#$ticks <= 72000 && 10#$ticks % 2 == 0 )) || { echo "Invalid PAPER_QA_PROFILE_TICKS"; exit 2; }
+[[ "$ticks" =~ ^[1-9][0-9]{2,5}$ ]] && (( 10#$ticks >= 200 && 10#$ticks <= 360000 && 10#$ticks % 2 == 0 )) || { echo "Invalid PAPER_QA_PROFILE_TICKS"; exit 2; }
 sample_ticks="${PAPER_QA_PROFILE_SAMPLE_TICKS:-0}"
 [[ "$sample_ticks" =~ ^(0|[1-9][0-9]{2,4})$ ]] && (( sample_ticks == 0 || (sample_ticks >= 200 && sample_ticks < 10#$ticks && sample_ticks % 2 == 0 && 10#$ticks % sample_ticks == 0) )) || { echo "Invalid PAPER_QA_PROFILE_SAMPLE_TICKS"; exit 2; }
 limit=180
-if [[ "$mode" = craft-profile ]]; then limit=$((10#$ticks / 10 + 180)); fi
+if [[ "$mode" = craft-profile ]]; then
+  limit=$((10#$ticks / 10 + 180))
+  # The 5-hour profile allows 30 minutes for slower ticks and still returns
+  # before the standard hosted runner execution limit.
+  (( limit <= 19800 )) || limit=19800
+fi
 printf 'eula=true\n' > eula.txt
 cat > server.properties <<PROPERTIES
 server-ip=127.0.0.1
@@ -62,8 +67,14 @@ simulation-distance=3
 PROPERTIES
 for i in "${!phases[@]}"; do
   phase="${phases[i]}"; marker="${markers[i]}"
-  timeout "$limit" java -Dchestflow.qa.phase="$phase" -Dchestflow.qa.profile-ticks="$ticks" -Dchestflow.qa.profile-sample-ticks="$sample_ticks" -Dterminal.jline=false -Dterminal.ansi=false -Xms512M -Xmx1500M -jar paper.jar --nogui --noconsole > "qa-$phase.log" 2>&1 || { tail -100 "qa-$phase.log";exit 1; }
-  grep -E 'QA (PASS|COMPLETE|PROFILE)' "qa-$phase.log"
+  java_args=(-Dchestflow.qa.phase="$phase" -Dchestflow.qa.profile-ticks="$ticks" -Dchestflow.qa.profile-sample-ticks="$sample_ticks" -Dterminal.jline=false -Dterminal.ansi=false -Xms512M -Xmx1500M -jar paper.jar --nogui --noconsole)
+  if [[ "$mode" = craft-profile && "$sample_ticks" != 0 ]]; then
+    # Stream bounded progress to the hosted job while retaining the complete log.
+    timeout --kill-after=30s "$limit" java "${java_args[@]}" 2>&1 | tee "qa-$phase.log" | grep --line-buffered -E 'QA (PASS|COMPLETE|PROFILE)' || { tail -100 "qa-$phase.log";exit 1; }
+  else
+    timeout --kill-after=30s "$limit" java "${java_args[@]}" > "qa-$phase.log" 2>&1 || { tail -100 "qa-$phase.log";exit 1; }
+    grep -E 'QA (PASS|COMPLETE|PROFILE)' "qa-$phase.log"
+  fi
   grep -q "QA COMPLETE $marker" "qa-$phase.log"
   ! grep -q 'QA FAIL' "qa-$phase.log"
   test ! -e plugins/EXA-ChestFlow/state.running

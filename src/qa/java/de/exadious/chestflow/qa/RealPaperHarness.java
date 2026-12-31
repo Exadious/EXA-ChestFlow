@@ -1128,7 +1128,7 @@ public final class RealPaperHarness extends JavaPlugin {
     }
     private void craftProfilePhase(World w)throws Exception{
         int duration=Integer.getInteger("chestflow.qa.profile-ticks",2400);
-        if(duration<200||duration>72000||duration%2!=0)throw new IllegalArgumentException("Profile ticks must be even, 200–72000");
+        if(duration<200||duration>360000||duration%2!=0)throw new IllegalArgumentException("Profile ticks must be even, 200–360000");
         int sampleInterval=Integer.getInteger("chestflow.qa.profile-sample-ticks",0);
         if(sampleInterval!=0&&(sampleInterval<200||sampleInterval>=duration||sampleInterval%2!=0||duration%sampleInterval!=0))
             throw new IllegalArgumentException("Profile sample ticks must be zero or an even divisor of duration, 200 or greater");

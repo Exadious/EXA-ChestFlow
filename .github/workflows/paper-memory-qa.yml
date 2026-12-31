@@ -11,13 +11,19 @@ on:
         description: 'Exact SHA-256 of the previously qualified production JAR'
         required: true
         type: string
+      duration:
+        description: 'Measured duration at 20 TPS (isolated test)'
+        required: true
+        type: choice
+        default: '1h'
+        options: ['1h', '5h']
 permissions:
   contents: read
 jobs:
   profile:
     if: inputs.accept_minecraft_eula
     runs-on: ubuntu-latest
-    timeout-minutes: 145
+    timeout-minutes: 345
     steps:
       - uses: actions/checkout@v6
         with:
@@ -40,15 +46,19 @@ jobs:
           printf '%s  %s\n' "$EXPECTED_SHA256" "${jars[0]}" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/chestflow-memory-logs"
           sha256sum "${jars[0]}" build/libs/EXA-ChestFlow-QA.jar > "$RUNNER_TEMP/chestflow-memory-logs/before.sha256"
-      - name: Measure 72,000 real Paper ticks (six blocked crafters)
+      - name: Measure real Paper ticks (six blocked crafters)
         shell: bash
         env:
           RUN_PAPER_QA_EULA: 'true'
-          PAPER_QA_PROFILE_TICKS: '72000'
-          PAPER_QA_PROFILE_SAMPLE_TICKS: '6000'
+          PROFILE_DURATION: ${{ inputs.duration }}
           PAPER_QA_LOG_DIR: ${{ runner.temp }}/chestflow-memory-logs
         run: |
           set -euo pipefail
+          case "$PROFILE_DURATION" in
+            1h) export PAPER_QA_PROFILE_TICKS=72000 PAPER_QA_PROFILE_SAMPLE_TICKS=6000 ;;
+            5h) export PAPER_QA_PROFILE_TICKS=360000 PAPER_QA_PROFILE_SAMPLE_TICKS=12000 ;;
+            *) echo 'Unsupported profile duration'; exit 2 ;;
+          esac
           bash scripts/supplemental-qa.sh craft-profile
           sha256sum -c "$PAPER_QA_LOG_DIR/before.sha256"
       - name: Retain QA log and checksums
