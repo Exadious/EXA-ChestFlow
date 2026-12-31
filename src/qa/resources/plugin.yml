@@ -30,3 +30,9 @@ commands:
     usage: /qa-filter <x> <y> <z>
   qa-recipe:
     usage: /qa-recipe <test-network>
+  qa-furnace:
+    usage: /qa-furnace <x> <y> <z>
+  qa-xp:
+    usage: /qa-xp <test-player>
+  qa-browse-seed:
+    usage: /qa-browse-seed

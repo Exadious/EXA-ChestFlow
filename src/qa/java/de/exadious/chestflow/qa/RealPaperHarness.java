@@ -47,9 +47,34 @@ public final class RealPaperHarness extends JavaPlugin {
     private int passes;
     private final Map<UUID,org.bukkit.permissions.PermissionAttachment> qaPermissions=new HashMap<>();
     @Override public boolean onCommand(org.bukkit.command.CommandSender sender,org.bukkit.command.Command command,String label,String[] args){
-        if(!command.getName().equals("qa-perm")&&Set.of("double-client","sign-client","editor-client").contains(System.getProperty("chestflow.qa.phase",""))&&sender instanceof org.bukkit.command.ConsoleCommandSender){
+        if(!command.getName().equals("qa-perm")&&Set.of("double-client","sign-client","editor-client","furnace-client","browse-client").contains(System.getProperty("chestflow.qa.phase",""))&&sender instanceof org.bukkit.command.ConsoleCommandSender){
             try{
                 World world=Bukkit.getWorlds().getFirst();
+                if("browse-client".equals(System.getProperty("chestflow.qa.phase"))&&command.getName().equals("qa-browse-seed")&&args.length==0){
+                    var a=Bukkit.getPlayerExact("QAOwning");var b=Bukkit.getPlayerExact("QAVisitor");
+                    if(a==null||b==null||!((Map<?,?>)field(catalog,"groups")).isEmpty())return false;
+                    for(int i=46;i>=0;i--)qaBrowseNetwork(a.getUniqueId(),"CHEST",String.format(Locale.ROOT,"Paged Rack %02d",i),false);
+                    qaBrowseNetwork(a.getUniqueId(),"CHEST","Unrelated",false);
+                    qaBrowseNetwork(a.getUniqueId(),"CRAFT","Paged Rack Craft",false);
+                    qaBrowseNetwork(b.getUniqueId(),"CHEST","Paged Rack Private",false);
+                    qaBrowseNetwork(b.getUniqueId(),"CHEST","Paged Rack Public",true);
+                    call(plugin,"structural",new Class<?>[0]);getLogger().info("QA BROWSE SEEDED");return true;
+                }
+                if("furnace-client".equals(System.getProperty("chestflow.qa.phase"))){
+                    if(command.getName().equals("qa-furnace")&&args.length==3){
+                        int x=Integer.parseInt(args[0]),y=Integer.parseInt(args[1]),z=Integer.parseInt(args[2]);
+                        if(!world.isChunkLoaded(x>>4,z>>4)||!(world.getBlockAt(x,y,z).getState() instanceof Furnace f))return false;
+                        var pdc=f.getPersistentDataContainer();int grants=0;
+                        for(String role:List.of("input","fuel","output"))if(pdc.has(new NamespacedKey(plugin,"furnace-"+role)))grants++;
+                        int recipes=f.getRecipesUsed().values().stream().mapToInt(Integer::intValue).sum();
+                        var i=f.getInventory();
+                        getLogger().info("QA FURNACE "+x+" "+y+" "+z+" "+grants+" "+recipes+" "+count(i,Material.RAW_GOLD)+" "+count(i,Material.GOLD_INGOT)+" "+count(i,Material.COAL));return true;
+                    }
+                    if(command.getName().equals("qa-xp")&&args.length==1&&Set.of("QAOwning","QAVisitor").contains(args[0])){
+                        var p=Bukkit.getPlayerExact(args[0]);if(p==null)return false;
+                        getLogger().info("QA XP "+args[0]+" "+p.calculateTotalExperiencePoints()+" "+count(p.getInventory(),Material.GOLD_INGOT));return true;
+                    }
+                }
                 if("editor-client".equals(System.getProperty("chestflow.qa.phase"))){
                     if(command.getName().equals("qa-item")&&args.length==5&&Set.of("QAOwning","QAVisitor").contains(args[0])){
                         var player=Bukkit.getPlayerExact(args[0]);int slot=Integer.parseInt(args[1]),amount=Integer.parseInt(args[3]);
@@ -162,6 +187,13 @@ public final class RealPaperHarness extends JavaPlugin {
         var g=c.newInstance(id,OWNER,value,name);
         call(catalog,"add",new Class<?>[]{network},g);return g;
     }
+    @SuppressWarnings("unchecked")
+    private void qaBrowseNetwork(UUID owner,String type,String name,boolean publiclyAccessible)throws Exception{
+        Object value=Enum.valueOf((Class<? extends Enum>)kind,type);
+        Constructor<?> c=network.getDeclaredConstructor(UUID.class,UUID.class,kind,String.class);c.setAccessible(true);
+        var g=c.newInstance(UUID.randomUUID(),owner,value,name);set(g,"publiclyAccessible",publiclyAccessible);
+        call(catalog,"add",new Class<?>[]{network},g);
+    }
     private void attach(Object n,Block b)throws Exception{
         Method m=node.getDeclaredMethod("of",Block.class);m.setAccessible(true);
         call(catalog,"attach",new Class<?>[]{network,node},n,m.invoke(null,b));
@@ -211,6 +243,8 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("permission-client")){getLogger().info("QA READY PERMISSION_CLIENT");return;}
             if(phase.equals("double-client")){getLogger().info("QA READY DOUBLE_CLIENT");return;}
             if(phase.equals("editor-client")){getLogger().info("QA READY EDITOR_CLIENT");return;}
+            if(phase.equals("furnace-client")){getLogger().info("QA READY FURNACE_CLIENT");return;}
+            if(phase.equals("browse-client")){getLogger().info("QA READY BROWSE_CLIENT");return;}
             if(phase.equals("sign-client")){
                 // A late protection/plugin veto or rewrite must invalidate an already queued sign action.
                 // Registered after production listeners; no normal production data or events use this harness.
