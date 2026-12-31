@@ -8,7 +8,6 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.Rotation;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.inventory.ItemStack;
 
@@ -17,11 +16,38 @@ final class Filters {
     private Filters(){}
     static final NamespacedKey RULES=Objects.requireNonNull(NamespacedKey.fromString("exadious_chestflow:filter-rules"));
     static final NamespacedKey TOKEN=Objects.requireNonNull(NamespacedKey.fromString("exadious_chestflow:filter-token"));
-    record Rule(ItemStack sample,boolean deny,boolean family){}
-    static List<Rule> read(Block hopper){
+    static final NamespacedKey GROUP=Objects.requireNonNull(NamespacedKey.fromString("exadious_chestflow:filter-group"));
+    record Binding(UUID group,UUID owner,boolean deny){
+        String encode(){return group+":"+owner+":"+(deny?"deny":"allow");}
+        static Binding decode(String text){
+            String[] parts=text.split(":",-1);
+            if(parts.length!=3||(!parts[2].equals("allow")&&!parts[2].equals("deny")))throw new IllegalArgumentException("Invalid filter group binding");
+            return new Binding(UUID.fromString(parts[0]),UUID.fromString(parts[1]),parts[2].equals("deny"));
+        }
+    }
+    static Binding binding(TileState tile){
+        var pdc=tile.getPersistentDataContainer();
+        if(!pdc.has(GROUP))return null;
+        return Binding.decode(Objects.requireNonNull(pdc.get(GROUP,PersistentDataType.STRING)));
+    }
+    static List<Rule> groupRules(Binding binding,Catalog catalog){
+        if(binding==null)return List.of();
+        FilterGroup group=catalog.filterGroups.get(binding.group());
+        if(group==null||!group.owner.equals(binding.owner())||group.materials.isEmpty())return List.of(new Rule(null,true,true));
+        return List.of(new Rule(null,binding.deny(),false,Set.copyOf(group.materials)));
+    }
+    static boolean bind(TileState tile,Binding binding){
+        if(binding==null)tile.getPersistentDataContainer().remove(GROUP);
+        else tile.getPersistentDataContainer().set(GROUP,PersistentDataType.STRING,binding.encode());
+        return tile.update();
+    }
+    record Rule(ItemStack sample,boolean deny,boolean family,Set<Material> materialGroup){
+        Rule(ItemStack sample,boolean deny,boolean family){this(sample,deny,family,null);}
+    }
+    static List<Rule> read(Block hopper,Catalog catalog){
         if(hopper==null||hopper.getType()!=Material.HOPPER)return List.of();
         var list=new ArrayList<Rule>();
-        try{list.addAll(readStored(hopper));}catch(RuntimeException invalid){return List.of(new Rule(null,true,true));}
+        try{list.addAll(readStored(hopper));if(hopper.getState() instanceof TileState tile)list.addAll(groupRules(binding(tile),catalog));}catch(RuntimeException invalid){return List.of(new Rule(null,true,true));}
         var center=hopper.getLocation().add(.5,.5,.5);
         for(var e:hopper.getWorld().getNearbyEntities(center,1.5,1.5,1.5, e->e instanceof ItemFrame)){
             ItemFrame frame=(ItemFrame)e;
@@ -59,7 +85,7 @@ final class Filters {
         if(InventoryOps.empty(item))return false;
         boolean allows=false,matched=false;
         for(var r:rules){
-            boolean match=r.sample()==null|| (r.family()?family(r.sample().getType(),item.getType()):r.sample().isSimilar(item));
+            boolean match=r.materialGroup()!=null?r.materialGroup().contains(item.getType()):r.sample()==null||(r.family()?family(r.sample().getType(),item.getType()):r.sample().isSimilar(item));
             if(r.deny()&&match)return false;
             if(!r.deny()){allows=true;if(match)matched=true;}
         }

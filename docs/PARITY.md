@@ -12,7 +12,8 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 | Group browsing, pagination and search parameter | Implemented; no live client test |
 | Recipe editor, shaped/shapeless automation, remainders | Implemented; atomic per-group minimum-output batches, bounded scheduler work; exact sample matching differs from all-choice recipe behavior |
 | Hopper input/output, explicit authorized ports | Implemented with Paper search event and safe fallback; see QA report |
-| Filters exact/type, allow/deny and frame/filter editor | Implemented; mock regression for deny precedence; all family combinations and UI not tested |
+| Filters exact/type, allow/deny and frame/filter editor | Implemented; named material groups and fail-closed stable bindings also implemented; all family combinations and live editor/protection UI remain unqualified |
+| Overflow routing | Same-owner acyclic one-way links, full source and loaded nodes, bounded direct virtual transfer; live external plugin/load qualification pending |
 | Display and Silk Touch relinking | Implemented; live visual/silk interaction tests pending |
 | Per-player limits, toggles, language | Core settings and bilingual messages/documentation; not every string or UI label translated |
 | World protection | Respect cancellation; guarded registration where known protection plugins enabled; multi-plugin integration not qualified |

@@ -2,6 +2,7 @@ package de.exadious.chestflow;
 
 import java.nio.file.*;
 import java.util.*;
+import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
@@ -9,6 +10,7 @@ import org.bukkit.inventory.ItemStack;
 final class Catalog {
     String legacyFingerprint;
     final Map<UUID,Party> parties=new LinkedHashMap<>();
+    final Map<UUID,FilterGroup> filterGroups=new LinkedHashMap<>();
     final Map<UUID,Network> groups=new LinkedHashMap<>();
     final Map<Network.Node,Network> blocks=new HashMap<>();
     final Map<UUID,Set<UUID>> trust=new HashMap<>();
@@ -18,13 +20,30 @@ final class Catalog {
         for(Network g:groups.values())if(g.owner.equals(owner)&&g.kind==kind&&g.name.equalsIgnoreCase(name))return g;
         return null;
     }
+    FilterGroup filterGroup(UUID owner,String name){return filterGroups.values().stream().filter(g->g.owner.equals(owner)&&g.name.equalsIgnoreCase(name)).findFirst().orElse(null);}
+    void addFilterGroup(FilterGroup g){
+        if(filterGroup(g.owner,g.name)!=null||filterGroups.containsKey(g.id))throw new IllegalArgumentException("Duplicate filter group");
+        if(filterGroups.values().stream().filter(x->x.owner.equals(g.owner)).count()>=FilterGroup.MAX_GROUPS)throw new IllegalArgumentException("Filter group limit reached");
+        filterGroups.put(g.id,g);
+    }
+    void setOverflow(Network source,Network target){
+        if(groups.get(source.id)!=source||source.kind!=Network.Kind.CHEST)throw new IllegalArgumentException("Invalid overflow source");
+        if(target==null){source.overflow=null;return;}
+        if(groups.get(target.id)!=target||target.kind!=Network.Kind.CHEST||!source.owner.equals(target.owner))throw new IllegalArgumentException("Overflow must target your own chest network");
+        Set<UUID> seen=new HashSet<>();seen.add(source.id);
+        for(Network next=target;next!=null;next=next.overflow==null?null:groups.get(next.overflow)){
+            if(!seen.add(next.id))throw new IllegalArgumentException("Overflow cycle");
+            if(next.overflow!=null&&(!groups.containsKey(next.overflow)||groups.get(next.overflow).kind!=Network.Kind.CHEST||!source.owner.equals(groups.get(next.overflow).owner)))throw new IllegalArgumentException("Invalid overflow chain");
+        }
+        source.overflow=target.id;
+    }
     void add(Network n){if(groups.putIfAbsent(n.id,n)!=null)throw new IllegalArgumentException("Duplicate group");}
     void attach(Network n,Network.Node node){
         if(blocks.putIfAbsent(node,n)!=null)throw new IllegalArgumentException("Block already linked");
         n.nodes.add(node);
     }
     void detach(Network.Node node){Network n=blocks.remove(node);if(n!=null)n.nodes.remove(node);}
-    void delete(Network n){for(Network.Node node:new ArrayList<>(n.nodes))detach(node);groups.remove(n.id);}
+    void delete(Network n){for(Network.Node node:new ArrayList<>(n.nodes))detach(node);groups.remove(n.id);for(Network other:groups.values())if(n.id.equals(other.overflow))other.overflow=null;}
     private static ItemStack[] array(List<?> l,int expected){
         if(l==null)return new ItemStack[expected];
         if(l.size()!=expected)throw new IllegalArgumentException("Unexpected inventory length "+l.size());
@@ -46,7 +65,18 @@ final class Catalog {
             for(String member:y.getStringList(at+"members"))n.members.add(UUID.fromString(member));
             if(n.kind==Network.Kind.CHEST)n.inventory.setStorageContents(array(y.getList(at+"items"),54));
             else {n.recipe=array(y.getList(at+"recipe"),9);String batch=at+"min-craft-output";if(y.contains(batch)&&!y.isInt(batch))throw new IllegalArgumentException("Invalid craft batch threshold");n.minimumCraftOutput=Network.validateMinimumCraftOutput(y.getInt(batch,1));}
+            if(y.contains(at+"overflow")){if(n.kind!=Network.Kind.CHEST||!y.isString(at+"overflow"))throw new IllegalArgumentException("Invalid overflow");n.overflow=UUID.fromString(y.getString(at+"overflow"));}
             add(n);for(String p:y.getStringList(at+"nodes"))attach(n,Network.Node.decode(p));
+        }
+        for(Network n:groups.values())if(n.overflow!=null){Network target=groups.get(n.overflow);if(target==null)throw new IllegalArgumentException("Missing overflow target");setOverflow(n,target);}
+        ConfigurationSection fs=y.getConfigurationSection("filter-groups");
+        if(y.contains("filter-groups")&&fs==null)throw new IllegalArgumentException("Invalid filter group section");
+        if(fs!=null)for(String id:fs.getKeys(false)){
+            String at="filter-groups."+id+".";
+            FilterGroup g=new FilterGroup(UUID.fromString(id),UUID.fromString(y.getString(at+"owner")),y.getString(at+"name"));
+            if(!y.isList(at+"materials"))throw new IllegalArgumentException("Invalid filter group materials");
+            for(Object entry:y.getList(at+"materials")){if(!(entry instanceof String item))throw new IllegalArgumentException("Invalid material");g.add(FilterGroup.material(item));}
+            addFilterGroup(g);
         }
         ConfigurationSection ps=y.getConfigurationSection("parties");
         if(ps!=null)for(String id:ps.getKeys(false)){String at="parties."+id+".";Party p=new Party(UUID.fromString(id),UUID.fromString(y.getString(at+"owner")),y.getString(at+"name"));if(party(p.owner,p.name)!=null)throw new IllegalArgumentException("Duplicate party");for(String member:y.getStringList(at+"members"))p.members.add(UUID.fromString(member));for(String invite:y.getStringList(at+"invites"))p.invites.add(UUID.fromString(invite));parties.put(p.id,p);}
@@ -57,16 +87,18 @@ final class Catalog {
         }
     }
     String snapshot(){
-        YamlConfiguration y=new YamlConfiguration(); y.set("format",1);if(legacyFingerprint!=null)y.set("legacy-fingerprint",legacyFingerprint); y.createSection("networks"); y.createSection("trust"); y.createSection("parties");
+        YamlConfiguration y=new YamlConfiguration(); y.set("format",1);if(legacyFingerprint!=null)y.set("legacy-fingerprint",legacyFingerprint); y.createSection("networks"); y.createSection("trust"); y.createSection("parties");y.createSection("filter-groups");
         for(Network n:groups.values()){
             String at="networks."+n.id+".";
             y.set(at+"owner",n.owner.toString());y.set(at+"kind",n.kind.name());y.set(at+"name",n.name);
             y.set(at+"public",n.publiclyAccessible);y.set(at+"sort",n.sort.name());
             y.set(at+"members",n.members.stream().map(UUID::toString).toList());
             y.set(at+"nodes",n.nodes.stream().map(Network.Node::encode).toList());
+            if(n.overflow!=null)y.set(at+"overflow",n.overflow.toString());
             if(n.kind==Network.Kind.CRAFT)y.set(at+"min-craft-output",n.minimumCraftOutput);
             y.set(at+(n.kind==Network.Kind.CHEST?"items":"recipe"),Arrays.asList(InventoryOps.copy(n.kind==Network.Kind.CHEST?n.inventory.getStorageContents():n.recipe)));
         }
+        for(FilterGroup g:filterGroups.values()){String at="filter-groups."+g.id+".";y.set(at+"owner",g.owner.toString());y.set(at+"name",g.name);y.set(at+"materials",g.materials.stream().map(Material::name).toList());}
         for(Party p:parties.values()){String at="parties."+p.id+".";y.set(at+"owner",p.owner.toString());y.set(at+"name",p.name);y.set(at+"members",p.members.stream().map(UUID::toString).toList());y.set(at+"invites",p.invites.stream().map(UUID::toString).toList());}
         for(var e:trust.entrySet())y.set("trust."+e.getKey(),e.getValue().stream().map(UUID::toString).toList());
         return y.saveToString();

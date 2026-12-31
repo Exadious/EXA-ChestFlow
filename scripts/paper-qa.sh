@@ -52,6 +52,10 @@ timeout 180 java -Dchestflow.qa.phase=batch -Dterminal.jline=false -Dterminal.an
 grep -E 'QA (PASS|COMPLETE)' qa-batch.log
 grep -q 'QA COMPLETE BATCH' qa-batch.log
 ! grep -q 'QA FAIL' qa-batch.log
+timeout 180 java -Dchestflow.qa.phase=filter-overflow -Dterminal.jline=false -Dterminal.ansi=false -Xms512M -Xmx1500M -jar paper.jar --nogui --noconsole > qa-filter-overflow.log 2>&1 || { tail -100 qa-filter-overflow.log; exit 1; }
+grep -E 'QA (PASS|COMPLETE)' qa-filter-overflow.log
+grep -q 'QA COMPLETE FILTER_OVERFLOW' qa-filter-overflow.log
+! grep -q 'QA FAIL' qa-filter-overflow.log
 # All normal shutdowns must remove the dirty marker.
 state=plugins/EXA-ChestFlow/state.yml
 marker=plugins/EXA-ChestFlow/state.running

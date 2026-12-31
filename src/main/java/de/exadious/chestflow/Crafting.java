@@ -18,6 +18,9 @@ final class Crafting {
         return craft(network,world,sources,output,allowedResult,()->true);
     }
     static boolean craft(Network network,World world,List<Inventory> sources,Inventory output,Predicate<ItemStack> allowedResult,BooleanSupplier stillAllowed){
+        return craft(network,world,sources,output,allowedResult,stillAllowed,item->true);
+    }
+    static boolean craft(Network network,World world,List<Inventory> sources,Inventory output,Predicate<ItemStack> allowedResult,BooleanSupplier stillAllowed,Predicate<ItemStack> allowedOutput){
         if(network.kind!=Network.Kind.CRAFT||sources.isEmpty()||output==null||!stillAllowed.getAsBoolean())return false;
         int minimum=Network.validateMinimumCraftOutput(network.minimumCraftOutput);
         ArrayList<Inventory> unique=new ArrayList<>();
@@ -28,6 +31,7 @@ final class Crafting {
         ItemStack[] configuredRecipe=InventoryOps.copy(network.recipe);
         if(Arrays.stream(configuredRecipe).allMatch(InventoryOps::empty))return false;
         ItemStack[] originalOutput=InventoryOps.copy(output.getStorageContents()), nextOutput=InventoryOps.copy(originalOutput);
+        List<ItemStack> addedToOutput=new ArrayList<>();
         ItemStack expected=null;
         long produced=0;
         // A result has at least one item. Thus no more than 'minimum' iterations
@@ -50,18 +54,19 @@ final class Crafting {
             ItemStack result=craft.getResult();
             if(InventoryOps.empty(result)||!allowedResult.test(result))return false;
             if(expected==null)expected=result.clone();else if(!expected.isSimilar(result)||expected.getAmount()!=result.getAmount())return false;
-            if(InventoryOps.insert(nextOutput,result,result.getAmount(),output.getMaxStackSize())!=0)return false;
+            if(!allowedOutput.test(result)||InventoryOps.insert(nextOutput,result,result.getAmount(),output.getMaxStackSize())!=0)return false;
+            addedToOutput.add(result.clone());
             List<ItemStack> leftovers=new ArrayList<>(Arrays.asList(craft.getResultingMatrix()));leftovers.addAll(craft.getOverflowItems());
             for(ItemStack rem:leftovers) {
                 if(InventoryOps.empty(rem))continue;
                 int left=rem.getAmount();
                 for(int i=0;i<after.size()&&left>0;i++)left=InventoryOps.insert(after.get(i),rem,left,unique.get(i).getMaxStackSize());
-                if(left>0&&InventoryOps.insert(nextOutput,rem,left,output.getMaxStackSize())!=0)return false;
+                if(left>0){if(!allowedOutput.test(rem)||InventoryOps.insert(nextOutput,rem,left,output.getMaxStackSize())!=0)return false;addedToOutput.add(rem.clone());}
             }
             produced+=result.getAmount();
         }
         if(produced<minimum||expected==null||!stillAllowed.getAsBoolean()||!allowedResult.test(expected)||network.minimumCraftOutput!=minimum
-                ||!Arrays.equals(configuredRecipe,InventoryOps.copy(network.recipe)))return false;
+                ||!Arrays.equals(configuredRecipe,InventoryOps.copy(network.recipe))||addedToOutput.stream().anyMatch(x->!allowedOutput.test(x)))return false;
         // Bukkit recipe callbacks or other plugins may have changed a real inventory
         // while the plan was computed. Refuse rather than overwrite any such change.
         for(int i=0;i<unique.size();i++)if(!Arrays.equals(before.get(i),InventoryOps.copy(unique.get(i).getStorageContents())))return false;

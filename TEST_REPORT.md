@@ -1,3 +1,30 @@
+# Test report — 1.0.0-alpha.6
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `3bef96e23f7aace850dd037cf20d502765ee55203eb73ab870a3486ecd80ec10` (105,543 bytes).
+
+## Verified issue work
+
+- [#48](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/48): private reusable material sets, stable per-hopper group binding, allow/deny precedence and fail-closed missing/empty/deleted references. Two actual native hoppers skip rejected earlier slots, accept the same configured material and both respond to a group edit. A missing group blocks native insertion and the named deny set rejects members but accepts another material. The group ID, material set and physical block binding were preserved across restart. Named-filter standalone hoppers also refuse incoming items in crash quarantine.
+- [#88](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/88): explicit owner-only one-way overflow, no cycles, loaded valid source/destination nodes, full source required. Actual Paper refused a source missing one item, full target and disabled feature; then transferred exactly 64 diamonds directly, preserving all 3,456 diamonds with zero physical staging. Stable target ID survived restart. Tests cover owner/cycle restrictions and target deletion.
+- AutoCraft observes output hopper filters for results and output-bound remainders without partial consumption, and rechecks permitted output before committing. Actual Paper refused a blocked batch with all four logs intact; removing the invalid binding allowed the entire batch.
+- Existing owner-specific access, physical hopper grants, 54-slot inventories and earlier features remain. Group/port authorization and commands were tested with MockBukkit; actual player interaction and protection-plugin coexistence still need qualification.
+
+## Actual tests
+
+- Clean Gradle build: **36 JUnit/MockBukkit tests passed**, no failures/errors/skips. All 32 previous tests repeated. Four additional tests cover group binding and deny precedence, owner-specific command dispatch, persistence, cycles, cross-owner refusal, deletion cleanup and overflow conservation.
+- **87 actual Paper assertions across nine isolated starts**: first normal start 8, normal restart 6, single golem 13, two golems 4, cart stations 14, batch 7, filter and overflow 13, abrupt-stop preparation 8, quarantine 14. Complete final run exited zero. All earlier regression checks were repeated.
+- Isolated SIGKILL exit 137, snapshot and dirty marker checksums unchanged after subsequent quarantine. The standalone named-filter hopper refused input in quarantine.
+- 2,000 transfer operations in 22.94 ms including harness overhead. Not a TPS/multi-client benchmark.
+- A preliminary manual probe passed 11 checks; a subsequent candidate full QA run stopped at a harness stage-number mistake. This was corrected and the final exact build above, including the additional quarantine protection, passed the entire suite. Only the final exact JAR is qualified.
+
+## Remaining release gates
+
+Scoped party sharing, configurable alias conflicts, capacity/throughput scaling, CraftBook collector compatibility, dynamic custom recipe choices, full legacy migration corpus, protection plugins, multiple actual clients, multi-golem unload/death cases, full world/plugin crash reconciliation, and load tests remain incomplete. No claim is made that every upstream issue is fixed. Prior dependency advisories still require review. The feature changes are independently written, not copied from the upstream project.
+
+**Decision:** alpha/pre-release only. Hosted CI must be checked after publication. Do not install the QA JAR in production.
+
+---
+
 # Test report — 1.0.0-alpha.5
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `da000008d00927ea1d6c73fa33a3d462ffe6bc95bfe8acad4eae613dd38f57cc` (94,913 bytes).

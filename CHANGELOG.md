@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-alpha.6 (2026-12-31)
+
+- Owner-managed reusable material filter sets and stable hopper bindings, fail-closed invalid/deleted references (upstream #48).
+- One-way same-owner overflow routing, cycle refusal, full-source and loaded-node checks, direct inventory transfer (upstream #88).
+- AutoCraft hopper output and remainder filter checks; existing frame/ghost rules retained.
+- Still an alpha; migration, protection-plugin, large-scale and real-player qualification remain pending.
+
 ## 1.0.0-alpha.5 (2026-12-31)
 
 - Per-AutoCraft-network minimum result count (1–64, default 1), with atomic batch planning, overflow/remainder capacity checks, snapshot and port revalidation, and bounded scheduler work (upstream #30).

@@ -64,6 +64,10 @@ Use a named tag while sneaking, or attach a wall sign with `[ChestLink]` / group
 
 **Names with spaces:** `/cl open Building Mats 1`, `/cl public Building Mats 1 true`, `/cl sort Building Mats 1 name` and `/cl members add Building Mats 1 Player` work directly. For renaming, use `/cl rename "Building Mats 1" "New Group"` or `/cl rename Building Mats 1 -> New Group`. Ambiguous unquoted prefixes are rejected rather than renaming the wrong group. Removing the group still requires empty storage and owner permission.
 
+**Reusable named hopper filters:** create a private material set with `/chestflow filter create Iron Items`, then `/chestflow filter add Iron Items minecraft:iron_ingot` and `/chestflow filter add Iron Items minecraft:iron_ore`. Run `/chestflow filter apply allow Iron Items`, then right-click an eligible hopper within 30 seconds; use `deny` instead to exclude the set. The same set can be attached to many hoppers, and updates propagate without reapplying. `filter show`, `list`, `remove <name> <material>`, `delete <name>` and `clear` (right-click) manage the sets and references. Each hopper holds one named reference alongside its existing frame/ghost rules; material-type membership ignores item metadata, allow rules are combined and deny wins. Only the owner can manage a set; foreign authorized network ports are refused. Empty, deleted or invalid references reject all items until explicitly cleared/rebound. Limits: 64 groups per owner, 128 materials per group. Existing unnamed filter rules remain intact.
+
+**Overflow routing:** `/cl overflow Source Ore -> Overflow Ore` links two chest networks you own, one way, by stable network ID. When every slot in the source is at stack capacity, one stack (up to 64 items, limited by target capacity) can move directly into the target per automation interval. Both networks need eligible loaded physical nodes; no chunks are loaded by this feature and no temporary physical hopper storage is used. Self-links, cycles, and foreign ownership are rejected. `/cl overflow off Source Ore` removes the link, and deleting an empty target clears inbound links. Choose destination access deliberately: anyone allowed to open it can withdraw transferred items. Disable via `features.overflow: false`; ordinary protection-plugin compatibility is not yet fully qualified.
+
 **Limits:** `limits.chestlink-distance: -1` means unlimited. Any nonnegative number limits all pairs of newly linked chest nodes to that distance in blocks, in the same world. Existing links remain intact. Silk Touch relinking is subject to the same rule. `autocraft-result-blacklist` lists item/material IDs (such as `minecraft:tnt`); a denied result cannot consume ingredients, including recipes created before a config reload.
 
 **Automation safety:** look at a hopper or crafting input/output container touching your network and run `/cl port "Iron Ore"` or `/ac port "Recipe"` to authorize it. Run again to revoke. Authorizations belong to the physical block entity, not just its coordinate. A linked chest cannot be drained by an unapproved hopper by default.
@@ -83,6 +87,8 @@ Sneak-right-click a hopper with an empty hand to edit up to eight ghost rules. C
 | `/cl golem <name>` | Authorize/revoke golem access at the linked chest you look at |
 | `/cl cart <load/unload/off> <name>` | Configure a one-way station at the linked node you look at |
 | `/ac batch <1-64> <name>` | Minimum result items for an atomic AutoCraft batch |
+| `/cl overflow <source> -> <destination>` / `/cl overflow off <source>` | Owner-only overflow link |
+| `/chestflow filter create/add/remove/show/list/delete/apply/clear` | Reusable material sets, right-click to apply or clear |
 | `/cl unlink` / `/ac unlink` | Unlink the targeted physical block; keep group and items |
 | `/cl remove <name>` | Delete only an **empty** group |
 | `/cl rename <name> <new-name>` | Rename; use quotes for spaces |

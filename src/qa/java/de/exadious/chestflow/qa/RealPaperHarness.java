@@ -22,6 +22,9 @@ public final class RealPaperHarness extends JavaPlugin {
     private static final UUID CHEST=UUID.fromString("4259f351-4d15-445b-bccc-444444444444");
     private static final UUID CRAFT=UUID.fromString("4259f351-4d15-445b-bccc-555555555555");
     private static final UUID BATCH=UUID.fromString("4259f351-4d15-445b-bccc-555555555556");
+    private static final UUID FILTER_GROUP=UUID.fromString("4259f351-4d15-445b-bccc-666666666661");
+    private static final UUID OVERFLOW_SRC=UUID.fromString("4259f351-4d15-445b-bccc-666666666662");
+    private static final UUID OVERFLOW_DST=UUID.fromString("4259f351-4d15-445b-bccc-666666666663");
     private static final UUID OWNER=UUID.fromString("4259f351-4d15-445b-bccc-111111111111");
     private Plugin plugin;
     private Object catalog;
@@ -66,12 +69,19 @@ public final class RealPaperHarness extends JavaPlugin {
             String phase=System.getProperty("chestflow.qa.phase","");
             if(phase.equals("golem")){golemPhase(w);return;}
             if(phase.equals("cart")){cartPhase(w);return;}
+            if(phase.equals("filter-overflow")){filterOverflowPhase(w);return;}
             if(phase.equals("batch")){batchPhase(w);return;}
             if(phase.equals("golem-multi")){multiGolemPhase(w);return;}
             if(phase.equals("abrupt-stop")||phase.equals("quarantine")){
                 Map<UUID,Object> groups=(Map<UUID,Object>)field(catalog,"groups");chest=groups.get(CHEST);
                 check(chest!=null,"Known network loaded");
                 Object persistedBatch=groups.get(BATCH);check(persistedBatch!=null&&(int)field(persistedBatch,"minimumCraftOutput")==5,"Craft batch output threshold restored on restart");
+                Object source=groups.get(OVERFLOW_SRC);
+                check(source!=null&&OVERFLOW_DST.equals(field(source,"overflow")),"Overflow target restored using stable network ID");
+                Map<UUID,Object> filterGroups=(Map<UUID,Object>)field(catalog,"filterGroups");
+                check(filterGroups.containsKey(FILTER_GROUP)&&((Set<?>)field(filterGroups.get(FILTER_GROUP),"materials")).contains(Material.IRON_INGOT),"Named group ID and material set restored");
+                TileState persistedHopper=(TileState)w.getBlockAt(4,84,11).getState();
+                check((FILTER_GROUP+":"+OWNER+":allow").equals(persistedHopper.getPersistentDataContainer().get(Objects.requireNonNull(NamespacedKey.fromString("exadious_chestflow:filter-group")),PersistentDataType.STRING)),"Hopper group binding restored from physical block state");
                 check(Files.isRegularFile(plugin.getDataFolder().toPath().resolve("state.running")),"Persistent dirty-session marker present");
                 if(phase.equals("abrupt-stop")){
                     check((boolean)field(plugin,"ready")&&!(boolean)field(plugin,"quarantined"),"Clean predecessor allows normal start");
@@ -84,9 +94,14 @@ public final class RealPaperHarness extends JavaPlugin {
                 check(incoming.getType()==Material.HOPPER,"Known physical hopper restored");
                 grant(incoming,CHEST,true);inv(incoming).setItem(0,new ItemStack(Material.EMERALD,5));
                 int before=count(virtual(chest),Material.EMERALD);
+                Block standaloneHopper=w.getBlockAt(12,84,11),standaloneSource=w.getBlockAt(12,85,11);
+                standaloneHopper.setType(Material.HOPPER);standaloneSource.setType(Material.CHEST);w.getBlockAt(12,83,11).setType(Material.STONE);
+                TileState standalone=(TileState)standaloneHopper.getState();standalone.getPersistentDataContainer().set(Objects.requireNonNull(NamespacedKey.fromString("exadious_chestflow:filter-group")),PersistentDataType.STRING,FILTER_GROUP+":"+OWNER+":allow");standalone.update();
+                inv(standaloneSource).setItem(0,new ItemStack(Material.IRON_INGOT,3));
                 Bukkit.getScheduler().runTaskLater(this,()->{
                     try{
                         check(count(inv(incoming),Material.EMERALD)==5,"Authorized native hopper cannot insert during quarantine");
+                        check(count(inv(standaloneSource),Material.IRON_INGOT)==3&&count(inv(standaloneHopper),Material.IRON_INGOT)==0,"Standalone named-filter hopper stays closed during quarantine");
                         check(count(virtual(chest),Material.EMERALD)==before,"Virtual inventory unchanged in quarantine");
                         check(count(inv(w.getBlockAt(1,80,1)),Material.EMERALD)==0,"No fallback to physical chest");
                         check(Bukkit.dispatchCommand(Bukkit.getConsoleSender(),"chestflow version"),"Version command remains available in quarantine");
@@ -117,6 +132,73 @@ public final class RealPaperHarness extends JavaPlugin {
             call(plugin,"structural",new Class<?>[0]);
             Bukkit.getScheduler().runTaskLater(this,this::phaseGrant,30);
         }catch(Throwable e){fail(e);}
+    }
+    private void filterOverflowPhase(World w)throws Exception{
+        UUID first=UUID.fromString("4259f351-4d15-445b-bccc-666666666664"),second=UUID.fromString("4259f351-4d15-445b-bccc-666666666665");
+        Class<?> groupType=plugin.getClass().getClassLoader().loadClass("de.exadious.chestflow.FilterGroup");
+        var constructor=groupType.getDeclaredConstructor(UUID.class,UUID.class,String.class);constructor.setAccessible(true);
+        Object group=constructor.newInstance(FILTER_GROUP,OWNER,"Iron Set");
+        call(group,"add",new Class<?>[]{Material.class},Material.IRON_ORE);
+        call(catalog,"addFilterGroup",new Class<?>[]{groupType},group);
+        Object a=make(first,"CHEST","QA Filter One"),b=make(second,"CHEST","QA Filter Two");
+        Block an=w.getBlockAt(4,85,11),bn=w.getBlockAt(8,85,11),ah=w.getBlockAt(4,84,11),bh=w.getBlockAt(8,84,11);
+        an.setType(Material.CHEST);bn.setType(Material.CHEST);attach(a,an);attach(b,bn);
+        ah.setType(Material.HOPPER);bh.setType(Material.HOPPER);
+        w.getBlockAt(4,83,11).setType(Material.STONE);w.getBlockAt(8,83,11).setType(Material.STONE);
+        grant(ah,first,true);grant(bh,second,true);
+        NamespacedKey key=Objects.requireNonNull(NamespacedKey.fromString("exadious_chestflow:filter-group"));
+        for(Block h:List.of(ah,bh)){
+            TileState tile=(TileState)h.getState();tile.getPersistentDataContainer().set(key,PersistentDataType.STRING,FILTER_GROUP+":"+OWNER+":allow");tile.update();
+        }
+        for(Object n:List.of(a,b)){virtual(n).setItem(0,new ItemStack(Material.STONE,3));virtual(n).setItem(1,new ItemStack(Material.IRON_ORE,2));virtual(n).setItem(2,new ItemStack(Material.IRON_INGOT,2));}
+        Object source=make(OVERFLOW_SRC,"CHEST","QA Overflow Source"),target=make(OVERFLOW_DST,"CHEST","QA Overflow Target");
+        Block sn=w.getBlockAt(4,85,5),tn=w.getBlockAt(8,85,5);
+        sn.setType(Material.CHEST);tn.setType(Material.CHEST);attach(source,sn);attach(target,tn);
+        call(catalog,"setOverflow",new Class<?>[]{network,network},source,target);
+        for(int i=0;i<54;i++){virtual(source).setItem(i,new ItemStack(Material.DIAMOND,64));virtual(target).setItem(i,new ItemStack(Material.DIRT,64));}
+        virtual(source).setItem(0,new ItemStack(Material.DIAMOND,63));
+        call(plugin,"structural",new Class<?>[0]);
+        Bukkit.getScheduler().runTaskLater(this,()->{
+            try{
+                check(count(inv(ah),Material.IRON_ORE)==2&&count(inv(bh),Material.IRON_ORE)==2,"Two native hoppers reuse one named filter group");
+                check(count(inv(ah),Material.STONE)+count(inv(bh),Material.STONE)==0&&count(virtual(a),Material.STONE)+count(virtual(b),Material.STONE)==6,"Native hopper skips denied earlier slot without consuming it");
+                check(count(inv(ah),Material.IRON_INGOT)+count(inv(bh),Material.IRON_INGOT)==0,"Nonmember materials remain in virtual inventories");
+                check(count(virtual(source),Material.DIAMOND)==54*64-1,"Overflow refuses not-quite-full source");
+                virtual(source).setItem(0,new ItemStack(Material.DIAMOND,64));
+                call(group,"add",new Class<?>[]{Material.class},Material.IRON_INGOT);
+                Bukkit.getScheduler().runTaskLater(this,()->{
+                    try{
+                        check(count(inv(ah),Material.IRON_INGOT)==2&&count(inv(bh),Material.IRON_INGOT)==2,"Editing group updates both native hoppers");
+                        check(count(virtual(source),Material.DIAMOND)==54*64&&count(virtual(target),Material.DIAMOND)==0,"Full overflow target refuses entire transfer");
+                        virtual(target).setItem(0,null);plugin.getConfig().set("features.overflow",false);
+                        Bukkit.getScheduler().runTaskLater(this,()->{
+                            try{
+                                check(count(virtual(target),Material.DIAMOND)==0,"Disabled overflow does not move items");
+                                plugin.getConfig().set("features.overflow",true);
+                                Bukkit.getScheduler().runTaskLater(this,()->{
+                                    try{
+                                        check(count(virtual(target),Material.DIAMOND)==64&&count(virtual(source),Material.DIAMOND)==53*64,"Full source transfers one stack directly to overflow");
+                                        check(count(inv(sn),Material.DIAMOND)+count(inv(tn),Material.DIAMOND)==0,"No physical overflow staging");
+                                        check(count(virtual(source),Material.DIAMOND)+count(virtual(target),Material.DIAMOND)==54*64,"All overflow diamonds conserved");
+                                        TileState firstTile=(TileState)ah.getState();firstTile.getPersistentDataContainer().set(key,PersistentDataType.STRING,UUID.randomUUID()+":"+OWNER+":allow");firstTile.update();
+                                        TileState secondTile=(TileState)bh.getState();secondTile.getPersistentDataContainer().set(key,PersistentDataType.STRING,FILTER_GROUP+":"+OWNER+":deny");secondTile.update();
+                                        virtual(a).setItem(1,new ItemStack(Material.IRON_ORE,2));virtual(b).setItem(1,new ItemStack(Material.IRON_ORE,2));
+                                        Bukkit.getScheduler().runTaskLater(this,()->{
+                                            try{
+                                                check(count(virtual(a),Material.IRON_ORE)==2&&count(virtual(a),Material.STONE)==3,"Missing group binding fails closed in native hopper");
+                                                check(count(virtual(b),Material.IRON_ORE)==2&&count(inv(bh),Material.STONE)==3,"Named deny rule excludes group and accepts other items");
+                                                for(Block h:List.of(ah,bh)){TileState tile=(TileState)h.getState();tile.getPersistentDataContainer().set(key,PersistentDataType.STRING,FILTER_GROUP+":"+OWNER+":allow");tile.update();}
+                                                call(plugin,"structural",new Class<?>[0]);getLogger().info("QA COMPLETE FILTER_OVERFLOW "+passes);Bukkit.shutdown();
+                                            }catch(Throwable ex){fail(ex);}
+                                        },40);
+                                    }catch(Throwable ex){fail(ex);}
+                                },30);
+                            }catch(Throwable ex){fail(ex);}
+                        },30);
+                    }catch(Throwable ex){fail(ex);}
+                },40);
+            }catch(Throwable ex){fail(ex);}
+        },40);
     }
     private void grantGolem(Block block,UUID id,boolean yes){
         TileState tile=(TileState)block.getState();NamespacedKey k=new NamespacedKey(plugin,"golem-"+id);
@@ -392,12 +474,18 @@ public final class RealPaperHarness extends JavaPlugin {
                     }}
                     case 1 -> {if(time[0]>=24){
                         check(logs==4&&planks==49,"Insufficient output capacity refuses entire four-craft batch");
-                        inv(out).clear();stage[0]++;time[0]=0;
+                        inv(out).clear();
+                        TileState tile=(TileState)out.getState();tile.getPersistentDataContainer().set(Objects.requireNonNull(NamespacedKey.fromString("exadious_chestflow:filter-group")),PersistentDataType.STRING,UUID.randomUUID()+":"+OWNER+":allow");tile.update();
+                        stage[0]++;time[0]=0;
                     }}
-                    case 2 -> {
+                    case 2 -> {if(time[0]>=24){
+                        check(logs==4&&planks==0,"AutoCraft respects blocked named-filter hopper output without consuming ingredients");
+                        TileState tile=(TileState)out.getState();tile.getPersistentDataContainer().remove(Objects.requireNonNull(NamespacedKey.fromString("exadious_chestflow:filter-group")));tile.update();stage[0]=5;time[0]=0;
+                    }}
+                    case 5 -> {
                         if(planks==16){
                             check(logs==0,"Four logs commit one complete sixteen-plank batch");
-                            inv(out).clear();set(n,"minimumCraftOutput",5);inv(in).setItem(0,new ItemStack(Material.OAK_LOG));stage[0]++;time[0]=0;
+                            inv(out).clear();set(n,"minimumCraftOutput",5);inv(in).setItem(0,new ItemStack(Material.OAK_LOG));stage[0]=3;time[0]=0;
                         }else if(time[0]>120)throw new IllegalStateException("Batch timeout "+logs+"/"+planks);
                     }
                     case 3 -> {if(time[0]>=24){
