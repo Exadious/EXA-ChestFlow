@@ -67,6 +67,23 @@ public final class RealPaperHarness extends JavaPlugin {
                 }
             }catch(Throwable e){fail(e);}return true;
         }
+        if("lockdown-client".equals(System.getProperty("chestflow.qa.phase"))&&sender==Bukkit.getConsoleSender()&&args.length==0&&Set.of("qa-lockdown-seed","qa-lockdown-fault").contains(command.getName())){
+            try{
+                if(command.getName().equals("qa-lockdown-seed")){
+                    playerFixtureLockdownSeed();
+                }else{
+                    Object original=field(plugin,"store");call(original,"close",new Class<?>[0]);
+                    Path blocker=plugin.getDataFolder().toPath().resolve("qa-write-blocker");Files.writeString(blocker,"untouched blocker");
+                    var constructor=original.getClass().getDeclaredConstructor(Path.class,java.util.logging.Logger.class);constructor.setAccessible(true);
+                    Object failing=constructor.newInstance(blocker.resolve("state.yml"),plugin.getLogger());set(plugin,"store",failing);
+                    boolean failed=false;try{call(failing,"flush",new Class<?>[]{String.class},"format: 1\n");}catch(InvocationTargetException expected){failed=true;}
+                    if(!failed||!(boolean)call(failing,"failed",new Class<?>[0]))throw new IllegalStateException("Writer did not fail");
+                    call(plugin,"observePersistenceFault",new Class<?>[0]);
+                    if(!(boolean)field(plugin,"quarantined"))throw new IllegalStateException("Quarantine did not activate");
+                    getLogger().info("QA LOCKDOWN FAULT OBSERVED");
+                }
+            }catch(Throwable failure){fail(failure);}return true;
+        }
         if(command.getName().equals("qa-recovery-state")&&"recovery-inspect".equals(System.getProperty("chestflow.qa.phase"))&&sender==Bukkit.getConsoleSender()&&args.length==0){
             try{
                 World w=Bukkit.getWorlds().getFirst();
@@ -222,6 +239,16 @@ public final class RealPaperHarness extends JavaPlugin {
         var g=c.newInstance(UUID.randomUUID(),owner,value,name);set(g,"publiclyAccessible",publiclyAccessible);
         call(catalog,"add",new Class<?>[]{network},g);
     }
+    @SuppressWarnings("unchecked")
+    private void playerFixtureLockdownSeed()throws Exception{
+        var a=Bukkit.getPlayerExact("QAOwning");var b=Bukkit.getPlayerExact("QAVisitor");
+        if(a==null||b==null||!((Map<?,?>)field(catalog,"groups")).isEmpty())throw new IllegalStateException("Unexpected lockdown fixture");
+        World w=Bukkit.getWorlds().getFirst();Block node=w.getBlockAt(10,80,2);node.setType(Material.BARREL);
+        Object n=makeOwned(RECOVERY,a.getUniqueId(),"CHEST","LockdownVault");attach(n,node);
+        ((Set<UUID>)field(n,"members")).add(b.getUniqueId());virtual(n).setItem(0,new ItemStack(Material.DIAMOND,16));
+        call(plugin,"structural",new Class<?>[0]);w.save();
+        getLogger().info("QA LOCKDOWN SEEDED");
+    }
     private void recoverySeed(World w)throws Exception{
         Object n=make(RECOVERY,"CHEST","Recovery Fixture");
         resize(n,2);page(n,1).setItem(0,new ItemStack(Material.EMERALD,13));
@@ -280,6 +307,7 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("mixed-client")){getLogger().info("QA READY MIXED_CLIENT");return;}
             if(phase.equals("recovery-seed")){recoverySeed(w);return;}
             if(phase.equals("recovery-inspect")){getLogger().info("QA READY RECOVERY_INSPECT");return;}
+            if(phase.equals("lockdown-client")){getLogger().info("QA READY LOCKDOWN_CLIENT");return;}
             if(phase.equals("golem")){golemPhase(w);return;}
             if(phase.equals("golem-life")){golemLifePhase(w,false);return;}
             if(phase.equals("golem-life-restart")){golemLifePhase(w,true);return;}

@@ -50,3 +50,7 @@ commands:
     usage: /qa-mixed-finish
   qa-mixed-sample:
     usage: /qa-mixed-sample
+  qa-lockdown-seed:
+    usage: /qa-lockdown-seed
+  qa-lockdown-fault:
+    usage: /qa-lockdown-fault

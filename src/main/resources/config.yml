@@ -34,6 +34,11 @@ work-per-tick: 64
 # Maximum reserved craft attempts per tick (minimum 64; maximum 1024).
 craft-batch-work-budget: 64
 save-interval-ticks: 100
+recovery:
+  # Optional server-wide player containment when an existing catalog enters quarantine.
+  # All players (including operators) are disconnected/refused; local console remains available.
+  # This is NOT cross-file recovery. Normal kicks may save player data; reconcile offline.
+  lockdown-player-logins: false
 # For safety a network owner explicitly authorizes each touching physical input/output port.
 require-authorized-automation: true
 # Use Paper's native inventory search when possible, preserving its transfer timing and amounts.

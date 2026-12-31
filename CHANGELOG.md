@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.28 (2026-12-31)
+
+- Add optional server-wide recovery login lockdown for a readable catalog in quarantine. Healthy servers behave as before; opt-in maintenance disconnects connected players, refuses new logins including operators, and keeps local console inspection available. It is not crash reconciliation and does not stop world simulation.
+- Add real native-player save-order crash characterization, opt-in login containment, and actual player-issued WorldGuard migration permission/preview ownership and restart tests.
+
 ## 1.0.0-alpha.27 (2026-12-31)
 
 - Experimental opt-in v2 migration for explicit ordinary and trapped reciprocal double-chest halves in the same legacy group. Refuse missing, conflicting, unloaded, occupied, locked or loot-bearing halves and blacklisted worlds; never infer or load a partner. Player-issued migration checks WorldGuard build access where installed.

@@ -27,6 +27,8 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     private StateFile store;
     private RunGuard runGuard;
     private boolean quarantined;
+    // Published only on the server thread; pre-login may execute asynchronously.
+    private volatile boolean quarantineLoginLockdown;
     private Path data;
     private NamespacedKey silk;
     private boolean ready,dirty;
@@ -95,6 +97,8 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         catch(Exception e){quarantined=true;getLogger().log(Level.SEVERE,"Unable to record active state session; entering quarantine.",e);}
         if(quarantined){
             getLogger().severe("ChestFlow quarantine: prior run was not confirmed clean or marker could not be written. Known linked inventories are blocked. Back up and reconcile plugin, world and player inventories offline before removing state.running.");
+            activateQuarantineLoginLockdown();
+            if(quarantineLoginLockdown)getServer().getScheduler().runTask(this,this::disconnectQuarantinedPlayers);
             return;
         }
         store=new StateFile(data,getLogger());ready=true;
@@ -148,11 +152,42 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     private void persistenceQuarantine(Throwable cause){
         if(quarantined)return;
         quarantined=true;ready=false;
+        activateQuarantineLoginLockdown();
         invalidateDeferredWork();
         for(Network.Node node:new ArrayList<>(displays.keySet()))try{removeDisplay(node);}catch(RuntimeException failure){getLogger().log(Level.WARNING,"Unable to remove a quarantined display",failure);}
         getLogger().log(Level.SEVERE,"ChestFlow persistence fault: linked inventory and automation frozen. The dirty-session marker is retained; preserve and reconcile all data offline.",cause);
         // Close on the next tick rather than inside an inventory click callback.
-        getServer().getScheduler().runTask(this,this::closeChestFlowViews);
+        getServer().getScheduler().runTask(this,()->{try{closeChestFlowViews();}finally{disconnectQuarantinedPlayers();}});
+    }
+    private static final Component QUARANTINE_LOGIN_MESSAGE=Component.text(
+            "ChestFlow recovery maintenance: the server administrator must reconcile data before player access.");
+    private void activateQuarantineLoginLockdown(){
+        if(!getConfig().getBoolean("recovery.lockdown-player-logins",false))return;
+        quarantineLoginLockdown=true;
+        getLogger().severe("ChestFlow recovery maintenance: player login lockdown enabled. Local console inspection remains available; reconcile offline before restart.");
+    }
+    private void disconnectQuarantinedPlayers(){
+        if(!quarantineLoginLockdown)return;
+        // Player kicks use the normal server save path; this is containment, not reconciliation.
+        for(Player player:List.copyOf(Bukkit.getOnlinePlayers())){
+            try{player.kick(QUARANTINE_LOGIN_MESSAGE,PlayerKickEvent.Cause.PLUGIN);}
+            catch(RuntimeException failure){getLogger().log(Level.SEVERE,"Recovery lockdown could not disconnect a player; stop the server for offline reconciliation.",failure);}
+        }
+        getServer().getScheduler().runTask(this,()->{
+            if(quarantineLoginLockdown&&!Bukkit.getOnlinePlayers().isEmpty())
+                getLogger().severe("Players remain connected during recovery lockdown; stop the server for offline reconciliation.");
+        });
+    }
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void quarantinePreLogin(AsyncPlayerPreLoginEvent event){
+        // No Bukkit world/config access from the asynchronous login thread.
+        if(quarantineLoginLockdown&&event.getLoginResult()==AsyncPlayerPreLoginEvent.Result.ALLOWED)
+            event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,QUARANTINE_LOGIN_MESSAGE);
+    }
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void quarantineJoin(PlayerJoinEvent event){
+        // Covers a login that passed pre-login just before a runtime fault.
+        if(quarantineLoginLockdown)event.getPlayer().kick(QUARANTINE_LOGIN_MESSAGE,PlayerKickEvent.Cause.PLUGIN);
     }
     private void invalidateDeferredWork(){
         settingsGeneration++;
