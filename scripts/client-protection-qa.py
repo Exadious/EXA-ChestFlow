@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""Real two-client and WorldGuard test of a local, disposable Paper 26.3 server.
+
+Requires an extracted/cached Paper runtime (paper.jar, versions/, libraries/, cache/),
+a built ChestFlow JAR, and the two checksum-pinned EngineHub release JARs.
+No real accounts, external servers, production worlds or third-party client libraries.
+"""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+import tempfile
+import threading
+import time
+import zipfile
+
+from qa_protocol_777 import Client, readvi
+
+WG_SHA = "63cd44720f57312dc23bdeddab8996c4a9453f977ed7fece546fedb916e42291"
+WE_SHA = "e0ce67d870ad1fef8a40dd9d7926360caf3bb44722438545d6b20b55f82a0c91"
+REGIONS = """regions:
+  qa-denied:
+    min: {x: 0, y: 78, z: 0}
+    max: {x: 4, y: 85, z: 4}
+    members: {}
+    owners: {}
+    flags: {chest-access: deny, use: deny, interact: deny}
+    type: cuboid
+    priority: 10
+  qa-use-only:
+    min: {x: 5, y: 78, z: 0}
+    max: {x: 6, y: 85, z: 4}
+    members: {}
+    owners: {}
+    flags: {chest-access: allow, use: allow, interact: allow, build: deny}
+    type: cuboid
+    priority: 10
+"""
+WHITELIST = '[{"uuid":"c0136c95-fd10-36b9-b14f-0d5454b95692","name":"QAOwning"},{"uuid":"7867e513-cf8d-3eff-b160-334635dc6fc2","name":"QAVisitor"}]'
+
+def digest(path):
+    with path.open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+def wait(pred, msg, timeout=8):
+    until = time.monotonic() + timeout
+    while time.monotonic() < until:
+        if pred():
+            return
+        time.sleep(.05)
+    raise AssertionError(msg)
+
+def check(ok, label):
+    if not ok:
+        raise AssertionError(label)
+    print("QA PASS", label, flush=True)
+
+def cmd(process, text, delay=.4):
+    process.stdin.write((text + "\n").encode())
+    process.stdin.flush()
+    time.sleep(delay)
+
+def send(client, command):
+    client.command(command)
+    time.sleep(.5)
+
+def contains(client, text, start=0):
+    return any(text.encode() in p for p in client.chats[start:])
+
+def open_count(client):
+    return sum(t[0] == 'open' for t in client.history)
+
+def tp(process, client, x, z):
+    prev = client.teleports
+    cmd(process, f'tp {client.name} {x} 80 {z} 0 0')
+    wait(lambda: client.teleports > prev, 'teleport not acknowledged')
+    time.sleep(.4)
+
+def item_count(process, log, client):
+    offset = log.stat().st_size
+    cmd(process, f'clear {client.name} minecraft:diamond 0')
+    def find():
+        content = log.read_bytes()[offset:].decode(errors='replace')
+        found = re.search(r'Found (\d+) matching item\(s\) on player '+client.name, content)
+        if found:
+            return int(found.group(1))
+        if f'No items were found on player {client.name}' in content:
+            return 0
+        return None
+    wait(lambda: find() is not None, f'missing authoritative item count for {client.name}')
+    return find()
+
+def slot_observed(client, start, slot, count):
+    for typ, screen, data in client.history[start:]:
+        if typ != 'slot' or screen != client.screen:
+            continue
+        p = bytes.fromhex(data)
+        _, i = readvi(p)
+        _, j = readvi(p, i)
+        if struct.unpack_from('>h', p, j)[0] == slot and readvi(p, j+2)[0] == count:
+            return True
+    return False
+
+def run_scenario(process, log, port, version):
+    a = b = None
+    try:
+        wait(lambda: 'Done (' in log.read_text(errors='replace'), 'server not ready', 90)
+        check(all(s in log.read_text(errors='replace') for s in (
+            'Enabling WorldGuard v7.0.22', 'Enabling WorldEdit v7.4.6',
+            'Enabling EXA-ChestFlow v'+version)), 'Exact plugins enabled')
+        a = Client('QAOwning', port)
+        b = Client('QAVisitor', port)
+        wait(lambda: a.ready.is_set() and b.ready.is_set(), 'both clients must enter play', 30)
+        time.sleep(2)
+        check(not a.error and not b.error, 'Two actual native protocol-777 clients concurrently connected')
+        cmd(process, 'fill 0 79 0 12 79 5 stone')
+        cmd(process, 'setblock 2 80 2 chest')
+        cmd(process, 'setblock 5 80 2 chest')
+        cmd(process, 'setblock 8 80 2 chest')
+        cmd(process, 'setblock 7 80 4 barrel')
+        cmd(process, 'setblock 6 80 4 hopper[facing=east]')
+        tp(process, a, 2.5, .5)
+        tp(process, b, 9.5, .5)
+        n = open_count(a)
+        base = len(a.chats)
+        send(a, 'cl add DeniedLink')
+        check(contains(a, 'Right-click', base), 'Protection plugin requests permission-sensitive interaction')
+        a.right_click(2, 80, 2)
+        time.sleep(1)
+        check(open_count(a) == n and contains(a, "can't open that here", base), 'WorldGuard explicitly denies protected chest interaction')
+        base = len(a.chats)
+        send(a, 'cl list')
+        check(not contains(a, 'DeniedLink', base), 'WorldGuard denied registration; no network created')
+        tp(process, a, 5.5, .5)
+        # WorldGuard allows opening but denies building. Native chest access is
+        # deliberately still permitted; ChestFlow configuration must not be.
+        # Overwrite/consume any outstanding pending link before plain access.
+        base = len(a.chats)
+        send(a, 'cl add UseOnlyQA')
+        a.right_click(5, 80, 2)
+        time.sleep(1)
+        check(contains(a, "don't have permission", base) and not contains(a, 'Linked', base), 'Opening-only region cannot be claimed as virtual storage')
+        base = len(a.chats)
+        send(a, 'cl list')
+        check(not contains(a, 'UseOnlyQA', base), 'Denied use-only registration leaves no network')
+        a.right_click(5, 80, 2)
+        wait(lambda: a.screen is not None, 'ordinary native chest use was blocked')
+        check(a.screen is not None, 'Ordinary chest opening still works in use-only region')
+        a.close_screen()
+        tp(process, a, 8.5, .5)
+        base = len(a.chats)
+        send(a, 'cl add SharedQA')
+        a.right_click(8, 80, 2)
+        time.sleep(1)
+        check(contains(a, 'Linked', base), 'Allowed physical node registered through real interaction')
+        tp(process, a, 7.5, 2.5)
+        base = len(a.chats)
+        send(a, 'cl add SharedQA')
+        a.right_click(7, 80, 4)
+        time.sleep(.7)
+        check(contains(a, 'Linked', base), 'Second allowed node registered next to use-only hopper')
+        base = len(a.chats)
+        send(a, 'cl port SharedQA')
+        a.right_click(6, 80, 4)
+        time.sleep(.7)
+        check(contains(a, "don't have permission", base) and not contains(a, 'authorized', base), 'Use-only hopper cannot be configured as linked port')
+        send(a, 'chestflow filter create QAFilter')
+        send(a, 'chestflow filter add QAFilter minecraft:diamond')
+        base = len(a.chats)
+        send(a, 'chestflow filter apply allow QAFilter')
+        a.right_click(6, 80, 4)
+        time.sleep(.7)
+        check(contains(a, "don't have permission", base) and not contains(a, 'Named filter applied', base), 'Use-only hopper rejects filter configuration')
+        send(a, 'cl resize 2 SharedQA')
+        send(a, 'cl page 2 SharedQA')
+        wait(lambda: a.screen is not None, 'owner page not opened')
+        check(any(t[0]=='open' and b'(2/2)' in bytes.fromhex(t[2]) for t in a.history), 'Owner opens actual second inventory page')
+        nb = open_count(b)
+        send(b, 'cl page 2 QAOwning:SharedQA')
+        check(open_count(b) == nb, 'Private page denies unrelated client')
+        send(a, 'cl members add SharedQA QAVisitor')
+        send(b, 'cl page 2 QAOwning:SharedQA')
+        wait(lambda: b.screen is not None, 'member page not opened')
+        check(a.screen is not None and b.screen is not None and any(t[0]=='open' and b'(2/2)' in bytes.fromhex(t[2]) for t in b.history), 'Owner and member simultaneously view same virtual page')
+        cmd(process, 'give QAOwning minecraft:diamond 10')
+        check(item_count(process, log, a)==10 and item_count(process, log, b)==0, 'Exactly ten real items issued to owner')
+        start = len(b.history)
+        a.shift_click(81)
+        wait(lambda: slot_observed(b, start, 0, 10), 'second client did not receive ten-item slot update')
+        check(item_count(process, log, a)==0 and item_count(process, log, b)==0, 'Actual shift-click deposits ten items and propagates slot update to second client')
+        t = threading.Thread(target=a.shift_click, args=(0,))
+        t.start()
+        b.shift_click(0)
+        t.join()
+        time.sleep(.7)
+        ca, cb = item_count(process, log, a), item_count(process, log, b)
+        check(ca+cb==10 and sorted((ca,cb))==[0,10], 'Concurrent extraction conserves exactly ten items; one winner and one empty result')
+        send(a, 'cl members remove SharedQA QAVisitor')
+        wait(lambda: b.screen is None, 'revoked member inventory stayed open')
+        check(a.screen is not None, 'Revocation closes only the member view')
+        nb = open_count(b)
+        send(b, 'cl page 2 QAOwning:SharedQA')
+        check(open_count(b) == nb, 'Revoked member cannot reopen page')
+        check(not a.error and not b.error, 'Both client sessions stayed connected')
+        check('WorldGuard protection check failed' not in log.read_text(errors='replace'), 'WorldGuard public API resolved throughout, no fail-closed error masking tests')
+        print('QA COMPLETE CLIENT_PROTECTION', flush=True)
+    finally:
+        if a:
+            a.close()
+        if b:
+            b.close()
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--paper-runtime', required=True, type=Path)
+    parser.add_argument('--plugin', required=True, type=Path)
+    parser.add_argument('--worldguard', required=True, type=Path)
+    parser.add_argument('--worldedit', required=True, type=Path)
+    parser.add_argument('--port', type=int, default=25582)
+    args = parser.parse_args()
+    if os.environ.get('RUN_PAPER_QA_EULA') != 'true':
+        parser.error('Set RUN_PAPER_QA_EULA=true only for your authorized disposable test server.')
+    if digest(args.worldguard) != WG_SHA or digest(args.worldedit) != WE_SHA:
+        parser.error('WorldGuard/WorldEdit release checksum mismatch')
+    with zipfile.ZipFile(args.plugin) as jar:
+        version = re.search(r'^version:\s*[\'"]?([^\'"\s]+)', jar.read('plugin.yml').decode(), re.M).group(1)
+    work = Path(tempfile.mkdtemp(prefix='chestflow-client-qa-'))
+    print('Disposable run and full log:', work, flush=True)
+    print('Exact production JAR SHA-256:', digest(args.plugin), flush=True)
+    shutil.copy2(args.paper_runtime/'paper.jar', work)
+    for folder in ('cache','libraries','versions'):
+        shutil.copytree(args.paper_runtime/folder, work/folder)
+    plugins = work/'plugins'
+    (plugins/'bStats').mkdir(parents=True)
+    region = plugins/'WorldGuard/worlds/world'
+    region.mkdir(parents=True)
+    (plugins/'bStats/config.yml').write_text('enabled: false\n')
+    (region/'regions.yml').write_text(REGIONS)
+    for jar in (args.plugin, args.worldguard, args.worldedit):
+        shutil.copy2(jar, plugins)
+    (work/'eula.txt').write_text('eula=true\n')
+    (work/'whitelist.json').write_text(WHITELIST)
+    (work/'server.properties').write_text(f"""server-ip=127.0.0.1
+server-port={args.port}
+white-list=true
+enforce-whitelist=true
+online-mode=false
+enforce-secure-profile=false
+network-compression-threshold=-1
+enable-query=false
+enable-rcon=false
+spawn-protection=0
+gamemode=creative
+level-type=minecraft:flat
+generate-structures=false
+view-distance=3
+simulation-distance=3
+max-players=2
+motd=Isolated ChestFlow QA
+""")
+    java = str(Path(os.environ['JAVA_HOME'])/'bin/java') if 'JAVA_HOME' in os.environ else 'java'
+    log = work/'scenario.log'
+    with log.open('wb') as out:
+        process = subprocess.Popen([java,'-Dterminal.jline=false','-Dterminal.ansi=false','-Xms512M','-Xmx1500M','-jar','paper.jar','--nogui'],cwd=work,stdin=subprocess.PIPE,stdout=out,stderr=subprocess.STDOUT)
+        try:
+            run_scenario(process,log,args.port,version)
+        finally:
+            if process.poll() is None:
+                process.stdin.write(b'stop\n')
+                process.stdin.flush()
+                try:
+                    process.wait(20)
+                except subprocess.TimeoutExpired:
+                    process.terminate()
+                    process.wait(10)
+        if process.returncode:
+            raise RuntimeError(f'Server exited with code {process.returncode}; inspect {log}')
+
+if __name__=='__main__':
+    main()

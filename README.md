@@ -136,7 +136,7 @@ Migration requires the original plugin disabled and an empty unimported ChestFlo
 ./gradlew qaJar
 ```
 
-With JDK 25 this produces `build/libs/EXA-ChestFlow-1.0.0-alpha.2.jar`. The QA harness is separate; never install it on a live server. Real Paper integration tests can be run with `RUN_PAPER_QA_EULA=true scripts/paper-qa.sh` only after agreeing to the Minecraft EULA; it creates a fresh loopback-only test server.
+With JDK 25 this produces `build/libs/EXA-ChestFlow-1.0.0-alpha.11.jar`. The QA harness is separate; never install it on a live server. Real Paper integration tests can be run with `RUN_PAPER_QA_EULA=true scripts/paper-qa.sh` only after agreeing to the Minecraft EULA; it creates a fresh loopback-only test server. Native two-client/WorldGuard regression coverage is reproducible with `RUN_PAPER_QA_EULA=true python3 scripts/client-protection-qa.py --paper-runtime <extracted Paper 26.3 runtime> --plugin build/libs/EXA-ChestFlow-1.0.0-alpha.11.jar --worldguard <WorldGuard 7.0.22 JAR> --worldedit <WorldEdit 7.4.6 JAR>`. The script verifies both EngineHub releases by SHA-256, creates a new local whitelist-only test world, and retains its full log. It uses minimal protocol-777 clients, not the graphical Minecraft client.
 
 ## Recovery after an unexpected stop
 
@@ -146,9 +146,13 @@ ChestFlow takes an exclusive process lock (`state.lock`) and records `state.runn
 
 This is a conservative safety guard, not a transactional journal across Paper's separate player, chunk and plugin saves. A node absent from the last snapshot cannot be identified by the quarantine, and a crash after a normal plugin disable but before vanilla saves finish is not detected. The guard reduces the risk of continuing with uncertain state; it does not guarantee crash-proof item conservation.
 
+## WorldGuard compatibility
+
+When WorldGuard is installed, changing a physical node, automation port, golem/cart station, furnace binding or hopper filter requires WorldGuard build permission at that block. Opening a chest alone is not sufficient to claim it. Its own configured bypass permission is respected; ChestFlow admin bypass alone is not a WorldGuard bypass. Missing or incompatible WorldGuard API blocks physical configuration, while servers without WorldGuard work normally. Ordinary virtual group access still follows ChestFlow membership and permission rules, including intentionally remote access; region changes do not retroactively revoke previously configured automation. Review existing bindings when region ownership changes. Other protection plugins are handled through their ordinary event cancellations and are not individually qualified.
+
 ## Current limitations
 
-This alpha is an independent implementation, not a fully qualified drop-in replacement. Not yet verified: interactive tests with multiple real clients, copper golem chunk-unload/death/restart and complex competition, moving cart/native hopper interactions, CraftBook minecart collector compatibility, arbitrary third-party storage/protection plugins, comprehensive custom recipe alternatives, disabled-feature lifecycle, old-version compatibility, all original issue reproductions, full migration corpus, large-server TPS and full cross-file crash reconciliation. The safe import rejects double chests and unresolved/unloaded nodes. See the [test report](TEST_REPORT.md) and [parity checklist](docs/PARITY.md).
+This alpha is an independent implementation, not a fully qualified drop-in replacement. Not yet verified: full graphical client and exhaustive multi-user UI tests, copper golem chunk-unload/death/restart and complex competition, moving cart/native hopper interactions, CraftBook minecart collector compatibility, arbitrary third-party storage/protection plugins, comprehensive custom recipe alternatives, disabled-feature lifecycle, old-version compatibility, all original issue reproductions, full migration corpus, large-server TPS and full cross-file crash reconciliation. The safe import rejects double chests and unresolved/unloaded nodes. See the [test report](TEST_REPORT.md) and [parity checklist](docs/PARITY.md).
 
 ## License
 

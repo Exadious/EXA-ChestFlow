@@ -1,3 +1,30 @@
+# Test report — 1.0.0-alpha.11
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `f04c7866b31a2654266ae6cfc0d11441411029934546a2bcc5b355302005db02` (139,242 bytes).
+
+## Verified issue work
+
+- WorldGuard hardening: the alpha.10 baseline reproduced a real permission gap, where a region permitted opening a chest but denied building, yet a player could register the chest as virtual storage. Alpha.11 requires the WorldGuard BUILD check for physical registration/relinking, unlink, owner configuration of automation ports, filters, golem/cart stations and furnaces. Its own configured bypass is checked separately. Incompatible or disabled installed WorldGuard fails closed; absent WorldGuard leaves the normal function available. No WorldGuard code is bundled. Ordinary ChestFlow virtual group access and previously authorized automation are separate from physical region permission changes.
+- Exact alpha.11 on actual WorldGuard 7.0.22 and WorldEdit 7.4.6: explicitly denied region produced WorldGuard’s denial message and no registered group; opening-only region refused a claim and physical configuration of adjacent hopper port and named filter, yet ordinary native chest opening still worked. Allowed nodes registered normally. No bridge lookup/runtime error across the scenario.
+- Two separately connected native **protocol-777** test clients exercised actual networking (not MockBukkit or the graphical client). Owner opened page two; unrelated client denied, then explicitly granted member simultaneously viewed the same page. One client received ten real diamonds, moved all ten into page two via shift-click, and the second client received the server's slot update. Simultaneous extraction resulted in exactly ten diamonds in one player's inventory and none in the other, confirmed by server-side counts. Revocation closed only the member’s open view and blocked reopening. Both sessions stayed connected. Reproducible script uses a new loopback-only, two-account whitelist test world and SHA-256-pinned official release JARs.
+
+## Actual tests
+
+- Clean Gradle build: **54 JUnit/MockBukkit tests passed**, no failures/errors/skips. All 52 prior tests repeated; two additional tests for absent and incompatible/disabled WorldGuard.
+- **22 actual client/WorldGuard assertions**, exact release JAR and actual WorldGuard/WorldEdit; test process and server exited zero. Two test-only native clients, no graphical client claim. See `scripts/client-protection-qa.py` and `scripts/qa_protocol_777.py`.
+- **145 other actual Paper assertions across twelve isolated starts**, without WorldGuard: normal start 8, normal restart 6, single golem 13, multi-golem 4, cart 14, batch 7, filter/overflow/party/aliases 15, furnace 16, paginated storage 10, boosted hopper 12, abrupt-stop preparation 17, quarantine 23. Entire exact script exited zero. In total 167 actual Paper assertions across the two suites.
+- Isolated SIGKILL exit 137, snapshot and dirty marker checksums unchanged after subsequent quarantine; persistent hopper rate and contents verified. No production data. 2,000 transfer operations in 21.36 ms including harness overhead. Not a TPS/multi-client benchmark.
+- WorldGuard 7.0.22 SHA-256 `63cd44720f57312dc23bdeddab8996c4a9453f977ed7fece546fedb916e42291`; WorldEdit 7.4.6 SHA-256 `e0ce67d870ad1fef8a40dd9d7926360caf3bb44722438545d6b20b55f82a0c91`. Both release downloads also matched publisher-provided SHA-512.
+- Only the exact production JAR above is qualified. A preliminary bridge test failed closed due to an incorrect reflective call; fixed and reran clean build, actual client suite and whole normal regression suite.
+
+## Remaining release gates
+
+Full graphical client/editor paths, other protection plugins, automation effects after region changes, CraftBook collector compatibility, dynamic custom recipe choices, full legacy migration corpus, multi-golem unload/death cases, full world/plugin crash reconciliation, XP bookkeeping, third-party compatibility and load tests remain incomplete. Prior dependency advisories still require review. No claim is made that every upstream issue is fixed.
+
+**Decision:** alpha/pre-release only. Hosted CI must be checked after publication. Do not install the QA JAR in production.
+
+---
+
 # Test report — 1.0.0-alpha.10
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `9fa7386260f92451a6c54767db8ff1242305c67d0ddb792413b507d2f3a46697` (135,550 bytes).

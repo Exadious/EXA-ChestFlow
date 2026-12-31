@@ -3,6 +3,7 @@ version: '${version}'
 main: de.exadious.chestflow.ChestFlow
 api-version: '26.3'
 author: Exadious
+softdepend: [WorldGuard, WorldEdit]
 description: Shared storage, crafting and hopper filters for Paper.
 commands:
   chestlink:

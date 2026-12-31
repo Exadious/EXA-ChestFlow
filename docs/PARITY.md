@@ -17,7 +17,7 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 | Display and Silk Touch relinking | Implemented; live visual/silk interaction tests pending |
 | Legacy command alias conflicts | Startup-only selective disabled aliases, canonical commands retained; no modification of other plugins’ command mapping |
 | Per-player limits, toggles, language | Core settings and bilingual messages/documentation; not every string or UI label translated |
-| World protection | Respect cancellation; guarded registration where known protection plugins enabled; multi-plugin integration not qualified |
+| World protection | Respect cancellation; optional WorldGuard BUILD check for physical configuration, use-only region refusal; tested with WorldGuard 7.0.22 + WorldEdit 7.4.6; other integrations and region-change effects remain unqualified |
 | v2 migration | Conservative importer, backup, marker and synthetic tests; old config mapping and conversion of every legacy map/recipe still pending |
 | Copper golem integration | Implemented for explicitly authorized linked single copper and wooden chests; native single-golem transfer, permissions and conservation tested; loaded chunk-border and multi-golem regression path added; chunk-unload/death/restart and protection-plugin tests pending |
 | Direct furnace automation | Same-owner explicitly granted adjacent input, fuel and output roles; native furnace/blast/smoker cooking and direct results/bucket extraction; XP and protection compatibility pending |
@@ -26,7 +26,7 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 | Dynamic recipe choices, custom plugin-specific recipes | Not fully implemented/qualified |
 | Multiword group management | Implemented; unambiguous or quoted/arrow rename, member/public/sort/remove/open and craft-batch commands tested with MockBukkit command dispatch |
 | Bulk member commands, legacy permission compatibility, every GUI path | Not complete |
-| Data integrity during concurrent clicks and automation | Same-server-thread planning and bounded scheduler; real simultaneous clients not tested |
+| Data integrity during concurrent clicks and automation | Same-server-thread planning and bounded scheduler; two real native protocol-777 clients shared second page, actual shift-click transfer and simultaneous extraction; broader graphical and load tests pending |
 | Shutdown and restart | Real Paper QA |
 | Forced interruption / whole-world item conservation | Dirty-run marker, exclusive process lock and quarantine implemented; whole-world conservation remains a mandatory unmet gate |
 | Scale and memory benchmarks | Micro-benchmark for transfers only; live server load and profiling pending |

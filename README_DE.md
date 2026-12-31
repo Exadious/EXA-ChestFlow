@@ -54,9 +54,13 @@ Paper 26.3 (Build 278), Java 25 LTS. Keine NMS-Abhängigkeit, keine kostenpflich
 - **Sicherheit:** Hopper oder benachbartes Automatisierungsinventar ansehen und `/cl port <Gruppe>` bzw. `/ac port <Gruppe>` ausführen. Erneut ausführen hebt die Freigabe auf. Nicht autorisierte Hopper dürfen private Netzwerke standardmäßig nicht leeren.
 - Werkbank: `/ac add <Gruppe>`, Rezept per Geisteritems konfigurieren, speichern; freigegebene Eingänge über/neben der Werkbank, freigegebener Hopper darunter. Für andere Ausgabecontainer Redstone-Signal. Aktuell müssen Rezept-Items exakt passen.
 - Hopper: schleichen und mit leerer Hand rechtsklicken; Filter wählen. Exakte/familienbezogene Regeln annehmen/ablehnen; Ablehnung hat Vorrang. Itemframes funktionieren ebenfalls.
-- `/chestflow party` für Gruppen und Einladungen, `/chestflow trust` für gemeinsame Zugriffsrechte, `/chestflow reload` für Konfiguration. Gruppennamen mit Leerzeichen in Verwaltungsbefehlen in Anführungszeichen setzen.
+- `/chestflow party` für Gruppen und Einladungen, `/chestflow trust` für gemeinsame Zugriffsrechte, `/chestflow reload` für Konfiguration. Gruppennamen mit Leerzeichen in Verwaltungsbefehlen in Anführungszeichen setzen. Freigegebene fremde Netzwerke explizit mit `Besitzer:Gruppenname` (z. B. `/cl page 2 Darwin:Iron Ore`) öffnen.
 
 Vollständige Befehle, Berechtigungen und Konfigurationshinweise in [README.md](README.md).
+
+## WorldGuard-Kompatibilität
+
+Wenn WorldGuard installiert ist, benötigt die Änderung physischer Verknüpfungen, Ports, Golem-/Lorenstationen, Ofenfreigaben und Hopper-Filter dort zusätzlich die WorldGuard-Bauberechtigung. Ein bloßes Truhen-Öffnungsrecht reicht nicht zur Übernahme. WorldGuards eigene Bypass-Berechtigung wird beachtet; ein ChestFlow-Adminrecht allein übergeht WorldGuard nicht. Bei fehlerhafter oder deaktivierter WorldGuard-Integration werden physische Konfigurationsänderungen vorsichtshalber blockiert. Ohne WorldGuard funktioniert ChestFlow unverändert. Freigegebener Fernzugriff richtet sich weiterhin nach ChestFlow-Rechten; spätere Regionsänderungen entziehen vorhandene Automatisierungsfreigaben nicht automatisch. Bei Besitzerwechsel bestehende Verknüpfungen prüfen. Andere Schutzplugins werden weiterhin über Ereignisabbrüche berücksichtigt und sind nicht vollständig geprüft.
 
 ## Migration
 Der alte Ordner `plugins/ChestsPlusPlus/data/storage.yml` bleibt unverändert. `/chestflow migrate` prüft die Daten zunächst; nur bei leerem Zielbestand und vollständig geladenen, passenden Knoten mit `/chestflow migrate confirm` importieren. Unbekannte Formate/Rezepte/Welten führen zum Abbruch. Alte Konfigurationswerte und Anzeigeobjekte sorgfältig prüfen; keine automatische Entfernung.

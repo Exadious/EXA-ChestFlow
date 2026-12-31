@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.11 (2026-12-31)
+
+- WorldGuard-aware physical configuration: check BUILD and WorldGuard bypass separately from ordinary chest opening. Fail closed if an installed WorldGuard API is unavailable. No WorldGuard dependency is bundled.
+- Repeatable actual two-client protocol-777 test with pinned WorldGuard 7.0.22 and WorldEdit 7.4.6, region restrictions, shared pages, concurrent extraction and access revocation.
+- Alpha only; graphical client and full third-party automation, migration, crash and scale qualification remain pending.
+
 ## 1.0.0-alpha.10 (2026-12-31)
 
 - Configurable per-network hopper transfer amount 1–64, normal Paper-native rate at 1, exclusive direct boosted transfers with exact event amount, explicit grants, filter/power/capacity checks and atomic snapshot revalidation (upstream #89 throughput portion).
