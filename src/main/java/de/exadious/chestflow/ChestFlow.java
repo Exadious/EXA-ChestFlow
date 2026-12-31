@@ -1,0 +1,677 @@
+package de.exadious.chestflow;
+
+import java.nio.file.*;
+import java.util.*;
+import java.util.logging.Level;
+import net.kyori.adventure.text.Component;
+import org.bukkit.*;
+import org.bukkit.block.*;
+import org.bukkit.block.data.Directional;
+import org.bukkit.command.*;
+import org.bukkit.entity.*;
+import org.bukkit.event.*;
+import org.bukkit.event.block.*;
+import org.bukkit.event.entity.*;
+import org.bukkit.event.inventory.*;
+import org.bukkit.event.player.*;
+import org.bukkit.inventory.*;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.java.JavaPlugin;
+
+public final class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,TabCompleter {
+    private Catalog catalog=new Catalog();
+    private StateFile store;
+    private Path data;
+    private NamespacedKey silk;
+    private boolean ready,dirty;
+    private String previous="";
+    private final Set<String> scheduledMoves=new HashSet<>();
+    private final Map<Network.Node,Long> cooldown=new HashMap<>();
+    private final Map<UUID,PendingLink> pending=new HashMap<>();
+    private record PendingLink(Network.Kind kind,String name,long expires){}
+    private record PendingPort(UUID network,long expires){}
+    private final Map<UUID,PendingPort> pendingPorts=new HashMap<>();
+    private final Deque<Network.Node> work=new ArrayDeque<>();
+    private final Map<Network.Node,UUID> displays=new HashMap<>();
+    private final Map<Network.Node,Long> displayDue=new HashMap<>();
+    private boolean rebuild=true;
+    enum MenuType { HUB, RECIPE, FILTER, PARTY }
+    static final class Editor implements InventoryHolder {
+        final MenuType type;final UUID player,network;final Network.Kind kind;Inventory inv;
+        final Map<Integer,UUID> entries=new HashMap<>(); int page; String query="";
+        Network.Node filterNode; String filterToken; final Filters.Rule[] filterRules=new Filters.Rule[8];
+        Editor(MenuType t,Player p,Network n,Network.Kind k){type=t;player=p.getUniqueId();network=n==null?null:n.id;kind=k;}
+        @Override public Inventory getInventory(){return inv;}
+    }
+
+    @Override public void onEnable(){
+        saveDefaultConfig();
+        data=getDataFolder().toPath().resolve("state.yml");
+        silk=new NamespacedKey(this,"network-id");
+        try{catalog.load(data);previous=catalog.snapshot();}
+        catch(Exception e){getLogger().log(Level.SEVERE,"State could not be loaded; refusing to overwrite it. Restore a verified backup before restarting.",e);getServer().getPluginManager().disablePlugin(this);return;}
+        store=new StateFile(data,getLogger());ready=true;
+        getServer().getPluginManager().registerEvents(this,this);
+        for(String c:List.of("chestlink","autocraft","chestflow")){
+            PluginCommand cmd=Objects.requireNonNull(getCommand(c));cmd.setExecutor(this);cmd.setTabCompleter(this);
+        }
+        getServer().getScheduler().runTaskTimer(this,this::tick,1,1);
+        long save=Math.max(20,getConfig().getLong("save-interval-ticks",100));
+        getServer().getScheduler().runTaskTimer(this,this::save,save,save);
+        getLogger().info("Loaded "+catalog.groups.size()+" networks; Java "+System.getProperty("java.version")+".");
+    }
+    @Override public void onDisable(){
+        if(!ready)return;
+        ready=false;
+        for(UUID id:displays.values()){Entity ent=Bukkit.getEntity(id);if(ent!=null)ent.remove();}displays.clear();
+        for(Player p:Bukkit.getOnlinePlayers()){
+            InventoryHolder h=p.getOpenInventory().getTopInventory().getHolder();
+            if(h instanceof Network.Holder||h instanceof Editor)p.closeInventory();
+        }
+        try{store.enqueue(catalog.snapshot());store.close();StateFile.write(data,catalog.snapshot());}
+        catch(Exception e){getLogger().log(Level.SEVERE,"Final persistence failed",e);}
+    }
+    private void changed(){dirty=true;}
+    private void structural(){changed();rebuild=true;cooldown.keySet().retainAll(catalog.blocks.keySet());for(Network.Node node:new ArrayList<>(displays.keySet()))if(!catalog.blocks.containsKey(node))removeDisplay(node);save();}
+    private void save(){
+        if(!ready||(!dirty&&!store.failed()))return;
+        for(Network n:catalog.groups.values())if(n.inventory!=null&&n.inventory.getViewers().isEmpty()&&n.sort!=Network.Sort.OFF)InventoryOps.sort(n.inventory,n.sort);
+        String snapshot=catalog.snapshot();
+        if(store.failed()||!snapshot.equals(previous)){store.enqueue(snapshot);previous=snapshot;}
+        dirty=false;
+    }
+    private boolean enabled(Network.Kind kind){return getConfig().getBoolean(kind==Network.Kind.CHEST?"features.chestlinks":"features.autocraft",true);}
+    private boolean filters(){return getConfig().getBoolean("features.hopper-filters",true);}
+    private boolean worldAllowed(World w){return !getConfig().getStringList("world-blacklist").contains(w.getName());}
+    private String nodePerm(Network.Kind k,String suffix){return "chestflow."+(k==Network.Kind.CHEST?"chestlink":"autocraft")+"."+suffix;}
+    private boolean allowed(Player p,Network.Kind k,String op){return p.hasPermission(nodePerm(k,op)) || p.hasPermission("chestflow.admin.bypass");}
+    private boolean access(Player p,Network n){return enabled(n.kind)&&(n.accessible(p,catalog.trust)||catalog.partyAccess(n.owner,p.getUniqueId()))&&allowed(p,n.kind,"open");}
+    private void tell(CommandSender p,String en,String de){p.sendMessage(getConfig().getString("language","en").equalsIgnoreCase("de")?de:en);}
+    private void denied(CommandSender p){tell(p,"You don't have permission for this action.","Du hast hierfür keine Berechtigung.");}
+    private void notFound(CommandSender p){tell(p,"Network not found or not accessible.","Netzwerk nicht gefunden oder kein Zugriff.");}
+    private boolean validLink(Block b,Network.Kind k){
+        if(k==Network.Kind.CRAFT)return b.getType()==Material.CRAFTING_TABLE;
+        if(b.getState() instanceof Chest c){
+            return b.getBlockData() instanceof org.bukkit.block.data.type.Chest d&&d.getType()==org.bukkit.block.data.type.Chest.Type.SINGLE&&c.getBlockInventory().isEmpty();
+        }
+        return b.getState() instanceof Barrel barrel&&barrel.getInventory().isEmpty();
+    }
+    private Inventory physical(Block b){
+        if(b==null)return null;
+        Network linked=catalog.blocks.get(Network.Node.of(b));
+        if(linked!=null)return enabled(linked.kind)?linked.inventory:null;
+        if(b.getState() instanceof Chest c)return c.getInventory();
+        if(b.getState() instanceof Container c)return c.getInventory();
+        return null;
+    }
+    private Network resolve(Player p,Network.Kind k,String name){
+        UUID owner=p.getUniqueId();String group=name;
+        int idx=name.indexOf(':');if(idx>=0){owner=playerId(name.substring(0,idx));group=name.substring(idx+1);if(owner==null)return null;}
+        return catalog.find(owner,k,group);
+    }
+    private UUID playerId(String input){
+        try{return UUID.fromString(input);}catch(IllegalArgumentException ignored){}
+        Player online=Bukkit.getPlayerExact(input);if(online!=null)return online.getUniqueId();
+        OfflinePlayer cached=Bukkit.getOfflinePlayerIfCached(input);return cached==null?null:cached.getUniqueId();
+    }
+    private int limit(Player p,Network.Kind k){
+        String prefix="chestflow.limit."+(k==Network.Kind.CHEST?"chestlink":"autocraft")+".";
+        int configured=getConfig().getInt(k==Network.Kind.CHEST?"limits.chestlink":"limits.autocraft",-1);
+        int perm=-2;
+        for(var info:p.getEffectivePermissions()){
+            if(!info.getValue()||!info.getPermission().startsWith(prefix))continue;
+            try{int n=Integer.parseInt(info.getPermission().substring(prefix.length()));if(n>=0)perm=Math.max(perm,n);}catch(NumberFormatException ignored){}
+        }
+        return p.hasPermission("chestflow.admin.bypass")?-1:perm>=0?perm:configured;
+    }
+    private boolean link(Player p,Block b,Network.Kind k,String label){
+        if(!ready||!enabled(k)||!allowed(p,k,"create")||!worldAllowed(b.getWorld())){denied(p);return false;}
+        if(catalog.blocks.containsKey(Network.Node.of(b))||!validLink(b,k)){tell(p,"Use an unlinked, empty single chest/barrel or crafting table.","Nutze eine unverknüpfte, leere Einzeltruhe/Tonne oder Werkbank.");return false;}
+        Network n=resolve(p,k,label);
+        if(n==null){
+            if(label.contains(":")){notFound(p);return false;}
+            int max=limit(p,k);
+            if(max>=0&&catalog.groups.values().stream().filter(g->g.owner.equals(p.getUniqueId())&&g.kind==k).count()>=max){tell(p,"Network limit reached.","Netzwerk-Limit erreicht.");return false;}
+            n=new Network(UUID.randomUUID(),p.getUniqueId(),k,Network.validName(label));catalog.add(n);
+        }else if(!n.own(p)){denied(p);return false;}
+        Inventory raw=b.getState() instanceof Container c?c.getInventory():null;
+        if(raw!=null)for(var viewer:new ArrayList<>(raw.getViewers()))viewer.closeInventory();
+        catalog.attach(n,Network.Node.of(b));structural();
+        tell(p,"Linked "+b.getType()+" to "+n.name,"Verknüpft: "+n.name);return true;
+    }
+    private boolean protectionPresent(){
+        for(String n:List.of("WorldGuard","GriefPrevention","Lands","Residence","Towny","GriefDefender","PlotSquared","ProtectionStones"))if(Bukkit.getPluginManager().isPluginEnabled(n))return true;
+        return false;
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void interact(PlayerInteractEvent e){
+        if(!ready||e.getHand()!=EquipmentSlot.HAND||e.getAction()!=Action.RIGHT_CLICK_BLOCK||e.getClickedBlock()==null)return;
+        Player p=e.getPlayer();Block b=e.getClickedBlock();Network n=catalog.blocks.get(Network.Node.of(b));
+        PendingPort request=pendingPorts.remove(p.getUniqueId());
+        if(request!=null&&request.expires()>System.currentTimeMillis()){e.setCancelled(true);Network g=catalog.groups.get(request.network());if(g!=null)togglePort(p,g,b);return;}
+        PendingLink link=pending.remove(p.getUniqueId());
+        if(link!=null&&link.expires()>System.currentTimeMillis()){
+            e.setCancelled(true);try{link(p,b,link.kind(),link.name());}catch(IllegalArgumentException x){p.sendMessage(x.getMessage());}return;
+        }
+        if(n!=null){e.setCancelled(true);if(!access(p,n)){denied(p);return;}open(p,n);return;}
+        ItemStack item=e.getItem();
+        if(filters()&&p.isSneaking()&&b.getType()==Material.HOPPER&&InventoryOps.empty(item)&&p.hasPermission("chestflow.filter")){e.setCancelled(true);filterEditor(p,b);return;}
+        if(item!=null&&item.getType()==Material.NAME_TAG&&item.hasItemMeta()&&item.getItemMeta().hasDisplayName()&&p.isSneaking()){
+            Network.Kind kind=b.getType()==Material.CRAFTING_TABLE?Network.Kind.CRAFT:Network.Kind.CHEST;
+            if(!validLink(b,kind))return;
+            String name=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(Objects.requireNonNull(item.getItemMeta().displayName()));
+            try{if(link(p,b,kind,name)){e.setCancelled(true);if(getConfig().getBoolean("consume-name-tags",true)&&p.getGameMode()!=GameMode.CREATIVE)item.setAmount(item.getAmount()-1);}}catch(IllegalArgumentException x){p.sendMessage(x.getMessage());}return;
+        }
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void sign(SignChangeEvent e){
+        var plaintext=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+        String first=plaintext.serialize(e.line(0)),group=plaintext.serialize(e.line(1));
+        Network.Kind kind=first.equalsIgnoreCase("[ChestLink]")?Network.Kind.CHEST:first.equalsIgnoreCase("[AutoCraft]")?Network.Kind.CRAFT:null;
+        if(kind==null)return;
+        Block sign=e.getBlock();if(!(sign.getBlockData() instanceof org.bukkit.block.data.type.WallSign facing))return;
+        Block b=sign.getRelative(facing.getFacing().getOppositeFace());
+        Bukkit.getScheduler().runTask(this,()->{if(!ready||!sign.getType().name().endsWith("WALL_SIGN"))return;try{link(e.getPlayer(),b,kind,group);}catch(IllegalArgumentException ex){e.getPlayer().sendMessage(ex.getMessage());}});
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void place(BlockPlaceEvent e){
+        Block b=e.getBlockPlaced();
+        if(b.getState() instanceof Chest){
+            for(BlockFace f:horizontal())if(catalog.blocks.containsKey(Network.Node.of(b.getRelative(f)))){e.setCancelled(true);tell(e.getPlayer(),"Cannot merge a linked chest with a physical chest.","Verknüpfte Truhen dürfen nicht zu Doppeltruhen verbunden werden.");return;}
+        }
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void relinkPlaced(BlockPlaceEvent e){
+        if(!ready)return;
+        ItemStack item=e.getItemInHand();if(!item.hasItemMeta())return;
+        String id=item.getItemMeta().getPersistentDataContainer().get(silk,PersistentDataType.STRING);if(id==null)return;
+        Block b=e.getBlockPlaced();Player p=e.getPlayer();
+        Bukkit.getScheduler().runTask(this,()->{try{
+            Network n=catalog.groups.get(UUID.fromString(id));
+            if(n!=null&&n.own(p)&&allowed(p,n.kind,"create")&&enabled(n.kind)&&worldAllowed(b.getWorld())&&validLink(b,n.kind)&&!catalog.blocks.containsKey(Network.Node.of(b))){catalog.attach(n,Network.Node.of(b));structural();}
+        }catch(IllegalArgumentException x){getLogger().warning("Invalid relink item ignored");}});
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void breakBlock(BlockBreakEvent e){
+        Network n=catalog.blocks.get(Network.Node.of(e.getBlock()));if(n==null)return;
+        if(!n.own(e.getPlayer())||!allowed(e.getPlayer(),n.kind,"remove")){e.setCancelled(true);denied(e.getPlayer());}
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void breakDrops(BlockDropItemEvent e){
+        Network.Node node=Network.Node.of(e.getBlockState().getBlock());Network n=catalog.blocks.get(node);
+        if(n==null)return;
+        if(e.getPlayer().getInventory().getItemInMainHand().containsEnchantment(org.bukkit.enchantments.Enchantment.SILK_TOUCH)){
+            for(Item drop:e.getItems()){
+                ItemStack stack=drop.getItemStack();if(stack.getType()!=e.getBlockState().getType())continue;
+                ItemMeta meta=stack.getItemMeta();meta.getPersistentDataContainer().set(silk,PersistentDataType.STRING,n.id.toString());meta.displayName(Component.text("ChestFlow | "+n.name));stack.setItemMeta(meta);drop.setItemStack(stack);
+            }
+        }
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void broken(BlockBreakEvent e){
+        Network.Node node=Network.Node.of(e.getBlock());Network n=catalog.blocks.get(node);if(n==null)return;
+        Bukkit.getScheduler().runTask(this,()->{Block b=node.loadedBlock();if(b!=null&&!typeMatches(b,n.kind)){catalog.detach(node);cooldown.remove(node);structural();}});
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void entityExplode(EntityExplodeEvent e){e.blockList().removeIf(b->catalog.blocks.containsKey(Network.Node.of(b)));}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void blockExplode(BlockExplodeEvent e){e.blockList().removeIf(b->catalog.blocks.containsKey(Network.Node.of(b)));}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void piston(BlockPistonExtendEvent e){for(Block b:e.getBlocks())if(catalog.blocks.containsKey(Network.Node.of(b))){e.setCancelled(true);return;}}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void piston(BlockPistonRetractEvent e){for(Block b:e.getBlocks())if(catalog.blocks.containsKey(Network.Node.of(b))){e.setCancelled(true);return;}}
+    private void open(Player p,Network n){if(n.kind==Network.Kind.CHEST)p.openInventory(n.inventory);else recipeEditor(p,n);}
+    private void recipeEditor(Player p,Network n){
+        if(!n.own(p)){denied(p);return;}
+        Editor h=new Editor(MenuType.RECIPE,p,n,n.kind);
+        h.inv=Bukkit.createInventory(h,27,Component.text("Recipe | "+n.name));
+        for(int i=0;i<9;i++)if(!InventoryOps.empty(n.recipe[i]))h.inv.setItem(i,n.recipe[i].clone());
+        h.inv.setItem(22,icon(Material.LIME_DYE,"Save ghost recipe"));h.inv.setItem(26,icon(Material.BARRIER,"Cancel"));
+        p.openInventory(h.inv);
+    }
+
+    private boolean mayEditFilter(Player p,Block b){
+        if(!filters()||!p.hasPermission("chestflow.filter")||b==null||b.getType()!=Material.HOPPER||!worldAllowed(b.getWorld())||!(b.getState() instanceof TileState tile))return false;
+        for(Network n:catalog.groups.values())if(tile.getPersistentDataContainer().has(portKey(n),PersistentDataType.BYTE)&&!n.own(p))return false;
+        return true;
+    }
+    private void filterEditor(Player p,Block b){
+        if(!mayEditFilter(p,b)){denied(p);return;}
+        TileState tile=(TileState)b.getState();
+        String token=tile.getPersistentDataContainer().get(Filters.TOKEN,PersistentDataType.STRING);
+        if(token==null){token=UUID.randomUUID().toString();tile.getPersistentDataContainer().set(Filters.TOKEN,PersistentDataType.STRING,token);tile.update();}
+        Editor h=new Editor(MenuType.FILTER,p,null,null);h.filterNode=Network.Node.of(b);h.filterToken=token;
+        h.inv=Bukkit.createInventory(h,27,Component.text("ChestFlow | Hopper rules"));
+        try{var rules=Filters.readStored(b);for(int i=0;i<rules.size();i++)h.filterRules[i]=rules.get(i);}
+        catch(RuntimeException e){tell(p,"Invalid stored rules; save a repaired set.","Ungültige Filterregeln; speichere eine korrigierte Auswahl.");}
+        updateFilterEditor(h);
+        h.inv.setItem(22,icon(Material.LIME_DYE,"Save rules"));h.inv.setItem(26,icon(Material.BARRIER,"Cancel"));
+        p.openInventory(h.inv);
+    }
+    private void updateFilterEditor(Editor h){
+        for(int i=0;i<8;i++){
+            Filters.Rule r=h.filterRules[i];
+            h.inv.setItem(i,r==null?null:r.sample().clone());
+            h.inv.setItem(9+i,icon(r==null?Material.GRAY_DYE:r.deny()?Material.RED_DYE:Material.LIME_DYE,r==null?"Click with item to set":(r.deny()?"Deny ":"Allow ")+(r.family()?"type/family":"exact item")+" (click to cycle)"));
+        }
+    }
+    private void editFilterClick(Player p,Editor h,int slot,InventoryClickEvent e){
+        Block b=h.filterNode.loadedBlock();
+        if(!mayEditFilter(p,b)||!(b.getState() instanceof TileState tile)||!Objects.equals(h.filterToken,tile.getPersistentDataContainer().get(Filters.TOKEN,PersistentDataType.STRING))||!p.getWorld().equals(b.getWorld())||p.getLocation().distanceSquared(b.getLocation())>64){Bukkit.getScheduler().runTask(this,()->p.closeInventory());return;}
+        if(slot<8){
+            if(e.isShiftClick()||InventoryOps.empty(e.getCursor()))h.filterRules[slot]=null;
+            else h.filterRules[slot]=new Filters.Rule(InventoryOps.withAmount(e.getCursor(),1),false,false);
+            updateFilterEditor(h);
+        }else if(slot>=9&&slot<17){
+            int i=slot-9;Filters.Rule r=h.filterRules[i];if(r==null)return;
+            int mode=(((r.family()?2:0)+(r.deny()?1:0))+1)%4;
+            h.filterRules[i]=new Filters.Rule(r.sample(),mode==1||mode==3,mode>=2);updateFilterEditor(h);
+        }else if(slot==22){
+            Filters.saveStored(tile,Arrays.stream(h.filterRules).filter(Objects::nonNull).toList());
+            Bukkit.getScheduler().runTask(this,()->p.closeInventory());
+        }else if(slot==26)Bukkit.getScheduler().runTask(this,()->p.closeInventory());
+    }
+
+    private void hub(Player p,Network.Kind kind){hub(p,kind,0,"");}
+    private void hub(Player p,Network.Kind kind,int page,String query){
+        Editor h=new Editor(MenuType.HUB,p,null,kind);
+        h.inv=Bukkit.createInventory(h,54,Component.text(kind==Network.Kind.CHEST?"ChestFlow networks":"ChestFlow crafting"));
+        var relevant=catalog.groups.values().stream().filter(n->n.kind==kind&&access(p,n)&&n.name.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))).sorted(java.util.Comparator.comparing(g->g.name.toLowerCase(Locale.ROOT))).toList();
+        h.query=query;h.page=Math.max(0,Math.min(page,Math.max(0,(relevant.size()-1)/45)));
+        int slot=0;for(int j=h.page*45;j<Math.min(relevant.size(),(h.page+1)*45);j++){
+            Network n=relevant.get(j);h.entries.put(slot,n.id);h.inv.setItem(slot++,icon(kind==Network.Kind.CHEST?Material.CHEST:Material.CRAFTING_TABLE,n.name+" ("+n.nodes.size()+")"));
+        }
+        if(h.page>0)h.inv.setItem(45,icon(Material.ARROW,"Previous page"));
+        if((h.page+1)*45<relevant.size())h.inv.setItem(53,icon(Material.ARROW,"Next page"));
+        h.inv.setItem(49,icon(Material.PAPER,"Page "+(h.page+1)));
+        p.openInventory(h.inv);
+    }
+    private void partyHub(Player p){
+        Editor h=new Editor(MenuType.PARTY,p,null,null);
+        h.inv=Bukkit.createInventory(h,54,Component.text("ChestFlow | Parties"));
+        int i=0;for(Party party:catalog.parties.values()){
+            boolean owner=party.owner.equals(p.getUniqueId()),member=party.members.contains(p.getUniqueId()),invite=party.invites.contains(p.getUniqueId());
+            if(!owner&&!member&&!invite)continue;
+            if(i>=54)break;
+            h.entries.put(i,party.id);h.inv.setItem(i++,icon(invite?Material.PAPER:Material.PLAYER_HEAD,(invite?"Accept invitation: ":owner?"Owned: ":"Member: ")+party.name));
+        }
+        p.openInventory(h.inv);
+    }
+    private void partyCommand(Player p,String[] a){
+        if(!p.hasPermission("chestflow.party")){denied(p);return;}
+        UUID me=p.getUniqueId();String sub=a.length<2?"menu":a[1].toLowerCase(Locale.ROOT);
+        if(sub.equals("menu")){partyHub(p);return;}
+        if(sub.equals("list")){for(Party party:catalog.parties.values())if(party.owner.equals(me)||party.members.contains(me)||party.invites.contains(me))p.sendMessage(party.owner+":"+party.name);return;}
+        if(a.length<3){p.sendMessage("/chestflow party <create|invite|accept|leave|kick|delete|list> <name> [player]");return;}
+        try{
+            String name=a[2];Party party=catalog.party(me,name);
+            if(sub.equals("create")){
+                if(party!=null)throw new IllegalArgumentException("Party already exists");
+                Party n=new Party(UUID.randomUUID(),me,name);catalog.parties.put(n.id,n);
+            }else if(sub.equals("accept")||sub.equals("leave")){
+                int colon=name.indexOf(':');if(colon<1)throw new IllegalArgumentException("Use owner:party (UUID or player name)");
+                UUID owner=playerId(name.substring(0,colon));party=owner==null?null:catalog.party(owner,name.substring(colon+1));
+                if(party==null)throw new IllegalArgumentException("Party not found");
+                if(sub.equals("accept")){if(!party.invites.remove(me))throw new IllegalArgumentException("No valid invitation");party.members.add(me);}
+                else if(!party.members.remove(me))throw new IllegalArgumentException("Not a party member");
+            }else if(sub.equals("invite")||sub.equals("kick")){
+                if(party==null||a.length!=4)throw new IllegalArgumentException("Party or player missing");
+                UUID person=playerId(a[3]);if(person==null||person.equals(me))throw new IllegalArgumentException("Invalid player");
+                if(sub.equals("invite")){if(!party.members.contains(person))party.invites.add(person);}
+                else{party.members.remove(person);party.invites.remove(person);}
+            }else if(sub.equals("delete")){
+                if(party==null)throw new IllegalArgumentException("Party not found");
+                catalog.parties.remove(party.id);
+            }else return;
+            for(Network n:catalog.groups.values())closeRevoked(n);structural();tell(p,"Party updated.","Gruppe aktualisiert.");
+        }catch(IllegalArgumentException ex){p.sendMessage(ex.getMessage());}
+    }
+    private ItemStack icon(Material type,String name){ItemStack item=new ItemStack(type);ItemMeta meta=item.getItemMeta();meta.displayName(Component.text(name));item.setItemMeta(meta);return item;}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void inventoryOpen(InventoryOpenEvent e){
+        if(!(e.getPlayer() instanceof Player p))return;
+        Inventory top=e.getInventory();
+        if(top.getHolder() instanceof Network.Holder h){
+            Network n=catalog.groups.get(h.id);if(n==null||!access(p,n))e.setCancelled(true);return;
+        }
+        Network n=catalog.blocks.get(Network.Node.of(top.getLocation()));if(n!=null)e.setCancelled(true);
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void inventoryClick(InventoryClickEvent e){
+        Inventory top=e.getView().getTopInventory();
+        if(!(e.getWhoClicked() instanceof Player p))return;
+        if(top.getHolder() instanceof Network.Holder h){
+            Network n=catalog.groups.get(h.id);
+            if(n==null||!access(p,n)){e.setCancelled(true);Bukkit.getScheduler().runTask(this,()->p.closeInventory());}
+            else changed();return;
+        }
+        if(!(top.getHolder() instanceof Editor ed))return;
+        e.setCancelled(true);if(!ed.player.equals(p.getUniqueId()))return;
+        int slot=e.getRawSlot();
+        if(slot<0||slot>=top.getSize())return;
+        if(ed.type==MenuType.HUB){
+            if(slot==45&&ed.page>0){Bukkit.getScheduler().runTask(this,()->hub(p,ed.kind,ed.page-1,ed.query));return;}if(slot==53){Bukkit.getScheduler().runTask(this,()->hub(p,ed.kind,ed.page+1,ed.query));return;}
+            Network n=catalog.groups.get(ed.entries.get(slot));if(n!=null&&access(p,n))Bukkit.getScheduler().runTask(this,()->{if(access(p,n))open(p,n);});
+        }else if(ed.type==MenuType.PARTY){
+            Party party=catalog.parties.get(ed.entries.get(slot));if(party!=null&&party.invites.remove(p.getUniqueId())){party.members.add(p.getUniqueId());structural();Bukkit.getScheduler().runTask(this,()->partyHub(p));}
+        }else if(ed.type==MenuType.FILTER){editFilterClick(p,ed,slot,e);
+        }else if(ed.type==MenuType.RECIPE){
+            Network n=catalog.groups.get(ed.network);if(n==null||!access(p,n)||!n.own(p)){Bukkit.getScheduler().runTask(this,()->p.closeInventory());return;}
+            if(slot<9){ItemStack held=e.getCursor();top.setItem(slot,InventoryOps.empty(held)?null:InventoryOps.withAmount(held,1));}
+            else if(slot==22){
+                ItemStack[] matrix=Arrays.copyOf(InventoryOps.copy(top.getContents()),9);
+                Recipe r=Bukkit.getCraftingRecipe(InventoryOps.copy(matrix),p.getWorld());
+                if(!(r instanceof ShapedRecipe||r instanceof ShapelessRecipe)){tell(p,"Set a valid shaped or shapeless recipe.","Gib ein gültiges Rezept an.");return;}
+                n.recipe=matrix;structural();Bukkit.getScheduler().runTask(this,()->p.closeInventory());
+            }else if(slot==26)Bukkit.getScheduler().runTask(this,()->p.closeInventory());
+        }
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void inventoryDrag(InventoryDragEvent e){
+        InventoryHolder h=e.getView().getTopInventory().getHolder();
+        if(h instanceof Editor)e.setCancelled(true);
+        if(h instanceof Network.Holder nh){Network n=catalog.groups.get(nh.id);if(!(e.getWhoClicked() instanceof Player p)||n==null||!access(p,n))e.setCancelled(true);else changed();}
+    }
+    @EventHandler public void quit(PlayerQuitEvent e){pending.remove(e.getPlayer().getUniqueId());pendingPorts.remove(e.getPlayer().getUniqueId());}
+    @EventHandler public void close(InventoryCloseEvent e){if(e.getInventory().getHolder() instanceof Network.Holder)changed();}
+
+    private NamespacedKey portKey(Network n){return new NamespacedKey(this,"port-"+n.id);}
+    private boolean authorizedPort(Block b,Network network){
+        if(b==null)return false;
+        Network linked=catalog.blocks.get(Network.Node.of(b));
+        if(linked!=null)return linked.owner.equals(network.owner)&&linked.kind==Network.Kind.CHEST&&enabled(linked.kind);
+        if(!getConfig().getBoolean("require-authorized-automation",true))return true;
+        return b.getState() instanceof TileState tile&&tile.getPersistentDataContainer().has(portKey(network),PersistentDataType.BYTE);
+    }
+    private void togglePort(Player p,Network n,Block b){
+        if(!n.own(p)||!allowed(p,n.kind,"members")||!worldAllowed(b.getWorld())||!(b.getState() instanceof Container)||!(b.getState() instanceof TileState tile)){denied(p);return;}
+        boolean nearby=false;
+        for(BlockFace f:new BlockFace[]{BlockFace.UP,BlockFace.DOWN,BlockFace.NORTH,BlockFace.SOUTH,BlockFace.WEST,BlockFace.EAST}){
+            Block candidate=loadedRelative(b,f);if(candidate!=null&&catalog.blocks.get(Network.Node.of(candidate))==n){nearby=true;break;}
+        }
+        if(!nearby){tell(p,"Port must touch a node of your network.","Der Port muss direkt an deinem Netzwerk liegen.");return;}
+        var pdc=tile.getPersistentDataContainer();
+        if(pdc.has(portKey(n),PersistentDataType.BYTE)){
+            pdc.remove(portKey(n));tile.update();tell(p,"Automation port revoked.","Automatisierungs-Port entfernt.");
+        }else {pdc.set(portKey(n),PersistentDataType.BYTE,(byte)1);tile.update();tell(p,"Automation port authorized.","Automatisierungs-Port freigegeben.");}
+    }
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void prepareHopper(io.papermc.paper.event.inventory.PrepareHopperTransferEvent e){
+        if(!ready||!filters())return;
+        Network.Node loc=Network.Node.of(e.getDestination().getLocation());Block b=loc==null?null:loc.loadedBlock();
+        if(b==null||b.getType()!=Material.HOPPER)return;
+        List<Filters.Rule> rules=Filters.read(b);if(rules.isEmpty())return;
+        ItemStack[] contents=e.getSource().getContents();
+        for(int i=0;i<Math.min(64,contents.length);i++)if(!InventoryOps.empty(contents[i])&&!Filters.accepts(rules,contents[i]))e.setSlotAllowed(i,false);
+    }
+
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void hopperSearch(HopperInventorySearchEvent e){
+        if(!ready||!getConfig().getBoolean("native-hopper-search",true))return;
+        Block searched=e.getSearchBlock(),hopper=e.getBlock();
+        Network n=catalog.blocks.get(Network.Node.of(searched));if(n==null)return;
+        if(n.kind!=Network.Kind.CHEST||!enabled(n.kind)||!worldAllowed(searched.getWorld())||!authorizedPort(hopper,n)||!typeMatches(searched,n.kind)){
+            e.setInventory(null);return;
+        }
+        // Paper supplies the real hopper cooldown/transfer amount and handles native cancellation.
+        e.setInventory(n.inventory);changed();
+    }
+    private Network virtualNetwork(Inventory inv){
+        return inv.getHolder() instanceof Network.Holder h?catalog.groups.get(h.id):null;
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void move(InventoryMoveItemEvent e){
+        Network.Node from=Network.Node.of(e.getSource().getLocation()),to=Network.Node.of(e.getDestination().getLocation());
+        Network src=catalog.blocks.get(from),dst=catalog.blocks.get(to);
+        Block destination=to==null?null:to.loadedBlock();
+        if(filters()&&destination!=null&&destination.getType()==Material.HOPPER&&!Filters.accepts(Filters.read(destination),e.getItem())){e.setCancelled(true);return;}
+        Network vsrc=virtualNetwork(e.getSource()),vdst=virtualNetwork(e.getDestination());
+        if(vsrc!=null||vdst!=null){
+            Network.Node initiator=Network.Node.of(e.getInitiator().getLocation());Block machine=initiator==null?null:initiator.loadedBlock();
+            if(machine==null||machine.getType()!=Material.HOPPER||(vsrc!=null&&(!enabled(vsrc.kind)||!authorizedPort(machine,vsrc)))||(vdst!=null&&(!enabled(vdst.kind)||!authorizedPort(machine,vdst)))||vsrc!=null&&vsrc==vdst){e.setCancelled(true);return;}
+            changed();return;
+        }
+        if(src==null&&dst==null)return;
+        e.setCancelled(true);
+        if(dst==null||dst.kind!=Network.Kind.CHEST||!enabled(dst.kind)||from==null||to==null)return;
+        String key=from.encode()+">"+to.encode();
+        if(!scheduledMoves.add(key))return;
+        ItemStack want=e.getItem().clone();
+        Bukkit.getScheduler().runTask(this,()->{
+            scheduledMoves.remove(key);
+            try{
+                Block b=from.loadedBlock(),d=to.loadedBlock();
+                if(b==null||d==null||catalog.blocks.get(to)!=dst||!enabled(dst.kind)||!typeMatches(d,dst.kind)||!authorizedPort(b,dst))return;
+                Inventory actual=physical(b);if(actual==null||actual==dst.inventory||!worldAllowed(b.getWorld()))return;
+                if(b.getType()!=Material.HOPPER||!(b.getBlockData() instanceof Directional dir)||!b.getRelative(dir.getFacing()).equals(d)||powered(b))return;
+                if(InventoryOps.transfer(actual,dst.inventory,Math.max(1,want.getAmount()),x->true,want)>0)changed();
+            }catch(RuntimeException ex){getLogger().log(Level.WARNING,"Unable to route a hopper transfer",ex);}
+        });
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+    public void pickup(InventoryPickupItemEvent e){
+        if(!filters())return;Network.Node node=Network.Node.of(e.getInventory().getLocation());
+        Block b=node==null?null:node.loadedBlock();
+        if(b!=null&&b.getType()==Material.HOPPER&&!Filters.accepts(Filters.read(b),e.getItem().getItemStack()))e.setCancelled(true);
+    }
+    private boolean powered(Block b){return b.isBlockPowered()||b.isBlockIndirectlyPowered();}
+    private boolean typeMatches(Block b,Network.Kind kind){return kind==Network.Kind.CRAFT?b.getType()==Material.CRAFTING_TABLE:b.getType()==Material.CHEST||b.getType()==Material.TRAPPED_CHEST||b.getType()==Material.BARREL;}
+    private static BlockFace[] horizontal(){return new BlockFace[]{BlockFace.NORTH,BlockFace.SOUTH,BlockFace.EAST,BlockFace.WEST};}
+    private Block loadedRelative(Block b,BlockFace face){
+        int x=b.getX()+face.getModX(),y=b.getY()+face.getModY(),z=b.getZ()+face.getModZ();
+        World w=b.getWorld();return y>=w.getMinHeight()&&y<w.getMaxHeight()&&w.isChunkLoaded(x>>4,z>>4)?w.getBlockAt(x,y,z):null;
+    }
+    private long tick;
+    private void tick(){
+        if(!ready)return; tick++;
+        if(rebuild||work.isEmpty()){work.clear();work.addAll(catalog.blocks.keySet());rebuild=false;}
+        int budget=Math.max(1,getConfig().getInt("work-per-tick",64));int count=Math.min(budget,work.size());
+        for(int i=0;i<count;i++){
+            Network.Node node=work.pollFirst();if(node==null)break;
+            Network n=catalog.blocks.get(node);if(n==null)continue;work.addLast(node);
+            if(!enabled(n.kind)){removeDisplay(node);continue;}
+            if(tick<cooldown.getOrDefault(node,0L))continue;
+            Block block=node.loadedBlock();if(block==null){removeDisplay(node);continue;}
+            if(!typeMatches(block,n.kind)){catalog.detach(node);cooldown.remove(node);structural();continue;}
+            if(!worldAllowed(block.getWorld())){removeDisplay(node);continue;}
+            if(tick>=displayDue.getOrDefault(node,0L)){displayDue.put(node,tick+40);try{refreshDisplay(node,block,n);}catch(RuntimeException ex){displayDue.put(node,tick+200);getLogger().log(Level.WARNING,"Display update postponed",ex);}}
+            cooldown.put(node,tick+Math.max(1,getConfig().getLong("automation-interval-ticks",8)));
+            try{
+                if(n.kind==Network.Kind.CHEST){if(!getConfig().getBoolean("native-hopper-search",true))pullDown(block,n);}
+                else craft(block,n);
+            }catch(RuntimeException ex){cooldown.put(node,tick+200);getLogger().log(Level.WARNING,"Automation paused for "+node.encode(),ex);}
+        }
+    }
+
+    private void removeDisplay(Network.Node node){
+        UUID id=displays.remove(node);if(id!=null){Entity e=Bukkit.getEntity(id);if(e!=null)e.remove();}
+        displayDue.remove(node);
+    }
+    private void refreshDisplay(Network.Node node,Block b,Network n){
+        if(!getConfig().getBoolean("features.item-displays",true)){removeDisplay(node);return;}
+        ItemStack sample=null;
+        if(n.inventory!=null){
+            Map<Material,Integer> counts=new HashMap<>();Map<Material,ItemStack> samples=new HashMap<>();
+            for(ItemStack item:n.inventory.getStorageContents())if(!InventoryOps.empty(item)){counts.merge(item.getType(),item.getAmount(),Integer::sum);samples.putIfAbsent(item.getType(),InventoryOps.withAmount(item,1));}
+            Material best=counts.entrySet().stream().max(Map.Entry.<Material,Integer>comparingByValue().thenComparing(e->e.getKey().name())).map(Map.Entry::getKey).orElse(null);
+            if(best!=null)sample=samples.get(best);
+        }else {
+            if(Arrays.stream(n.recipe).allMatch(InventoryOps::empty)){removeDisplay(node);return;}
+            Recipe r=Bukkit.getCraftingRecipe(InventoryOps.copy(n.recipe),b.getWorld());if(r!=null&&!InventoryOps.empty(r.getResult()))sample=InventoryOps.withAmount(r.getResult(),1);
+        }
+        if(InventoryOps.empty(sample)){removeDisplay(node);return;}
+        UUID id=displays.get(node);Entity entity=id==null?null:Bukkit.getEntity(id);
+        if(entity instanceof ItemDisplay display&&display.isValid()){if(!display.getItemStack().isSimilar(sample))display.setItemStack(sample);return;}
+        ItemStack showing=sample;
+        ItemDisplay display=b.getWorld().spawn(b.getLocation().add(.5,1.08,.5),ItemDisplay.class,d->{d.setPersistent(false);d.setItemStack(showing);d.setBillboard(Display.Billboard.CENTER);d.setInvulnerable(true);d.setViewRange(.6f);});
+        displays.put(node,display.getUniqueId());
+    }
+    @EventHandler public void chunkUnload(org.bukkit.event.world.ChunkUnloadEvent e){
+        UUID world=e.getWorld().getUID();int x=e.getChunk().getX(),z=e.getChunk().getZ();
+        for(Network.Node node:new ArrayList<>(displays.keySet()))if(node.world().equals(world)&&(node.x()>>4)==x&&(node.z()>>4)==z)removeDisplay(node);
+    }
+    private void pullDown(Block b,Network n){
+        Block down=loadedRelative(b,BlockFace.DOWN);if(down==null||down.getType()!=Material.HOPPER||powered(down)||!authorizedPort(down,n))return;
+        Inventory dst=physical(down);if(dst==null||dst==n.inventory)return;
+        List<Filters.Rule> rules=filters()?Filters.read(down):List.of();
+        if(InventoryOps.transfer(n.inventory,dst,1,x->Filters.accepts(rules,x),null)>0)changed();
+    }
+    private void craft(Block b,Network n){
+        Block down=loadedRelative(b,BlockFace.DOWN);if(down==null||!authorizedPort(down,n))return;
+        if(down.getType()!=Material.HOPPER&&!powered(b))return;
+        if(down.getType()==Material.HOPPER&&powered(down))return;
+        Inventory output=physical(down);if(output==null)return;
+        ArrayList<Inventory> inputs=new ArrayList<>();
+        for(BlockFace f:new BlockFace[]{BlockFace.UP,BlockFace.NORTH,BlockFace.SOUTH,BlockFace.EAST,BlockFace.WEST}){
+            Block input=loadedRelative(b,f);if(!authorizedPort(input,n))continue;Inventory in=physical(input);if(in!=null)inputs.add(in);
+        }
+        if(Crafting.craft(n,b.getWorld(),inputs,output))changed();
+    }
+    private void closeRevoked(Network n){
+        if(n.inventory==null)return;
+        for(var v:new ArrayList<>(n.inventory.getViewers()))if(v instanceof Player p&&!access(p,n))p.closeInventory();
+    }
+    @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
+        if(!ready)return true;
+        try{args=quoted(args);}catch(IllegalArgumentException ex){sender.sendMessage(ex.getMessage());return true;}
+        if(cmd.getName().equals("chestflow")){
+            if(args.length>0&&args[0].equalsIgnoreCase("migrate")){migrate(sender,args.length>1&&args[1].equalsIgnoreCase("confirm"));return true;}
+            if(args.length>0&&args[0].equalsIgnoreCase("version")){sender.sendMessage(getPluginMeta().getName()+" "+getPluginMeta().getVersion());return true;}
+            if(args.length>0&&args[0].equalsIgnoreCase("reload")){
+                if(!sender.hasPermission("chestflow.admin.reload")){denied(sender);return true;}
+                reloadConfig();for(Network n:catalog.groups.values())closeRevoked(n);tell(sender,"Settings reloaded.","Einstellungen neu geladen.");return true;
+            }
+            if(sender instanceof Player partyPlayer&&args.length>0&&args[0].equalsIgnoreCase("party")){partyCommand(partyPlayer,args);return true;}
+            if(sender instanceof Player p&&args.length>0&&args[0].equalsIgnoreCase("trust")){
+                if(!p.hasPermission("chestflow.trust")){denied(p);return true;}
+                Set<UUID> members=catalog.trust.computeIfAbsent(p.getUniqueId(),k->new LinkedHashSet<>());
+                if(args.length<2||args[1].equalsIgnoreCase("list")){p.sendMessage("Trusted: "+members);return true;}
+                if(args.length!=3){p.sendMessage("/chestflow trust <add|remove|list> [player]");return true;}
+                UUID id=playerId(args[2]);if(id==null||id.equals(p.getUniqueId())){p.sendMessage("Unknown player or own ID");return true;}
+                if(args[1].equalsIgnoreCase("add"))members.add(id);else if(args[1].equalsIgnoreCase("remove"))members.remove(id);else return true;
+                for(Network n:catalog.groups.values())if(n.owner.equals(p.getUniqueId()))closeRevoked(n);structural();p.sendMessage("Trust updated.");return true;
+            }
+            sender.sendMessage("/chestflow version | reload | trust | party | migrate [confirm]");return true;
+        }
+        if(!(sender instanceof Player p)){sender.sendMessage("This command is in-game only.");return true;}
+        Network.Kind kind=cmd.getName().equals("autocraft")?Network.Kind.CRAFT:Network.Kind.CHEST;
+        if(!enabled(kind)){denied(p);return true;}
+        String sub=args.length==0?"menu":args[0].toLowerCase(Locale.ROOT);
+        if(sub.equals("party")){String[] list=new String[args.length];System.arraycopy(args,0,list,0,args.length);partyCommand(p,list);return true;}
+        if(sub.equals("help")){p.sendMessage("/"+label+" add <name> | open <name> | menu | list | port <name> | unlink | remove <name> | rename <name> <new> | public <name> <true|false> | members <add|remove|list> <name> [player] | sort <name> <off|name|amount_asc|amount_desc>");return true;}
+        if(sub.equals("menu")||sub.equals("list")){
+            if(!allowed(p,kind,"menu")){denied(p);return true;}
+            if(sub.equals("menu"))hub(p,kind,0,args.length>1?String.join(" ",Arrays.copyOfRange(args,1,args.length)):"");else for(Network n:catalog.groups.values())if(n.kind==kind&&access(p,n))p.sendMessage(n.name+" ("+n.nodes.size()+")");return true;
+        }
+        try{
+            if(sub.equals("add")){
+                if(args.length<2||!allowed(p,kind,"create")){denied(p);return true;}
+                String name=String.join(" ",Arrays.copyOfRange(args,1,args.length));
+                if(protectionPresent()&&!p.hasPermission("chestflow.admin.bypass")) {pending.put(p.getUniqueId(),new PendingLink(kind,name,System.currentTimeMillis()+30000));tell(p,"Right-click the authorized block within 30 seconds.","Klicke den erlaubten Block innerhalb von 30 Sekunden an.");return true;}
+                Block target=p.getTargetBlockExact(6);if(target!=null)link(p,target,kind,name);else tell(p,"Look at a nearby block.","Sieh einen nahen Block an.");return true;
+            }
+            if(sub.equals("port")){
+                Network n=args.length>=2?resolve(p,kind,String.join(" ",Arrays.copyOfRange(args,1,args.length))):null;
+                if(n==null||!n.own(p)||!allowed(p,kind,"members")){denied(p);return true;}
+                if(protectionPresent()&&!p.hasPermission("chestflow.admin.bypass")){pendingPorts.put(p.getUniqueId(),new PendingPort(n.id,System.currentTimeMillis()+30000));tell(p,"Right-click the allowed automation port.","Rechtsklick auf den erlaubten Automatisierungs-Port.");return true;}
+                Block target=p.getTargetBlockExact(6);if(target!=null)togglePort(p,n,target);return true;
+            }
+            if(sub.equals("unlink")){
+                Block b=p.getTargetBlockExact(6);Network n=b==null?null:catalog.blocks.get(Network.Node.of(b));
+                if(n==null||n.kind!=kind||!n.own(p)||!allowed(p,kind,"remove")){denied(p);return true;}
+                catalog.detach(Network.Node.of(b));structural();tell(p,"Node unlinked; group contents retained.","Verknüpfung entfernt; Gruppeninhalt bleibt erhalten.");return true;
+            }
+            if(sub.equals("member"))sub="members";
+            if(sub.equals("setpublic"))sub="public";
+            if(sub.equals("members")){
+                if(args.length<3||!allowed(p,kind,"members")){denied(p);return true;}
+                Network n=resolve(p,kind,args[2]);if(n==null||!n.own(p)){denied(p);return true;}
+                if(args[1].equalsIgnoreCase("list")){p.sendMessage("Members: "+n.members);return true;}
+                UUID id=args.length==4?playerId(args[3]):null;if(id==null||id.equals(n.owner)){p.sendMessage("Unknown player or owner");return true;}
+                if(args[1].equalsIgnoreCase("add"))n.members.add(id);else if(args[1].equalsIgnoreCase("remove"))n.members.remove(id);else return true;
+                closeRevoked(n);structural();p.sendMessage("Members updated.");return true;
+            }
+            if(args.length<2){p.sendMessage("/"+label+" help");return true;}
+            Network n=resolve(p,kind,args[1]);
+            if(sub.equals("open")){
+                n=resolve(p,kind,String.join(" ",Arrays.copyOfRange(args,1,args.length)));
+                if(n==null||!allowed(p,kind,"remote")||!access(p,n)){notFound(p);return true;}open(p,n);return true;
+            }
+            if(n==null||!n.own(p)){notFound(p);return true;}
+            switch(sub){
+                case "remove" -> {
+                    if(!allowed(p,kind,"remove")){denied(p);return true;}
+                    // Never destroy stored items or release a large inventory into the world.
+                    if(n.inventory!=null&&!n.inventory.isEmpty()){tell(p,"Empty this network before deleting it.","Leere das Netzwerk vollständig, bevor du es löschst.");return true;}
+                    if(n.inventory!=null)for(var v:new ArrayList<>(n.inventory.getViewers()))v.closeInventory();
+                    catalog.delete(n);structural();
+                }
+                case "rename" -> {
+                    if(!allowed(p,kind,"members")||args.length<3){denied(p);return true;}
+                    String next=Network.validName(String.join(" ",Arrays.copyOfRange(args,2,args.length)));
+                    Network exists=catalog.find(n.owner,kind,next);if(exists!=null&&exists!=n)throw new IllegalArgumentException("Name already exists");
+                    n.name=next;structural();
+                }
+                case "public" -> {
+                    if(!allowed(p,kind,"members")||args.length!=3||(!args[2].equalsIgnoreCase("true")&&!args[2].equalsIgnoreCase("false"))){denied(p);return true;}
+                    n.publiclyAccessible=Boolean.parseBoolean(args[2]);closeRevoked(n);structural();
+                }
+                case "sort" -> {
+                    if(kind!=Network.Kind.CHEST||!allowed(p,kind,"sort")||args.length!=3){denied(p);return true;}
+                    n.sort=Network.Sort.valueOf(args[2].toUpperCase(Locale.ROOT));InventoryOps.sort(n.inventory,n.sort);structural();
+                }
+                default -> {p.sendMessage("/"+label+" help");return true;}
+            }
+            p.sendMessage("Network updated.");
+        }catch(IllegalArgumentException ex){p.sendMessage("ChestFlow: "+ex.getMessage());}
+        return true;
+    }
+
+
+    private String[] quoted(String[] input){
+        ArrayList<String> words=new ArrayList<>();StringBuilder word=new StringBuilder();boolean quote=false;
+        String line=String.join(" ",input);
+        for(int i=0;i<line.length();i++){
+            char ch=line.charAt(i);if(ch=='"'){quote=!quote;continue;}
+            if(Character.isWhitespace(ch)&&!quote){if(!word.isEmpty()){words.add(word.toString());word.setLength(0);}}
+            else word.append(ch);
+        }
+        if(quote)throw new IllegalArgumentException("Unclosed quotation mark");
+        if(!word.isEmpty())words.add(word.toString());return words.toArray(String[]::new);
+    }
+    private void migrate(CommandSender sender,boolean confirm){
+        if(!sender.hasPermission("chestflow.admin.migrate")){denied(sender);return;}
+        if(getServer().getPluginManager().isPluginEnabled("ChestsPlusPlus")){sender.sendMessage("Disable the original plugin before importing.");return;}
+        if(!catalog.groups.isEmpty()||catalog.legacyFingerprint!=null){sender.sendMessage("Import requires an empty, never-imported ChestFlow catalog.");return;}
+        Path source=getDataFolder().toPath().getParent().resolve("ChestsPlusPlus").resolve("data").resolve("storage.yml");
+        try{
+            LegacyImport.Plan plan=LegacyImport.read(source);
+            sender.sendMessage("Dry-run: "+plan.catalog().groups.size()+" groups, "+plan.catalog().blocks.size()+" nodes. Source SHA-256 "+plan.fingerprint());
+            for(String line:plan.report())sender.sendMessage(line);
+            for(var e:plan.catalog().blocks.entrySet()){
+                Block b=e.getKey().loadedBlock();if(b==null||!validLink(b,e.getValue().kind))throw new IllegalArgumentException("Load the correct empty legacy node to import safely: "+e.getKey().encode());
+            }
+            if(!confirm){sender.sendMessage("No data changed. Re-run with /chestflow migrate confirm to import. Keep an independent full server backup.");return;}
+            Path backup=getDataFolder().toPath().resolve("legacy-"+plan.fingerprint()+".yml");
+            if(!Files.exists(backup))Files.write(backup,plan.original(),StandardOpenOption.CREATE_NEW);
+            if(!Arrays.equals(Files.readAllBytes(backup),plan.original()))throw new IllegalArgumentException("Backup does not match the source");
+            String finalSnapshot=plan.catalog().snapshot();
+            store.close();
+            try{StateFile.write(data,finalSnapshot);}finally{store=new StateFile(data,getLogger());}
+            catalog=plan.catalog();previous=finalSnapshot;rebuild=true;dirty=false;
+            sender.sendMessage("Import completed. Original data was not modified; source copy stored in ChestFlow.");
+        }catch(Exception e){getLogger().log(Level.WARNING,"Migration aborted safely",e);sender.sendMessage("Migration was not applied: "+e.getMessage());}
+    }
+    @Override public List<String> onTabComplete(CommandSender sender,Command cmd,String alias,String[] args){
+        if(!(sender instanceof Player p))return List.of();List<String> candidates=new ArrayList<>();
+        if(args.length==1)candidates.addAll(cmd.getName().equals("chestflow")?List.of("version","reload","trust","party","migrate","help"):List.of("add","open","menu","list","party","port","unlink","remove","rename","public","members","sort","help"));
+        else if(args.length==2){
+            if(args[0].equalsIgnoreCase("members")||args[0].equalsIgnoreCase("trust"))candidates.addAll(List.of("add","remove","list"));
+            else {Network.Kind kind=cmd.getName().equals("autocraft")?Network.Kind.CRAFT:Network.Kind.CHEST;for(Network n:catalog.groups.values())if(n.kind==kind&&access(p,n))candidates.add(n.name);}
+        }
+        else if(args.length==3&&args[0].equalsIgnoreCase("sort"))candidates.addAll(List.of("off","name","amount_asc","amount_desc"));
+        else if(args.length==3&&args[0].equalsIgnoreCase("public"))candidates.addAll(List.of("true","false"));
+        String prefix=args[args.length-1].toLowerCase(Locale.ROOT);return candidates.stream().filter(x->x.toLowerCase(Locale.ROOT).startsWith(prefix)).sorted().toList();
+    }
+}

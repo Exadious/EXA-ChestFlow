@@ -1,0 +1,21 @@
+name: Bug report
+description: Report an unexpected behavior (security issues privately)
+title: '[Bug] '
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Plugin / Paper / Java versions
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps, expected behavior, actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs
+      description: No private data, tokens, or exploit details.

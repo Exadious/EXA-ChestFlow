@@ -1,0 +1,123 @@
+<div align="center">
+<img src="docs/brand/exadious.png" width="136" alt="Exadious">
+<h1>EXA-ChestFlow</h1>
+<hr>
+<p>Persistent storage and automation for Minecraft Paper servers.</p>
+
+![Alpha 1](https://img.shields.io/badge/Release-1.0.0--alpha.1-E8212B?style=for-the-badge&labelColor=1B191A)
+![Paper 26.3](https://img.shields.io/badge/Paper-26.3-1B191A?style=for-the-badge&labelColor=B81721)
+![Java 25](https://img.shields.io/badge/Java-25-E8212B?style=for-the-badge&labelColor=1B191A)
+
+[Downloads](https://github.com/Exadious/EXA-ChestFlow/releases) · [Test report](TEST_REPORT.md) · [Issue analysis](ISSUE_ANALYSIS.md)
+
+[English](README.md) · [Deutsch](README_DE.md)
+</div>
+
+> **Pre-release / alpha.** Intended for isolated testing, not production worlds. Full compatibility and crash-consistency testing remain release gates. Back up your world and plugin data before testing.
+
+## About the project
+
+EXA-ChestFlow lets Minecraft server operators organize a distributed storage room or farm as one logical inventory network, accessed locally or remotely. For example, several input stations can share an inventory and feed a crafting system while only authorized hoppers may move its contents.
+
+## Features
+
+<p align="left"><img src="docs/features/en/storage.svg" width="367" alt="Shared storage: Linked chests share one virtual inventory.">&nbsp;&nbsp; <img src="docs/features/en/crafting.svg" width="367" alt="Automatic crafting: Ghost recipes and safe item transactions."></p>
+
+<p align="left"><img src="docs/features/en/filters.svg" width="367" alt="Hopper routing: Native routing and exclusive port grants.">&nbsp;&nbsp; <img src="docs/features/en/sharing.svg" width="367" alt="Access and parties: Owner, member, public and invitation access."></p>
+
+<p align="left"><img src="docs/features/en/controls.svg" width="367" alt="Flexible controls: Search, sorting, limits and displays.">&nbsp;&nbsp; <img src="docs/features/en/migration.svg" width="367" alt="Storage migration: Dry-run and verified legacy data backup."></p>
+
+- Persistent 54-slot virtual inventories shared by single chests and barrels, even across worlds.
+- Linked crafting tables that share a ghost recipe and automate registered shaped/shapeless recipes.
+- Owner, member, public and trust access; named parties with invitation acceptance.
+- Original-style commands and aliases, signs, named tags, Silk Touch relinking, item displays, paginated/filterable group menus.
+- Hopper acceptance/rejection rules (exact item or material family), legacy frame rotation rules, a ghost-item editor and explicit owner-authorized automation ports.
+- Paper-native hopper inventory routing, configurable feature flags, numeric per-player group limits and bounded scheduling.
+- Conservative, opt-in v2 storage import with dry-run, SHA-256 source copy, and a one-time completion marker. Original data is never rewritten.
+
+## Requirements
+
+Paper **26.3** (build 278 tested), Java **25** LTS. No NMS or additional runtime plugin required. Other server versions and platforms have not been qualified. Paper 26.4.1 was beta when this version was built.
+
+## Installation
+
+1. Stop the test server and back up worlds and plugin configuration.
+2. Place only the release **EXA-ChestFlow** JAR in `plugins/` (not the QA harness).
+3. Start Paper and inspect the server log for the plugin initialization message.
+4. Configure `plugins/EXA-ChestFlow/config.yml` and use `/chestflow reload` when needed.
+5. Before any conversion, stop the old plugin. Do not run competing linked-storage plugins on the same blocks.
+
+## Quick start
+
+Create an empty single chest or barrel, look at it and run `/cl add "Iron Ore"`. Repeat on another empty container to share the same inventory. Normal right-click opens it; `/cl open "Iron Ore"` works remotely with permission.
+
+Use a named tag while sneaking, or attach a wall sign with `[ChestLink]` / group name on lines 1 and 2. A protected server may require a right-click instead of a command-only link.
+
+**Automation safety:** look at a hopper or crafting input/output container touching your network and run `/cl port "Iron Ore"` or `/ac port "Recipe"` to authorize it. Run again to revoke. Authorizations belong to the physical block entity, not just its coordinate. A linked chest cannot be drained by an unapproved hopper by default.
+
+Create a crafting table group with `/ac add Recipe`, open the table, and copy sample items from your cursor into the nine ghost slots; select Save. Add authorized input containers above/beside the table and an authorized hopper beneath. A non-hopper output requires redstone power. The current matcher is exact-item based; metadata and container remnants are preserved when the craft can fit completely.
+
+Sneak-right-click a hopper with an empty hand to edit up to eight ghost rules. Click a slot with an item on the cursor to select; clicking a mode cycles exact allow, exact deny, family allow, family deny. Empty/shift-click removes a rule. Existing item-frame rules are also supported; deny rules take precedence. Supported families include logs, planks, wooden doors/trapdoors/fences/gates/stairs/slabs and colored wool, carpets and beds.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `/cl add <name>` / `/ac add <name>` | Link a block / crafting table |
+| `/cl open <name>` / `/ac open <name>` | Open remotely (or `owner:name`) |
+| `/cl menu [search]` / `/ac list` | Browse or list groups |
+| `/cl port <name>` / `/ac port <name>` | Authorize/revoke an adjoining machine port |
+| `/cl unlink` / `/ac unlink` | Unlink the targeted physical block; keep group and items |
+| `/cl remove <name>` | Delete only an **empty** group |
+| `/cl rename <name> <new-name>` | Rename; use quotes for spaces |
+| `/cl public <name> true\|false` | Public access (`setpublic` alias) |
+| `/cl members add\|remove\|list <name> [player]` | Member access (`member` alias) |
+| `/cl sort <name> off\|name\|amount_asc\|amount_desc` | Sorting |
+| `/chestflow trust add\|remove\|list [player]` | Owner-wide sharing |
+| `/chestflow party create\|invite\|accept\|leave\|kick\|delete\|list [name] [player]` | Parties; use `owner:name` to accept/leave |
+| `/cl party` / `/ac party` | Party/invitation menu |
+| `/chestflow migrate [confirm]` | Dry-run / explicitly apply v2 storage import |
+| `/chestflow reload`, `version` | Configuration/release information |
+
+Player lookup uses currently known players or UUIDs; no network lookup is done from the game thread.
+
+## Permissions
+
+`chestflow.chestlink.{create,open,remote,menu,remove,members,sort}`, `chestflow.autocraft.{create,open,remote,menu,remove,members}`, `chestflow.filter`, `chestflow.trust`, `chestflow.party` default to players. `chestflow.admin.{bypass,reload,migrate}` default to operators. Set `chestflow.limit.chestlink.<n>` or `chestflow.limit.autocraft.<n>` to override the configured default number of groups.
+
+## Storage and migration
+
+The state file is serialized on the server thread; byte writes are coalesced on one worker and atomically replace the previous complete file. Regular shutdown flushes pending snapshots. This is **not** a cross-file transaction with vanilla player/chunk persistence; abrupt kill/power-loss duplication/loss tests remain necessary.
+
+Migration requires the original plugin disabled and an empty unimported ChestFlow catalog. The source path is `plugins/ChestsPlusPlus/data/storage.yml`. Run the dry-run, ensure affected worlds/chunks are loaded and empty physical nodes are valid, then explicitly confirm. Unsupported names, unknown worlds, unresolved recipes or unexpected serialization abort instead of discarding data. The original source is unchanged; v2 configuration and old display cleanup/filter-frame conversion require manual review.
+
+## Build and verification
+
+```bash
+./gradlew clean build
+./gradlew qaJar
+```
+
+With JDK 25 this produces `build/libs/EXA-ChestFlow-1.0.0-alpha.1.jar`. The QA harness is separate; never install it on a live server. Real Paper integration tests can be run with `RUN_PAPER_QA_EULA=true scripts/paper-qa.sh` only after agreeing to the Minecraft EULA; it creates a fresh loopback-only test server.
+
+## Current limitations
+
+This alpha is an independent implementation, not a fully qualified drop-in replacement. Not yet verified: interactive tests with multiple real clients, copper golem and minecart support, arbitrary third-party storage/protection plugins, comprehensive custom recipe alternatives, disabled-feature lifecycle, old-version compatibility, all original issue reproductions, full migration corpus, large-server TPS and forced-crash recovery. The safe import rejects double chests and unresolved/unloaded nodes. See the [test report](TEST_REPORT.md) and [parity checklist](docs/PARITY.md).
+
+## License
+
+MIT for this independently written code, to the extent applicable. Functionality was researched from the public ChestsPlusPlus reference project; no code from that unlicensed repository is included. This project is not affiliated with it.
+
+## Contributors
+
+Exadious
+
+<div align="center">
+
+EXADIOUS
+
+BUILDING TOOLS. CREATING EXPERIENCES.
+
+Made with passion by Exadious.
+
+</div>

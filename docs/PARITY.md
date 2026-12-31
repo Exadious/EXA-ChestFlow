@@ -1,0 +1,29 @@
+# Feature and release gate checklist
+
+Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no upstream license found. Source is independently written.
+
+| Function | Implementation state |
+|---|---|
+| Shared 54-slot group and multiple physical nodes | Implemented; Paper QA covers cross-world nodes and restart |
+| Remote open, listing, owner and member access, public access | Implemented; mock tests for access; real-player commands need testing |
+| Create via commands, signs, named tags | Implemented; live player input not yet tested |
+| Unlink/deletion, rename, sorting | Implemented with safety changes; deletion requires empty contents |
+| Owner-wide trust, named parties, invite/accept | Implemented; mock invitation and persistence tests |
+| Group browsing, pagination and search parameter | Implemented; no live client test |
+| Recipe editor, shaped/shapeless automation, remainders | Implemented; real Paper basic craft; exact sample matching differs from all-choice recipe behavior |
+| Hopper input/output, explicit authorized ports | Implemented with Paper search event and safe fallback; see QA report |
+| Filters exact/type, allow/deny and frame/filter editor | Implemented; mock regression for deny precedence; all family combinations and UI not tested |
+| Display and Silk Touch relinking | Implemented; live visual/silk interaction tests pending |
+| Per-player limits, toggles, language | Core settings and bilingual messages/documentation; not every string or UI label translated |
+| World protection | Respect cancellation; guarded registration where known protection plugins enabled; multi-plugin integration not qualified |
+| v2 migration | Conservative importer, backup, marker and synthetic tests; old config mapping and conversion of every legacy map/recipe still pending |
+| Golem/minecart integration | Not implemented |
+| Dynamic recipe choices, custom plugin-specific recipes | Not fully implemented/qualified |
+| Bulk member commands, legacy permission compatibility, every GUI path | Not complete |
+| Data integrity during concurrent clicks and automation | Same-server-thread planning and bounded scheduler; real simultaneous clients not tested |
+| Shutdown and restart | Real Paper QA |
+| Forced interruption / whole-world item conservation | Mandatory gate; not yet tested |
+| Scale and memory benchmarks | Micro-benchmark for transfers only; live server load and profiling pending |
+| Security / dependency checks | No runtime extra plugin dependencies; automated checks configured; review not a complete security audit |
+| All old Minecraft versions | Not yet qualified |
+| Stable release | **Not approved** until missing capabilities, meaningful regressions, multiple-client tests, full migration fixtures and crash recovery are addressed |

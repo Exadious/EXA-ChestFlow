@@ -1,0 +1,10 @@
+name: Feature request
+description: Propose an improvement
+title: '[Feature] '
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: User need and requested behavior
+    validations:
+      required: true

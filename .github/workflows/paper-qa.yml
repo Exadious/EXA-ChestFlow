@@ -1,0 +1,26 @@
+name: Paper integration QA (opt-in)
+on:
+  workflow_dispatch:
+    inputs:
+      accept_minecraft_eula:
+        description: 'Agree to Minecraft EULA for isolated test server'
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  paper:
+    if: inputs.accept_minecraft_eula
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/wrapper-validation@v4
+      - run: ./gradlew --no-daemon clean build qaJar
+      - run: RUN_PAPER_QA_EULA=true scripts/paper-qa.sh

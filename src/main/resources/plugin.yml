@@ -1,0 +1,36 @@
+name: EXA-ChestFlow
+version: '${version}'
+main: de.exadious.chestflow.ChestFlow
+api-version: '26.3'
+author: Exadious
+description: Shared storage, crafting and hopper filters for Paper.
+commands:
+  chestlink:
+    aliases: [cl]
+    usage: /chestlink help
+  autocraft:
+    aliases: [ac]
+    usage: /autocraft help
+  chestflow:
+    aliases: [cpp]
+    usage: /chestflow help
+permissions:
+  chestflow.chestlink.create: {default: true}
+  chestflow.chestlink.open: {default: true}
+  chestflow.chestlink.remote: {default: true}
+  chestflow.chestlink.menu: {default: true}
+  chestflow.chestlink.remove: {default: true}
+  chestflow.chestlink.members: {default: true}
+  chestflow.chestlink.sort: {default: true}
+  chestflow.autocraft.create: {default: true}
+  chestflow.autocraft.open: {default: true}
+  chestflow.autocraft.remote: {default: true}
+  chestflow.autocraft.menu: {default: true}
+  chestflow.autocraft.remove: {default: true}
+  chestflow.autocraft.members: {default: true}
+  chestflow.trust: {default: true}
+  chestflow.party: {default: true}
+  chestflow.filter: {default: true}
+  chestflow.admin.bypass: {default: op}
+  chestflow.admin.reload: {default: op}
+  chestflow.admin.migrate: {default: op}

@@ -1,0 +1,68 @@
+<div align="center">
+<img src="docs/brand/exadious.png" width="136" alt="Exadious">
+<h1>EXA-ChestFlow</h1>
+<hr>
+<p>Persistente Lagerung und Automatisierung für Minecraft-Paper-Server.</p>
+
+![Alpha 1](https://img.shields.io/badge/Release-1.0.0--alpha.1-E8212B?style=for-the-badge&labelColor=1B191A)
+![Paper 26.3](https://img.shields.io/badge/Paper-26.3-1B191A?style=for-the-badge&labelColor=B81721)
+![Java 25](https://img.shields.io/badge/Java-25-E8212B?style=for-the-badge&labelColor=1B191A)
+
+[Downloads](https://github.com/Exadious/EXA-ChestFlow/releases) · [Test report](TEST_REPORT.md) · [Issue analysis](ISSUE_ANALYSIS.md)
+
+[English](README.md) · [Deutsch](README_DE.md)
+</div>
+
+**Alpha-Testversion. Nicht auf produktiven Welten installieren.** Vollständige Funktionsgleichheit und Tests bei abrupten Serverabbrüchen sind noch offen.
+
+## Über das Projekt
+
+EXA-ChestFlow verbindet mehrere Truhen und Tonnen zu einem logischen Lager, etwa an verschiedenen Eingängen einer Farm. Spieler können gemeinsame Inhalte vor Ort oder aus der Ferne öffnen; nur freigegebene Hopper dürfen standardmäßig Items automatisch übertragen.
+
+## Funktionen
+
+<p align="left"><img src="docs/features/de/storage.svg" width="367" alt="Verknüpfte Lager: Ein Inventar über mehrere Truhen.">&nbsp;&nbsp; <img src="docs/features/de/crafting.svg" width="367" alt="Automatisches Crafting: Geisterrezepte und sichere Transfers."></p>
+
+<p align="left"><img src="docs/features/de/filters.svg" width="367" alt="Hopper-Verteilung: Native Verteilung und freigegebene Ports.">&nbsp;&nbsp; <img src="docs/features/de/sharing.svg" width="367" alt="Rechte und Gruppen: Besitzer, Mitglieder und Einladungen."></p>
+
+<p align="left"><img src="docs/features/de/controls.svg" width="367" alt="Flexible Bedienung: Suche, Sortierung, Limits und Anzeigen.">&nbsp;&nbsp; <img src="docs/features/de/migration.svg" width="367" alt="Datenmigration: Trockenlauf und geprüfte Datensicherung."></p>
+
+## Voraussetzungen
+Paper 26.3 (Build 278), Java 25 LTS. Keine NMS-Abhängigkeit, keine kostenpflichtigen Bibliotheken. Andere Versionen sind noch nicht verifiziert.
+
+## Inbetriebnahme
+1. Testwelt und Plugin-Daten sichern, Server stoppen.
+2. Die Release-JAR (nicht die QA-JAR) in `plugins/` kopieren. Ursprüngliches ChestsPlusPlus auf derselben Welt deaktivieren.
+3. Server starten und die Konsole prüfen.
+
+## Verwendung
+- Leere Einzeltruhe/Tonne ansehen: `/cl add "Eisen Lager"`, an weiterer Truhe wiederholen. Rechtsklick oder `/cl open "Eisen Lager"` öffnet 54 gemeinsame Plätze.
+- `/cl menu [Suche]` zeigt zugängliche Gruppen; `/cl members add <Gruppe> <Spieler>`, `/cl public <Gruppe> true` erlauben Zugriff. `/cl unlink` entfernt nur den Knoten, `/cl remove <Gruppe>` ist nur bei leerem Inventar möglich.
+- **Sicherheit:** Hopper oder benachbartes Automatisierungsinventar ansehen und `/cl port <Gruppe>` bzw. `/ac port <Gruppe>` ausführen. Erneut ausführen hebt die Freigabe auf. Nicht autorisierte Hopper dürfen private Netzwerke standardmäßig nicht leeren.
+- Werkbank: `/ac add <Gruppe>`, Rezept per Geisteritems konfigurieren, speichern; freigegebene Eingänge über/neben der Werkbank, freigegebener Hopper darunter. Für andere Ausgabecontainer Redstone-Signal. Aktuell müssen Rezept-Items exakt passen.
+- Hopper: schleichen und mit leerer Hand rechtsklicken; Filter wählen. Exakte/familienbezogene Regeln annehmen/ablehnen; Ablehnung hat Vorrang. Itemframes funktionieren ebenfalls.
+- `/chestflow party` für Gruppen und Einladungen, `/chestflow trust` für gemeinsame Zugriffsrechte, `/chestflow reload` für Konfiguration. Gruppennamen mit Leerzeichen in Verwaltungsbefehlen in Anführungszeichen setzen.
+
+Vollständige Befehle, Berechtigungen und Konfigurationshinweise in [README.md](README.md).
+
+## Migration
+Der alte Ordner `plugins/ChestsPlusPlus/data/storage.yml` bleibt unverändert. `/chestflow migrate` prüft die Daten zunächst; nur bei leerem Zielbestand und vollständig geladenen, passenden Knoten mit `/chestflow migrate confirm` importieren. Unbekannte Formate/Rezepte/Welten führen zum Abbruch. Alte Konfigurationswerte und Anzeigeobjekte sorgfältig prüfen; keine automatische Entfernung.
+
+Ein vollständiges Server-Backup bleibt Pflicht. Bei unerwartetem Prozessabbruch besteht noch ein nicht vollständig getestetes Risiko zwischen der atomaren Plugin-Speicherung und Minecrafts eigener Inventar-/Chunk-Speicherung.
+
+## Entwicklung
+`./gradlew clean build` mit JDK 25 baut und testet. `./gradlew qaJar` erstellt eine zusätzliche, nicht produktiv installierbare QA-JAR. Dokumentation der tatsächlich durchgeführten Tests: [TEST_REPORT.md](TEST_REPORT.md). Bekannte Lücken: [docs/PARITY.md](docs/PARITY.md).
+
+## Mitwirkende
+
+Exadious
+
+<div align="center">
+
+EXADIOUS
+
+BUILDING TOOLS. CREATING EXPERIENCES.
+
+Made with passion by Exadious.
+
+</div>

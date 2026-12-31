@@ -1,0 +1,5 @@
+name: EXA-ChestFlow-QA
+version: '1'
+main: de.exadious.chestflow.qa.RealPaperHarness
+api-version: '26.3'
+depend: [EXA-ChestFlow]

@@ -1,0 +1,18 @@
+language: en
+features:
+  chestlinks: true
+  autocraft: true
+  hopper-filters: true
+  item-displays: true
+limits:
+  chestlink: -1
+  autocraft: -1
+world-blacklist: []
+consume-name-tags: true
+automation-interval-ticks: 8
+work-per-tick: 64
+save-interval-ticks: 100
+# For safety a network owner explicitly authorizes each touching physical input/output port.
+require-authorized-automation: true
+# Use Paper's native inventory search when possible, preserving its transfer timing and amounts.
+native-hopper-search: true
