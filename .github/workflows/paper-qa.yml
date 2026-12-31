@@ -27,5 +27,6 @@ jobs:
       - run: RUN_PAPER_QA_EULA=true scripts/golem-life-qa.sh
       - run: RUN_PAPER_QA_EULA=true scripts/depot-scale-qa.sh
       - run: RUN_PAPER_QA_EULA=true scripts/feature-qa.sh
+      - run: RUN_PAPER_QA_EULA=true scripts/block-qa.sh
       - run: RUN_PAPER_QA_EULA=true scripts/persistence-qa.sh
       - run: RUN_PAPER_QA_EULA=true scripts/migration-qa.sh

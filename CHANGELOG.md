@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.18 (2026-12-31)
+
+- Fix reproduced false chest placement veto next to linked barrels/crafting tables. Continue to refuse potential same-material linked double chests and observed double states; do not force-load an adjacent linked chunk.
+- Actual Paper entity/block explosion and normal/sticky-piston protection regressions, with unlinked block controls and exact virtual stock.
+- Actual Silk Touch break, tag pickup, unauthorized and WorldGuard-denied placement, owner relink, configured distance refusal and physical double-chest protection using two real native protocol clients.
+
 ## 1.0.0-alpha.17 (2026-12-31)
 
 - Fix a reproduced persistence-quarantine race: a previously queued physical-event hopper fallback could mutate stock after a write fault. Cancel old deferred work when configuration reloads or quarantine activates, recheck readiness before callback, and refuse native routing through locked/contaminated physical nodes.

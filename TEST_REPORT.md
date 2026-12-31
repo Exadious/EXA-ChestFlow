@@ -1,3 +1,30 @@
+# Test report — 1.0.0-alpha.18
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `6430734e57a75ca47cca3ebbc56ad1040b0d0c08a7580b0a33ac81333cc9ecf2` (172,647 bytes).
+
+## Verified issue work
+
+- Reproduced an actual false placement refusal on Alpha 17: a real client could not place an ordinary chest beside an unrelated linked barrel. Alpha 18 checks actual adjacent linked chest states and possible same-material/double-chest connections only, rather than all linked node types. A known adjacent linked chunk not loaded is refused conservatively; no forced chunk load. The actual corrected test places the ordinary chest next to a barrel without attaching it and still vetoes potential double chest placement next to a linked single chest.
+- Actual Paper entity/block explosions and normal/sticky-piston movement in a disposable world: linked barrels protected from both explosion lists, linked crafting tables protected from push/pull, unlinked glass really destroyed and an unlinked table moved. All 10 virtual emeralds and link state retained.
+- Real connected protocol-777 clients and pinned WorldGuard/WorldEdit: Paper `Player.breakBlock` triggered normal break/drop and protection events with a real Silk Touch tool. Unrelated player break and owner break in protected region refused. An actual tagged barrel drop was picked up; foreign placement could not attach the private group, protected placement retained the actual owner's item, permitted owner placement reattached the exact network, and a test-only tagged copy placed beyond configured distance remained ordinary. No change to 10 virtual emeralds. Deliberate cloned tokens were only QA fixtures to exercise authorization/distance, not a game-generated copy. Real placement used client right-click packets, not a manually fired event.
+
+## Actual tests
+
+- Clean Gradle build: **75 JUnit/MockBukkit tests passed**, no failures, errors or skips.
+- **12 actual native block protection assertions** and **16 actual Silk Touch/client protection assertions**, both exit zero and clean shutdown. Reproducible with `scripts/block-qa.sh` and `scripts/silk-client-qa.py`.
+- **27 feature/display lifecycle**, **22 persistence-failure**, **34 general native two-client/WorldGuard** and **19 Copper Golem lifecycle** assertions repeated, all passed. Previously reproduced deferred fallback race remained blocked; actual non-player Golem death preserved exactly 16 carried emeralds.
+- **41 depot/restart/scale assertions** (25/4/12), 128 networks and 256 hoppers; 16,384 items conserved without starvation. 101 recent positive tick samples per window: baseline p50/95/99 1.223/5.853/15.202 ms, average 2.628 ms; loaded 0.890/5.348/9.351 ms, average 2.016 ms. Synthetic isolated workload, not production TPS qualification.
+- **161 normal actual Paper assertions** across thirteen starts (8/6/13/4/14/7/15/16/10/12/12/19/25), including exact abrupt-stop/quarantine checksum comparison; 2,000 transfer micro-benchmark 24.17 ms including harness. **27 migration/restart assertions**, all passed.
+- Total **359 actual Paper assertions** and 75 unit/MockBukkit tests; exact final production/QA JAR digests unchanged across complete regression run. All disposable test worlds; no production data.
+
+## Remaining release gates
+
+Physical double-chest linking remains deliberately unsupported. Full graphical clients and broad management GUI paths (including dedicated owner member-management UI), direct CraftBook and arbitrary third-party integrations, every historical migration backup, special/dynamic recipes, large mixed-player load/memory profiling, full original issue parity, upstream Paper platform dependency advisories and whole-world save/crash atomicity remain open.
+
+**Decision:** alpha/pre-release only. Test in backed-up isolated worlds. Never install the QA JAR on a live server. Hosted CI must be checked after publication.
+
+---
+
 # Test report — 1.0.0-alpha.17
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `3d072678b6b60cabb9672d2e6bc3e827b68b44f7c93cab85c52c54f7b9a8aeed` (172,339 bytes).

@@ -329,8 +329,24 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         observePersistenceFault();
         Block b=e.getBlockPlaced();
         if(quarantined&&catalog.blocks.containsKey(Network.Node.of(b))){e.setCancelled(true);quarantineMessage(e.getPlayer());return;}
-        if(b.getState() instanceof Chest){
-            for(BlockFace f:horizontal())if(catalog.blocks.containsKey(Network.Node.of(b.getRelative(f)))){e.setCancelled(true);tell(e.getPlayer(),"Cannot merge a linked chest with a physical chest.","Verknüpfte Truhen dürfen nicht zu Doppeltruhen verbunden werden.");return;}
+        if(b.getState() instanceof Chest&&b.getBlockData() instanceof org.bukkit.block.data.type.Chest placed){
+            for(BlockFace f:horizontal()){
+                Block neighbor=loadedRelative(b,f);
+                if(neighbor==null){
+                    Network.Node unknown=new Network.Node(b.getWorld().getUID(),b.getX()+f.getModX(),b.getY(),b.getZ()+f.getModZ());
+                    if(catalog.blocks.containsKey(unknown)){
+                        e.setCancelled(true);tell(e.getPlayer(),"Load the adjacent linked chunk first.","Lade zuerst den angrenzenden verknüpften Chunk.");return;
+                    }
+                    continue;
+                }
+                if(!catalog.blocks.containsKey(Network.Node.of(neighbor))
+                        ||!(neighbor.getState() instanceof Chest)||!(neighbor.getBlockData() instanceof org.bukkit.block.data.type.Chest existing))continue;
+                // Refuse potential same-material merges and any observed double state,
+                // but an adjacent linked barrel or crafting table cannot merge.
+                if(b.getType()==neighbor.getType()||placed.getType()!=org.bukkit.block.data.type.Chest.Type.SINGLE||existing.getType()!=org.bukkit.block.data.type.Chest.Type.SINGLE){
+                    e.setCancelled(true);tell(e.getPlayer(),"Cannot merge a linked chest with a physical chest.","Verknüpfte Truhen dürfen nicht zu Doppeltruhen verbunden werden.");return;
+                }
+            }
         }
     }
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)

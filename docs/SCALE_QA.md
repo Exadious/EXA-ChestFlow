@@ -68,3 +68,17 @@ Same 128-network/256-hopper workload, all 12 assertions passed,
 
 101 recent positive tick samples per window. Measurement variation in
 this isolated scenario is not a claim of overall performance improvement.
+
+## Alpha 18 retest
+
+Exact production JAR SHA-256 `6430734e57a75ca47cca3ebbc56ad1040b0d0c08a7580b0a33ac81333cc9ecf2`.
+Same 128-network/256-hopper workload, 12 assertions passed,
+16,384 items accounted for, no starvation or physical fallback.
+
+| State | p50 ms | p95 ms | p99 ms | Paper average ms |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 1.223 | 5.853 | 15.202 | 2.628 |
+| Loaded | 0.890 | 5.348 | 9.351 | 2.016 |
+
+101 recent positive tick samples per window; result is limited to the
+synthetic isolated workload and measurement variability.

@@ -100,6 +100,8 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("periodic-failure")){persistenceFailurePhase(w,true);return;}
             if(phase.equals("fallback-failure")){fallbackFailurePhase(w);return;}
             if(phase.equals("feature-lifecycle")){featurePhase(w);return;}
+            if(phase.equals("block-protection")){blockProtectionPhase(w);return;}
+            if(phase.equals("silk-life")){silkLifePhase(w);return;}
             if(phase.equals("pages")){pagesPhase(w);return;}
             if(phase.equals("furnace")){furnacePhase(w);return;}
             if(phase.equals("filter-overflow")){filterOverflowPhase(w);return;}
@@ -1163,6 +1165,198 @@ public final class RealPaperHarness extends JavaPlugin {
                 }
             }catch(Throwable failure){task[0].cancel();fail(failure);}
         },60,60);
+    }
+
+    private static final UUID BLOCK_SRC=UUID.fromString("4259f351-4d15-445b-bccc-666666666684");
+    private static final UUID BLOCK_CRAFT=UUID.fromString("4259f351-4d15-445b-bccc-666666666685");
+    private static final UUID SILK_NET=UUID.fromString("4259f351-4d15-445b-bccc-666666666686");
+    private Object makeOwned(UUID id,UUID owner,String type,String name)throws Exception{
+        @SuppressWarnings({"unchecked","rawtypes"}) Object value=Enum.valueOf((Class<? extends Enum>)kind,type);
+        Constructor<?> c=network.getDeclaredConstructor(UUID.class,UUID.class,kind,String.class);c.setAccessible(true);
+        Object n=c.newInstance(id,owner,value,name);call(catalog,"add",new Class<?>[]{network},n);return n;
+    }
+    private void silkLifePhase(World w)throws Exception{
+        final BukkitTask[] waiting={null};final int[] tries={0};
+        waiting[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                org.bukkit.entity.Player owner=Bukkit.getPlayerExact("QAOwning"),visitor=Bukkit.getPlayerExact("QAVisitor");
+                if(owner!=null&&visitor!=null){waiting[0].cancel();silkWithPlayers(w,owner,visitor);}
+                else if(++tries[0]>100)throw new IllegalStateException("Two native test clients never joined");
+            }catch(Throwable failure){waiting[0].cancel();fail(failure);}
+        },20,10);
+    }
+    private void silkWithPlayers(World w,org.bukkit.entity.Player owner,org.bukkit.entity.Player visitor)throws Exception{
+        for(int x=0;x<=16;x++)for(int z=0;z<=8;z++){
+            w.setChunkForceLoaded(x>>4,z>>4,true);w.getBlockAt(x,79,z).setType(Material.STONE);
+            for(int y=80;y<=83;y++)w.getBlockAt(x,y,z).setType(Material.AIR);
+        }
+        Block denied=w.getBlockAt(2,80,2),movable=w.getBlockAt(8,80,2),adjacent=w.getBlockAt(10,80,2),linkedChest=w.getBlockAt(13,80,2);
+        denied.setType(Material.BARREL);movable.setType(Material.BARREL);adjacent.setType(Material.BARREL);linkedChest.setType(Material.CHEST);
+        Object n=makeOwned(SILK_NET,owner.getUniqueId(),"CHEST","Silk Life");
+        for(Block block:List.of(denied,movable,adjacent,linkedChest))attach(n,block);
+        virtual(n).setItem(0,new ItemStack(Material.EMERALD,10));call(plugin,"structural",new Class<?>[0]);
+        owner.setGameMode(GameMode.SURVIVAL);visitor.setGameMode(GameMode.SURVIVAL);
+        owner.getInventory().clear();visitor.getInventory().clear();
+        ItemStack axe=new ItemStack(Material.DIAMOND_AXE);axe.addUnsafeEnchantment(org.bukkit.enchantments.Enchantment.SILK_TOUCH,1);
+        owner.getInventory().setItem(0,axe.clone());visitor.getInventory().setItem(0,axe.clone());
+        owner.getInventory().setHeldItemSlot(0);visitor.getInventory().setHeldItemSlot(0);
+        visitor.teleport(movable.getLocation().add(.5,0,-1.5));
+        owner.teleport(denied.getLocation().add(.5,0,-1.5));
+        NamespacedKey key=new NamespacedKey(plugin,"network-id");
+        final org.bukkit.entity.Item[] drop={null};final boolean[] realDrop={false};final ItemStack[] tokenFixture={null};
+        Bukkit.getPluginManager().registerEvents(new Listener(){
+            @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+            public void drops(org.bukkit.event.block.BlockDropItemEvent e){
+                if(!e.getBlock().equals(movable)||!e.getPlayer().equals(owner))return;
+                realDrop[0]=true;
+                for(org.bukkit.entity.Item item:e.getItems()){
+                    ItemStack stack=item.getItemStack();
+                    if(stack.getType()==Material.BARREL&&stack.hasItemMeta()&&SILK_NET.toString().equals(stack.getItemMeta().getPersistentDataContainer().get(key,PersistentDataType.STRING)))drop[0]=item;
+                }
+            }
+        },this);
+        final int[] stage={0},time={0};final BukkitTask[] task={null};
+        Block visitorPlace=w.getBlockAt(10,80,5),ownerPlace=w.getBlockAt(8,80,5),deniedPlace=w.getBlockAt(3,80,4),
+            distancePlace=w.getBlockAt(15,80,5),ordinaryChest=w.getBlockAt(11,80,2),doubleNeighbor=w.getBlockAt(14,80,2);
+        task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                time[0]+=2;
+                switch(stage[0]){
+                    case 0 -> {if(time[0]>=20){
+                        check(!visitor.breakBlock(movable)&&movable.getType()==Material.BARREL,"Actual unauthorized player break refuses linked barrel");
+                        check(!owner.breakBlock(denied)&&denied.getType()==Material.BARREL,"WorldGuard protects existing linked barrel from owner break");
+                        check(countAll(n,Material.EMERALD)==10,"Denied break attempts preserve virtual stock");
+                        owner.teleport(movable.getLocation().add(.5,0,-1.5));stage[0]++;time[0]=0;
+                    }}
+                    case 1 -> {if(time[0]>=12){
+                        check(owner.breakBlock(movable)&&movable.getType().isAir(),"Actual owner Silk Touch break of allowed barrel succeeds");
+                        check(realDrop[0]&&drop[0]!=null,"Native BlockDropItemEvent produces a barrel tagged with exact network UUID");
+                        drop[0].setPickupDelay(0);owner.teleport(drop[0].getLocation());stage[0]++;time[0]=0;
+                    }}
+                    case 2 -> {
+                        int slot=-1;
+                        for(int i=0;i<36;i++){ItemStack item=owner.getInventory().getItem(i);if(item!=null&&item.hasItemMeta()&&SILK_NET.toString().equals(item.getItemMeta().getPersistentDataContainer().get(key,PersistentDataType.STRING))){slot=i;break;}}
+                        if(slot>=0){
+                            check(countAll(n,Material.EMERALD)==10&&((Set<?>)field(n,"nodes")).size()==3,"Break detaches only the original node; entire virtual stock remains");
+                            ItemStack token=owner.getInventory().getItem(slot).clone();tokenFixture[0]=token.clone();
+                            if(slot!=0){owner.getInventory().setItem(slot,owner.getInventory().getItem(0));owner.getInventory().setItem(0,token);}
+                            // Deliberate duplicate fixture for testing a traded/stolen token's authorization, not a game-generated copy.
+                            visitor.getInventory().setItem(0,token.clone());visitor.getInventory().setHeldItemSlot(0);
+                            visitor.teleport(visitorPlace.getLocation().add(.5,0,-1.5));
+                            getLogger().info("QA READY VISITOR_PLACE");stage[0]++;time[0]=0;
+                        }else if(time[0]>120)throw new IllegalStateException("Actual tagged barrel was not picked up");
+                    }
+                    case 3 -> {
+                        if(visitorPlace.getType()==Material.BARREL&&time[0]>=20){
+                            check(((Set<?>)field(n,"nodes")).size()==3&&inv(visitorPlace).isEmpty(),"Actual visitor placement of tagged barrel does not attach private network");
+                            owner.teleport(deniedPlace.getLocation().add(.5,0,-1.5));owner.getInventory().setHeldItemSlot(0);
+                            getLogger().info("QA READY DENIED_PLACE");stage[0]++;time[0]=0;
+                        }else if(time[0]>200)throw new IllegalStateException("Visitor native placement not observed");
+                    }
+                    case 4 -> {if(time[0]>=40){
+                        ItemStack held=owner.getInventory().getItemInMainHand();
+                        check(deniedPlace.getType().isAir()&&held.hasItemMeta()&&SILK_NET.toString().equals(held.getItemMeta().getPersistentDataContainer().get(key,PersistentDataType.STRING)),"WorldGuard rejects actual tagged placement, original token stays in owner's hand");
+                        check(((Set<?>)field(n,"nodes")).size()==3&&countAll(n,Material.EMERALD)==10,"Denied placement does not reattach or spend virtual stock");
+                        owner.teleport(ownerPlace.getLocation().add(.5,0,-1.5));getLogger().info("QA READY OWNER_PLACE");stage[0]++;time[0]=0;
+                    }}
+                    case 5 -> {
+                        if(ownerPlace.getType()==Material.BARREL&&time[0]>=20){
+                            check(((Set<?>)field(n,"nodes")).size()==4&&countAll(n,Material.EMERALD)==10&&inv(ownerPlace).isEmpty(),"Owner's actual tagged barrel placement restores original virtual network without duplication");
+                            // Reuse a deliberately copied test token solely for distance refusal.
+                            plugin.getConfig().set("limits.chestlink-distance",1);plugin.saveConfig();Bukkit.dispatchCommand(Bukkit.getConsoleSender(),"chestflow reload");
+                            owner.getInventory().setItem(0,tokenFixture[0].clone());owner.getInventory().setHeldItemSlot(0);
+                            owner.teleport(distancePlace.getLocation().add(.5,0,-1.5));getLogger().info("QA READY DISTANCE_PLACE");stage[0]++;time[0]=0;
+                        }else if(time[0]>200)throw new IllegalStateException("Owner native placement not observed");
+                    }
+                    case 6 -> {if(time[0]>=40){
+                        check(distancePlace.getType()==Material.BARREL&&inv(distancePlace).isEmpty()&&((Set<?>)field(n,"nodes")).size()==4,"Actual tagged barrel beyond configured distance remains ordinary and virtual stock unchanged");
+                        plugin.getConfig().set("limits.chestlink-distance",-1);plugin.saveConfig();Bukkit.dispatchCommand(Bukkit.getConsoleSender(),"chestflow reload");
+                        owner.getInventory().setItem(0,new ItemStack(Material.CHEST));owner.getInventory().setHeldItemSlot(0);
+                        owner.teleport(ordinaryChest.getLocation().add(.5,0,-1.5));getLogger().info("QA READY ADJACENT_BARREL");stage[0]++;time[0]=0;
+                    }}
+                    case 7 -> {if(time[0]>=40){
+                        check(ordinaryChest.getType()==Material.CHEST&&inv(adjacent).isEmpty(),"Ordinary chest may be placed beside linked barrel without creating a double chest");
+                        check(((Set<?>)field(n,"nodes")).size()==4,"Adjacent ordinary chest is not silently linked");
+                        owner.getInventory().setItem(0,new ItemStack(Material.CHEST));owner.getInventory().setHeldItemSlot(0);
+                        owner.teleport(doubleNeighbor.getLocation().add(.5,0,-1.5));getLogger().info("QA READY DOUBLE_CHEST");stage[0]++;time[0]=0;
+                    }}
+                    case 8 -> {if(time[0]>=40){
+                        check(doubleNeighbor.getType().isAir()&&linkedChest.getBlockData() instanceof org.bukkit.block.data.type.Chest c&&c.getType()==org.bukkit.block.data.type.Chest.Type.SINGLE,"Linked chest still refuses potential double chest placement");
+                        check(countAll(n,Material.EMERALD)==10&&((Set<?>)field(n,"nodes")).size()==4,"Exact stock and link count conserved through Silk Touch lifecycle");
+                        task[0].cancel();getLogger().info("QA COMPLETE SILK_LIFE "+passes);Bukkit.shutdown();
+                    }}
+                    default -> throw new IllegalStateException("Unexpected Silk Touch stage");
+                }
+            }catch(Throwable failure){task[0].cancel();fail(failure);}
+        },2,2);
+    }
+
+    private void blockProtectionPhase(World w)throws Exception{
+        // All coordinates are in disposable isolated test chunks.
+        for(int x=0;x<=3;x++)for(int z=0;z<=3;z++)w.setChunkForceLoaded(x,z,true);
+        Block entityTarget=w.getBlockAt(10,85,10),blockTarget=w.getBlockAt(25,85,10);
+        entityTarget.setType(Material.BARREL);blockTarget.setType(Material.BARREL);
+        Object n=make(BLOCK_SRC,"CHEST","Protected Block Stock");attach(n,entityTarget);attach(n,blockTarget);
+        virtual(n).setItem(0,new ItemStack(Material.EMERALD,10));call(plugin,"structural",new Class<?>[0]);
+        Block entityNeighbor=w.getBlockAt(12,85,10),blockNeighbor=w.getBlockAt(27,85,10);
+        entityNeighbor.setType(Material.GLASS);blockNeighbor.setType(Material.GLASS);
+        final boolean[] entityBefore={false},entityAfter={false},blockBefore={false},blockAfter={false};
+        final boolean[] pushBefore={false},pushAfter={false},pullBefore={false},pullAfter={false};
+        final Block pushTarget=w.getBlockAt(36,85,10),pullTarget=w.getBlockAt(47,85,10);
+        Object craft=make(BLOCK_CRAFT,"CRAFT","Protected Piston");
+        Bukkit.getPluginManager().registerEvents(new Listener(){
+            @EventHandler(priority=EventPriority.LOWEST) public void entityBefore(org.bukkit.event.entity.EntityExplodeEvent e){if(e.getEntity() instanceof org.bukkit.entity.TNTPrimed&&e.blockList().contains(entityTarget))entityBefore[0]=true;}
+            @EventHandler(priority=EventPriority.MONITOR) public void entityAfter(org.bukkit.event.entity.EntityExplodeEvent e){if(entityBefore[0]&&e.getEntity() instanceof org.bukkit.entity.TNTPrimed&&!e.blockList().contains(entityTarget))entityAfter[0]=true;}
+            @EventHandler(priority=EventPriority.LOWEST) public void blockBefore(org.bukkit.event.block.BlockExplodeEvent e){if(e.blockList().contains(blockTarget))blockBefore[0]=true;}
+            @EventHandler(priority=EventPriority.MONITOR) public void blockAfter(org.bukkit.event.block.BlockExplodeEvent e){if(blockBefore[0]&&!e.blockList().contains(blockTarget))blockAfter[0]=true;}
+            @EventHandler(priority=EventPriority.LOWEST) public void pushBefore(org.bukkit.event.block.BlockPistonExtendEvent e){if(e.getBlocks().contains(pushTarget))pushBefore[0]=true;}
+            @EventHandler(priority=EventPriority.MONITOR) public void pushAfter(org.bukkit.event.block.BlockPistonExtendEvent e){if(e.getBlocks().contains(pushTarget)&&e.isCancelled())pushAfter[0]=true;}
+            @EventHandler(priority=EventPriority.LOWEST) public void pullBefore(org.bukkit.event.block.BlockPistonRetractEvent e){if(e.getBlocks().contains(pullTarget))pullBefore[0]=true;}
+            @EventHandler(priority=EventPriority.MONITOR) public void pullAfter(org.bukkit.event.block.BlockPistonRetractEvent e){if(e.getBlocks().contains(pullTarget)&&e.isCancelled())pullAfter[0]=true;}
+        },this);
+        w.spawn(entityTarget.getLocation().add(.5,.2,1.3),org.bukkit.entity.TNTPrimed.class,e->{e.setFuseTicks(1);e.setYield(4);});
+        final int[] stage={0};final BukkitTask[] task={null};
+        Block pushPiston=w.getBlockAt(35,85,10),pushPower=w.getBlockAt(34,85,10);
+        Block pullPiston=w.getBlockAt(45,85,10),pullPower=w.getBlockAt(44,85,10);
+        Block ordinaryPiston=w.getBlockAt(35,85,16),ordinaryPower=w.getBlockAt(34,85,16),ordinaryTarget=w.getBlockAt(36,85,16);
+        task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                switch(stage[0]++){
+                    case 0 -> {
+                        check(entityBefore[0]&&entityAfter[0]&&entityTarget.getType()==Material.BARREL,"Actual TNT entity event removes linked barrel from blast list");
+                        check(entityNeighbor.getType().isAir(),"Explosion really affected nearby unlinked block");
+                        check(countAll(n,Material.EMERALD)==10&&inv(entityTarget).isEmpty(),"Entity explosion leaves exact virtual stock and raw node");
+                        w.createExplosion(blockTarget.getLocation().add(.5,.2,1.3),4f,false,true);
+                    }
+                    case 1 -> {
+                        check(blockBefore[0]&&blockAfter[0]&&blockTarget.getType()==Material.BARREL,"Actual block explosion event protects linked barrel");
+                        check(blockNeighbor.getType().isAir(),"Block explosion really affected nearby unlinked block");
+                        check(countAll(n,Material.EMERALD)==10&&inv(blockTarget).isEmpty(),"Block explosion conserves virtual stock");
+                        pushTarget.setType(Material.CRAFTING_TABLE);ordinaryTarget.setType(Material.CRAFTING_TABLE);
+                        attach(craft,pushTarget);call(plugin,"structural",new Class<?>[0]);
+                        for(Block b:List.of(pushPiston,ordinaryPiston)){
+                            b.setType(Material.PISTON);var data=(org.bukkit.block.data.Directional)b.getBlockData();data.setFacing(BlockFace.EAST);b.setBlockData(data);
+                        }
+                        pushPower.setType(Material.REDSTONE_BLOCK);ordinaryPower.setType(Material.REDSTONE_BLOCK);
+                    }
+                    case 2 -> {
+                        check(pushBefore[0]&&pushAfter[0]&&pushTarget.getType()==Material.CRAFTING_TABLE,"Actual powered piston push of linked crafting table vetoed");
+                        check(w.getBlockAt(37,85,16).getType()==Material.CRAFTING_TABLE,"Unlinked crafting table actually moves under ordinary piston");
+                        pullPiston.setType(Material.STICKY_PISTON);var data=(org.bukkit.block.data.Directional)pullPiston.getBlockData();data.setFacing(BlockFace.EAST);pullPiston.setBlockData(data);pullPower.setType(Material.REDSTONE_BLOCK);
+                    }
+                    case 3 -> {
+                        check(w.getBlockAt(46,85,10).getType()==Material.PISTON_HEAD,"Sticky piston genuinely extended before pull fixture");
+                        pullTarget.setType(Material.CRAFTING_TABLE);attach(craft,pullTarget);call(plugin,"structural",new Class<?>[0]);pullPower.setType(Material.AIR);
+                    }
+                    case 4 -> {
+                        check(pullBefore[0]&&pullAfter[0]&&pullTarget.getType()==Material.CRAFTING_TABLE,"Actual sticky piston pull of linked table vetoed");
+                        check(((Set<?>)field(craft,"nodes")).size()==2&&countAll(n,Material.EMERALD)==10,"Both protected table links and exact virtual stock retained");
+                        task[0].cancel();getLogger().info("QA COMPLETE BLOCK_PROTECTION "+passes);Bukkit.shutdown();
+                    }
+                    default -> throw new IllegalStateException("Unexpected block protection stage");
+                }
+            }catch(Throwable failure){task[0].cancel();fail(failure);}
+        },30,30);
     }
 
     private void fallbackFailurePhase(World w)throws Exception{
