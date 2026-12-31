@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-alpha.5 (2026-12-31)
+
+- Per-AutoCraft-network minimum result count (1–64, default 1), with atomic batch planning, overflow/remainder capacity checks, snapshot and port revalidation, and bounded scheduler work (upstream #30).
+- Multiword group names for open, public, sort, members and remove; quoted or arrow-separated rename and ambiguous-name refusal (upstream #91).
+- Refresh the live chest view title when a group is renamed, where the view supports title updates.
+- Guard absent inventory views during shutdown; management command and persistence regression tests.
+- Still an alpha; full recipe/migration/protection/multiplayer qualification remains pending.
+
 ## 1.0.0-alpha.4 (2026-12-31)
 
 - Explicit one-way load/unload station nodes for native storage minecarts and hopper minecarts on adjacent flat rails.

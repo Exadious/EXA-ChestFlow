@@ -19,6 +19,8 @@ automation-interval-ticks: 8
 # One item per stopped, explicitly authorized cart per interval.
 minecart-interval-ticks: 8
 work-per-tick: 64
+# Maximum reserved craft attempts per tick (minimum 64; maximum 1024).
+craft-batch-work-budget: 64
 save-interval-ticks: 100
 # For safety a network owner explicitly authorizes each touching physical input/output port.
 require-authorized-automation: true

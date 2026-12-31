@@ -1,3 +1,29 @@
+# Test report — 1.0.0-alpha.5
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `da000008d00927ea1d6c73fa33a3d462ffe6bc95bfe8acad4eae613dd38f57cc` (94,913 bytes).
+
+## Verified issue work
+
+- [#30](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/30): configurable per-crafter minimum result quantity of 1–64. In actual Paper, a threshold of 16 planks refused to craft from three logs, and refused the whole four-log batch when output only had space for 15 planks. When capacity was restored, exactly four logs became 16 planks in one full batch. A threshold of five refused one four-plank recipe and produced eight after two logs became available. The persisted threshold of five was restored on subsequent starts. Detached snapshots include recipe remainders; inventory contents, threshold, recipe and port/power authorization are checked again before commit. Default 1 preserves previous behavior. Scheduler reserves a bounded maximum number of recipe attempts per tick.
+- [#91](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/91): actual MockBukkit command dispatch tested with multiword names for open, public, sort, member add/remove and removal. Ambiguous unquoted rename refused without changing either candidate; arrow-separated rename succeeded, and the same virtual inventory opened under the new name. Quoted and arrow syntax and unambiguous prefix parser have separate unit tests. Owner-only batch change verified against another player. Existing live inventory view title refresh implemented where supported, but not verified with a real Minecraft client.
+- MockBukkit management test exposed an absent top inventory during plugin teardown. Guarded null view/top; the same regression now verifies state.yml written and dirty-session marker removed on normal disable.
+
+## Actual tests
+
+- Clean Gradle build using persistent offline dependency cache of the official Maven artifacts, with **32 JUnit/MockBukkit tests passed, zero failures/errors/skipped**. All 26 previous tests repeated. Six additional tests cover quoting and split ambiguity, threshold persistence/legacy defaults/invalid values, and actual command dispatch with access and clean-shutdown checks.
+- **66 actual Paper assertions passed across eight isolated starts**: first normal start 8, normal restart 6, single golem 13, two golems 4, cart stations 14, batch 6, abrupt-stop preparation 5, quarantine 10. All earlier native hoppers, golems, cart stations, recipe blacklist and persistence checks repeated.
+- Deliberate SIGKILL of the isolated process only (exit 137). State file and dirty marker checksums unchanged after subsequent quarantined startup/shutdown. No production files or worlds were used.
+- 2,000 direct inventory moves in 33.04 ms including harness overhead. Not a TPS/multi-client benchmark.
+- Both clean final Gradle and complete actual Paper QA script exited zero. An earlier preliminary test ran on a superseded candidate; only the final exact JAR hash above is qualified. The JDK/Gradle/Paper vendor hashes were checked; no dependency version change.
+
+## Remaining release gates
+
+Reusable named filter groups, overflow routing, broader capacity/throughput options, CraftBook collector compatibility, dynamic custom recipe choices, full legacy migration corpus, protection plugins, multiple actual clients, multi-golem unload/death cases, full world/plugin crash reconciliation, and load tests remain incomplete. Batch planning is bounded, but large multiplayer/automated farm load still needs profiling. No claim is made that every upstream issue is fixed. Prior dependency advisories still require review.
+
+**Decision:** alpha/pre-release only. Hosted CI must be checked after publication. Do not install the QA JAR in production.
+
+---
+
 # Test report — 1.0.0-alpha.4
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `023ec76a898b8547e9fe4efd75ed7c1360b518cb978663b220d46fab68eb8673` (89,761 bytes).

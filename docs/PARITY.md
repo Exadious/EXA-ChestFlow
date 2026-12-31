@@ -10,7 +10,7 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 | Unlink/deletion, rename, sorting | Implemented with safety changes; deletion requires empty contents |
 | Owner-wide trust, named parties, invite/accept | Implemented; mock invitation and persistence tests |
 | Group browsing, pagination and search parameter | Implemented; no live client test |
-| Recipe editor, shaped/shapeless automation, remainders | Implemented; real Paper basic craft; exact sample matching differs from all-choice recipe behavior |
+| Recipe editor, shaped/shapeless automation, remainders | Implemented; atomic per-group minimum-output batches, bounded scheduler work; exact sample matching differs from all-choice recipe behavior |
 | Hopper input/output, explicit authorized ports | Implemented with Paper search event and safe fallback; see QA report |
 | Filters exact/type, allow/deny and frame/filter editor | Implemented; mock regression for deny precedence; all family combinations and UI not tested |
 | Display and Silk Touch relinking | Implemented; live visual/silk interaction tests pending |
@@ -21,6 +21,7 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 | Minecart integration | Native stopped storage/hopper minecart stations implemented; one-way grants, veto and conservation; actual CraftBook collector/dispensing entire entities and native moving-cart paths remain unqualified |
 | Configurable chest link distance and craft result blacklist | Implemented; existing links are not retroactively altered, prohibited outputs refuse crafting before input changes |
 | Dynamic recipe choices, custom plugin-specific recipes | Not fully implemented/qualified |
+| Multiword group management | Implemented; unambiguous or quoted/arrow rename, member/public/sort/remove/open and craft-batch commands tested with MockBukkit command dispatch |
 | Bulk member commands, legacy permission compatibility, every GUI path | Not complete |
 | Data integrity during concurrent clicks and automation | Same-server-thread planning and bounded scheduler; real simultaneous clients not tested |
 | Shutdown and restart | Real Paper QA |

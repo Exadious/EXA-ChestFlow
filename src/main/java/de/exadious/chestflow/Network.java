@@ -44,6 +44,8 @@ final class Network {
     Sort sort=Sort.OFF;
     final Inventory inventory;
     ItemStack[] recipe=new ItemStack[9];
+    int minimumCraftOutput=1;
+    static int validateMinimumCraftOutput(int value){if(value<1||value>64)throw new IllegalArgumentException("Craft batch output must be between 1 and 64");return value;}
     Network(UUID id,UUID owner,Kind kind,String name) {
         this.id=id;this.owner=owner;this.kind=kind;this.name=name;
         if(kind==Kind.CHEST) {

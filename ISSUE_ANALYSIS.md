@@ -30,7 +30,7 @@ Reference repository: https://github.com/ChestsPlusPlus/ChestsPlusPlus. Default 
 | [#27](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/27) | closed | 2 | Partially addressed or requiring dedicated test / feature: Conservation regressions available; original exploit not reproduced. |
 | [#28](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/28) | open | 2 | Implemented in new architecture; live regression pending: Numeric per-player permission limits. |
 | [#29](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/29) | closed | 1 | Implemented in alpha.3: material result blacklist checked both on recipe save and on actual craft before consuming input. |
-| [#30](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/30) | open | 3 | Partially addressed or requiring dedicated test / feature: Batch threshold not implemented. |
+| [#30](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/30) | open | 3 | Implemented in alpha.5: per-crafter 1–64 minimum result items with all-or-none batch planning, bounded work and output capacity/port revalidation. |
 | [#31](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/31) | closed | 1 | Implemented in new architecture; live regression pending: PrepareHopperTransferEvent and slot-by-slot transfer. |
 | [#32](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/32) | open | 1 | Implemented in alpha.3: optional maximum pairwise link distance enforced on new and Silk Touch-relinked nodes in the same world; prior links remain intact. |
 | [#33](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/33) | closed | 2 | Implemented in new architecture; live regression pending: Return crafting remainders only if all fit. |
@@ -79,7 +79,7 @@ Reference repository: https://github.com/ChestsPlusPlus/ChestsPlusPlus. Default 
 | [#88](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/88) | open | 0 | Partially addressed or requiring dedicated test / feature: Overflow routing not yet implemented. |
 | [#89](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/89) | open | 0 | Partially addressed or requiring dedicated test / feature: Per-network sizes and hopper throughput not yet implemented. |
 | [#90](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/90) | open | 1 | Partially addressed or requiring dedicated test / feature: Material-family grouping documentation and coverage ongoing. |
-| [#91](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/91) | open | 0 | Implemented in new architecture; live regression pending: Multiword names supported for add/open; some management commands still require simple names. |
+| [#91](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/91) | open | 0 | Implemented in alpha.5: multiword open, member, sort, public, remove and unambiguous/quoted or arrow rename; MockBukkit command dispatch tested, actual live client GUI still pending. |
 | [#92](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/92) | open | 0 | Outside selected scope or third-party dependency: Single-player mod is out of Paper plugin scope. |
 | [#93](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/93) | open | 2 | Implemented in new architecture; live regression pending: Reject empty craft result; invalid recipe safe refusal. |
 | [#94](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/94) | open | 0 | Implemented in new architecture; live regression pending: Fail closed on corrupt state and modern API. |

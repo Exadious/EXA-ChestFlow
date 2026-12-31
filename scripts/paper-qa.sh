@@ -23,6 +23,10 @@ spawn-protection=0
 view-distance=3
 simulation-distance=3
 PROPERTIES
+# Specify a distinct loopback port if another isolated QA process is already running.
+port="${PAPER_QA_PORT:-25579}"
+[[ "$port" =~ ^[0-9]{4,5}$ ]] && (( 10#$port >= 1024 && 10#$port <= 65535 )) || { echo "Invalid PAPER_QA_PORT"; exit 2; }
+sed -i "s/^server-port=25579$/server-port=$port/" server.properties
 for phase in 1 2; do
   timeout 180 java -Dterminal.jline=false -Dterminal.ansi=false -Xms512M -Xmx1500M -jar paper.jar --nogui --noconsole > "qa-phase$phase.log" 2>&1 || { tail -100 "qa-phase$phase.log"; exit 1; }
   grep -E 'QA (PASS|COMPLETE|BENCHMARK)' "qa-phase$phase.log"
@@ -44,6 +48,10 @@ timeout 180 java -Dchestflow.qa.phase=cart -Dterminal.jline=false -Dterminal.ans
 grep -E 'QA (PASS|COMPLETE)' qa-cart.log
 grep -q 'QA COMPLETE CART' qa-cart.log
 ! grep -q 'QA FAIL' qa-cart.log
+timeout 180 java -Dchestflow.qa.phase=batch -Dterminal.jline=false -Dterminal.ansi=false -Xms512M -Xmx1500M -jar paper.jar --nogui --noconsole > qa-batch.log 2>&1 || { tail -100 qa-batch.log; exit 1; }
+grep -E 'QA (PASS|COMPLETE)' qa-batch.log
+grep -q 'QA COMPLETE BATCH' qa-batch.log
+! grep -q 'QA FAIL' qa-batch.log
 # All normal shutdowns must remove the dirty marker.
 state=plugins/EXA-ChestFlow/state.yml
 marker=plugins/EXA-ChestFlow/state.running

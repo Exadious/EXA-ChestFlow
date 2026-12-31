@@ -60,6 +60,10 @@ Use a named tag while sneaking, or attach a wall sign with `[ChestLink]` / group
 
 **Minecart stations (vanilla Paper):** place a flat rail directly beside an empty linked single chest or barrel, at the same height. Look at the linked node and run `/cl cart load "Iron Ore"` to load a stopped chest/hopper minecart from the virtual network, or `/cl cart unload "Iron Ore"` to unload it into the network. `/cl cart off "Iron Ore"` revokes the grant. Grants apply to every eligible cart stopping on an adjacent rail; only grant access where you intend automatic transfers. One item per cart per `minecart-interval-ticks` (default 8), provided the whole move fits. Ambiguous grants, locked/nonempty physical nodes, disabled hopper carts, moving carts, slopes, and ungenerated loot carts are refused. An ordinary inventory-move event permits plugins to veto the transfer; the station's authorization is checked again after the event. Toggle `features.minecart-stations: false` to stop all station transfers. This does not claim compatibility with CraftBook's separate minecart collector/dispenser or convert a minecart entity into a stored item.
 
+**AutoCraft batches:** `/ac batch 64 "Iron Blocks"` requires enough ingredients and output capacity for a batch of at least 64 result items. The recipe is repeatedly planned on detached inventory snapshots; only a complete batch is committed. A four-item recipe with a minimum of five produces eight items, not five. The range is 1–64; `1` restores normal single-recipe behavior. A blocked or full output consumes nothing. Crafting remainders are included, and `craft-batch-work-budget` reserves at most a bounded number of craft attempts per server tick (64 by default). Existing networks default to 1 after updating.
+
+**Names with spaces:** `/cl open Building Mats 1`, `/cl public Building Mats 1 true`, `/cl sort Building Mats 1 name` and `/cl members add Building Mats 1 Player` work directly. For renaming, use `/cl rename "Building Mats 1" "New Group"` or `/cl rename Building Mats 1 -> New Group`. Ambiguous unquoted prefixes are rejected rather than renaming the wrong group. Removing the group still requires empty storage and owner permission.
+
 **Limits:** `limits.chestlink-distance: -1` means unlimited. Any nonnegative number limits all pairs of newly linked chest nodes to that distance in blocks, in the same world. Existing links remain intact. Silk Touch relinking is subject to the same rule. `autocraft-result-blacklist` lists item/material IDs (such as `minecraft:tnt`); a denied result cannot consume ingredients, including recipes created before a config reload.
 
 **Automation safety:** look at a hopper or crafting input/output container touching your network and run `/cl port "Iron Ore"` or `/ac port "Recipe"` to authorize it. Run again to revoke. Authorizations belong to the physical block entity, not just its coordinate. A linked chest cannot be drained by an unapproved hopper by default.
@@ -78,6 +82,7 @@ Sneak-right-click a hopper with an empty hand to edit up to eight ghost rules. C
 | `/cl port <name>` / `/ac port <name>` | Authorize/revoke an adjoining machine port |
 | `/cl golem <name>` | Authorize/revoke golem access at the linked chest you look at |
 | `/cl cart <load/unload/off> <name>` | Configure a one-way station at the linked node you look at |
+| `/ac batch <1-64> <name>` | Minimum result items for an atomic AutoCraft batch |
 | `/cl unlink` / `/ac unlink` | Unlink the targeted physical block; keep group and items |
 | `/cl remove <name>` | Delete only an **empty** group |
 | `/cl rename <name> <new-name>` | Rename; use quotes for spaces |

@@ -21,6 +21,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class RealPaperHarness extends JavaPlugin {
     private static final UUID CHEST=UUID.fromString("4259f351-4d15-445b-bccc-444444444444");
     private static final UUID CRAFT=UUID.fromString("4259f351-4d15-445b-bccc-555555555555");
+    private static final UUID BATCH=UUID.fromString("4259f351-4d15-445b-bccc-555555555556");
     private static final UUID OWNER=UUID.fromString("4259f351-4d15-445b-bccc-111111111111");
     private Plugin plugin;
     private Object catalog;
@@ -65,10 +66,12 @@ public final class RealPaperHarness extends JavaPlugin {
             String phase=System.getProperty("chestflow.qa.phase","");
             if(phase.equals("golem")){golemPhase(w);return;}
             if(phase.equals("cart")){cartPhase(w);return;}
+            if(phase.equals("batch")){batchPhase(w);return;}
             if(phase.equals("golem-multi")){multiGolemPhase(w);return;}
             if(phase.equals("abrupt-stop")||phase.equals("quarantine")){
                 Map<UUID,Object> groups=(Map<UUID,Object>)field(catalog,"groups");chest=groups.get(CHEST);
                 check(chest!=null,"Known network loaded");
+                Object persistedBatch=groups.get(BATCH);check(persistedBatch!=null&&(int)field(persistedBatch,"minimumCraftOutput")==5,"Craft batch output threshold restored on restart");
                 check(Files.isRegularFile(plugin.getDataFolder().toPath().resolve("state.running")),"Persistent dirty-session marker present");
                 if(phase.equals("abrupt-stop")){
                     check((boolean)field(plugin,"ready")&&!(boolean)field(plugin,"quarantined"),"Clean predecessor allows normal start");
@@ -363,6 +366,51 @@ public final class RealPaperHarness extends JavaPlugin {
                         }else if(time[0]>120)throw new IllegalStateException("Hopper cart unload timeout: "+from+"/"+other);
                     }
                     default -> throw new IllegalStateException("Unexpected QA stage");
+                }
+            }catch(Throwable error){task[0].cancel();fail(error);}
+        },2,2);
+    }
+
+    private void batchPhase(World w)throws Exception{
+        Block table=w.getBlockAt(10,80,10),in=w.getBlockAt(10,81,10),out=w.getBlockAt(10,79,10);
+        table.setType(Material.CRAFTING_TABLE);in.setType(Material.CHEST);out.setType(Material.HOPPER);w.getBlockAt(10,78,10).setType(Material.STONE);
+        Object n=make(BATCH,"CRAFT","QA Atomic Batch");attach(n,table);grant(in,BATCH,true);grant(out,BATCH,true);
+        ItemStack[] recipe=new ItemStack[9];recipe[0]=new ItemStack(Material.OAK_LOG);set(n,"recipe",recipe);
+        set(n,"minimumCraftOutput",16);inv(in).setItem(0,new ItemStack(Material.OAK_LOG,3));
+        call(plugin,"structural",new Class<?>[0]);
+        final int[] stage={0},time={0};final BukkitTask[] task={null};
+        task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                time[0]+=2;
+                int logs=count(inv(in),Material.OAK_LOG),planks=count(inv(out),Material.OAK_PLANKS);
+                switch(stage[0]){
+                    case 0 -> {if(time[0]>=24){
+                        check(logs==3&&planks==0,"Minimum sixteen output: three logs cannot craft a partial batch");
+                        inv(in).setItem(0,new ItemStack(Material.OAK_LOG,4));
+                        for(int i=0;i<inv(out).getSize();i++)inv(out).setItem(i,new ItemStack(Material.DIRT,64));
+                        inv(out).setItem(0,new ItemStack(Material.OAK_PLANKS,49));stage[0]++;time[0]=0;
+                    }}
+                    case 1 -> {if(time[0]>=24){
+                        check(logs==4&&planks==49,"Insufficient output capacity refuses entire four-craft batch");
+                        inv(out).clear();stage[0]++;time[0]=0;
+                    }}
+                    case 2 -> {
+                        if(planks==16){
+                            check(logs==0,"Four logs commit one complete sixteen-plank batch");
+                            inv(out).clear();set(n,"minimumCraftOutput",5);inv(in).setItem(0,new ItemStack(Material.OAK_LOG));stage[0]++;time[0]=0;
+                        }else if(time[0]>120)throw new IllegalStateException("Batch timeout "+logs+"/"+planks);
+                    }
+                    case 3 -> {if(time[0]>=24){
+                        check(logs==1&&planks==0,"Nonmultiple threshold five refuses a four-plank recipe alone");
+                        inv(in).setItem(0,new ItemStack(Material.OAK_LOG,2));stage[0]++;time[0]=0;
+                    }}
+                    case 4 -> {
+                        if(planks==8){
+                            check(logs==0,"Nonmultiple threshold five rounds up to eight actual output items");
+                            task[0].cancel();call(plugin,"structural",new Class<?>[0]);getLogger().info("QA COMPLETE BATCH "+passes);Bukkit.shutdown();
+                        }else if(time[0]>120)throw new IllegalStateException("Rounded batch timeout "+logs+"/"+planks);
+                    }
+                    default -> throw new IllegalStateException("Unexpected stage");
                 }
             }catch(Throwable error){task[0].cancel();fail(error);}
         },2,2);

@@ -45,7 +45,7 @@ final class Catalog {
             n.publiclyAccessible=y.getBoolean(at+"public");n.sort=Network.Sort.valueOf(y.getString(at+"sort","OFF"));
             for(String member:y.getStringList(at+"members"))n.members.add(UUID.fromString(member));
             if(n.kind==Network.Kind.CHEST)n.inventory.setStorageContents(array(y.getList(at+"items"),54));
-            else n.recipe=array(y.getList(at+"recipe"),9);
+            else {n.recipe=array(y.getList(at+"recipe"),9);String batch=at+"min-craft-output";if(y.contains(batch)&&!y.isInt(batch))throw new IllegalArgumentException("Invalid craft batch threshold");n.minimumCraftOutput=Network.validateMinimumCraftOutput(y.getInt(batch,1));}
             add(n);for(String p:y.getStringList(at+"nodes"))attach(n,Network.Node.decode(p));
         }
         ConfigurationSection ps=y.getConfigurationSection("parties");
@@ -64,6 +64,7 @@ final class Catalog {
             y.set(at+"public",n.publiclyAccessible);y.set(at+"sort",n.sort.name());
             y.set(at+"members",n.members.stream().map(UUID::toString).toList());
             y.set(at+"nodes",n.nodes.stream().map(Network.Node::encode).toList());
+            if(n.kind==Network.Kind.CRAFT)y.set(at+"min-craft-output",n.minimumCraftOutput);
             y.set(at+(n.kind==Network.Kind.CHEST?"items":"recipe"),Arrays.asList(InventoryOps.copy(n.kind==Network.Kind.CHEST?n.inventory.getStorageContents():n.recipe)));
         }
         for(Party p:parties.values()){String at="parties."+p.id+".";y.set(at+"owner",p.owner.toString());y.set(at+"name",p.name);y.set(at+"members",p.members.stream().map(UUID::toString).toList());y.set(at+"invites",p.invites.stream().map(UUID::toString).toList());}
