@@ -1,3 +1,26 @@
+# Test report — 1.0.0-alpha.24
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `8fac162bf4422a65a9cb2098c247f1573c22c4708aa5b38b1a085f194a2b94f0` (189,321 bytes).
+
+## Reproduced defect and verified issue work
+
+- Reference protection concern from PR #129: actual native client sign edits on the exact published Alpha.23 JAR showed that a deliberately late test-plugin cancellation still created the captured SignLateVeto group. A late rewrite set the actual sign text to ChangedByPlugin while the plugin linked the original SignLateRewrite group. Six baseline checks verified these circumstances; they are not included in the candidate count. Alpha.24 checks actual edited side text, cancellation, same loaded physical sign material/facing/attachment, reload generation, current player world/distance and current sign/target BUILD permission before deferred registration. The real candidate rejects both late cases, a removed sign and a player teleported out of range between event and task. Normal front wall signs, AutoCraft signs and optional preformed paired links still register. Occupied raw chest preserves its diamond and use-only WorldGuard target refuses registration.
+- Actual survival name tag with two items consumes exactly one on successful link, none on occupied or WorldGuard-denied links; creative keeps both, setting consumption off retains both in survival. Default-off double-chest tag attempt retains both; opt-in successful pair attaches two nodes and consumes precisely one. Real opt-in paired wall sign registers both nodes. All native test actions run only on disposable loopback Paper with connected test clients. QA harness late listeners are test-only, not in the distributed JAR.
+
+## Actual tests
+
+- Clean Gradle build: **81 JUnit/MockBukkit tests passed**, no failures, errors or skips.
+- **22 new actual native sign/name-tag assertions**, **40 native double-chest**, **39 native permission/limit**, **71 native two-client/WorldGuard**, **16 Silk Touch/client protection**, **12 block protection**.
+- **27 feature/display lifecycle**, **22 persistence-failure**, **19 Copper Golem lifecycle**, **41 depot/restart/scale** assertions. 128 networks and 256 hoppers; 16,384 items conserved. 101 recent positive tick samples per window: baseline p50/95/99 3.826/6.825/8.690 ms, average 4.250 ms; loaded 2.334/14.500/43.297 ms, average 4.870 ms. Synthetic isolated workload, not production TPS qualification.
+- **168 normal actual Paper assertions**, including exact abrupt-stop/quarantine checksum comparison; 2,000 transfer micro-benchmark 33.84 ms including harness. **27 migration/restart**, **12 native remainders**, **4 filter conveyor**, **5 blocked-crafter profile** assertions. 2,400 tick candidate profile: elapsed 119,887 ms, overall server-main-thread allocations 111,262,976 B; after explicit GC heap 287,694,776 B before and 289,211,488 B after. Exact stock conserved and all six crafters resumed after output capacity freed; no claim of a long-duration leak fix.
+- Total **525 actual candidate Paper assertions and 81 unit/MockBukkit tests**, all successful, exact production and QA JAR SHA-256 digests verified unchanged before and after the full suite. All disposable test worlds; no production data.
+
+## Remaining release gates
+
+Physical double-chests remain experimental and opt-in. Full graphical clients and broad GUI editing paths, exhaustive permission combinations, direct CraftBook and arbitrary third-party integrations, every historical migration backup, special/dynamic recipes, long-duration blocked-crafter memory profiling and large mixed-player load, full original-issue reproduction and whole-world cross-file crash reconciliation remain unqualified. Stable release not approved.
+
+---
+
 # Test report — 1.0.0-alpha.23
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `0cc113e48089225b1bfe1d1c2cc952462052444b7ad819c74d48ab5801ece0f3` (188,774 bytes).

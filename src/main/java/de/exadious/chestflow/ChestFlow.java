@@ -369,13 +369,31 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
     public void sign(SignChangeEvent e){
         var plaintext=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+        if(e.line(0)==null||e.line(1)==null)return;
         String first=plaintext.serialize(e.line(0)),group=plaintext.serialize(e.line(1));
         Network.Kind kind=first.equalsIgnoreCase("[ChestLink]")?Network.Kind.CHEST:first.equalsIgnoreCase("[AutoCraft]")?Network.Kind.CRAFT:null;
         if(kind==null)return;
         Block sign=e.getBlock();if(!(sign.getBlockData() instanceof org.bukkit.block.data.type.WallSign facing))return;
-        Block b=sign.getRelative(facing.getFacing().getOppositeFace());
-        long generation=settingsGeneration;
-        Bukkit.getScheduler().runTask(this,()->{observePersistenceFault();if(!ready||generation!=settingsGeneration||!e.getPlayer().isOnline()||!sign.getType().name().endsWith("WALL_SIGN"))return;try{link(e.getPlayer(),b,kind,group);}catch(IllegalArgumentException ex){e.getPlayer().sendMessage(ex.getMessage());}});
+        BlockFace direction=facing.getFacing();Material material=sign.getType();
+        Block b=loadedRelative(sign,direction.getOppositeFace());if(b==null)return;
+        Network.Node signNode=Network.Node.of(sign),targetNode=Network.Node.of(b);
+        Player player=e.getPlayer();var side=e.getSide();long generation=settingsGeneration;
+        // The native sign text is applied after SignChangeEvent. Re-read the
+        // actual edited side next tick; a later listener can veto or rewrite
+        // it, or move/remove the sign. Never link based on stale event text.
+        Bukkit.getScheduler().runTask(this,()->{
+            observePersistenceFault();
+            if(!ready||quarantined||generation!=settingsGeneration||e.isCancelled()||!player.isOnline())return;
+            Block current=signNode.loadedBlock(),target=targetNode.loadedBlock();
+            if(current==null||target==null||current.getType()!=material||player.getWorld()!=current.getWorld()
+                    ||player.getEyeLocation().distanceSquared(current.getLocation().add(.5,.5,.5))>64
+                    ||!worldAllowed(current.getWorld())||!worldGuardProtection.canModify(player,current)
+                    ||!(current.getBlockData() instanceof org.bukkit.block.data.type.WallSign currentFacing)||currentFacing.getFacing()!=direction
+                    ||!target.equals(loadedRelative(current,direction.getOppositeFace()))||!(current.getState() instanceof Sign currentSign))return;
+            var text=currentSign.getSide(side);
+            if(!first.equals(plaintext.serialize(text.line(0)))||!group.equals(plaintext.serialize(text.line(1))))return;
+            try{link(player,target,kind,group);}catch(IllegalArgumentException ex){player.sendMessage(ex.getMessage());}
+        });
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void place(BlockPlaceEvent e){

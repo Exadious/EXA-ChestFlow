@@ -25,7 +25,7 @@ class Client:
         self.name=name;self.port=port;self.sock=socket.create_connection(('127.0.0.1',port),timeout=10)
         self.sock.settimeout(.05)
         self.buf=bytearray();self.phase='login';self.ready=threading.Event();self.stop=threading.Event()
-        self.lock=threading.Lock();self.screen=None;self.content=None;self.error=None;self.history=[]; self.chats=[]; self.state_ids={}; self.teleports=0; self.seq=0; self.position=[0.0]*5
+        self.lock=threading.Lock();self.screen=None;self.content=None;self.error=None;self.history=[]; self.chats=[]; self.state_ids={}; self.sign_editors=[]; self.teleports=0; self.seq=0; self.position=[0.0]*5
         self.send(0,vi(777)+string('localhost')+struct.pack('>H',port)+vi(2))
         uid=bytearray(hashlib.md5(('OfflinePlayer:'+name).encode()).digest());uid[6]=(uid[6]&15)|0x30;uid[8]=(uid[8]&63)|0x80
         self.send(0,string(name)+uid)
@@ -85,6 +85,9 @@ class Client:
             elif pid==0x3e:self.send(0x2d,p)
             elif pid==0xb:self.send(0xb,struct.pack('>f',5.0))
             elif pid==0x20:raise ValueError('play disconnect '+p.hex())
+            elif pid==0x3d:
+                packed=struct.unpack_from('>Q',p)[0];side=readvi(p,8)[0]
+                self.sign_editors.append((packed,side));print(self.name,'SIGN_EDITOR',packed,side,flush=True)
             elif pid==0x3c:
                 self.screen=readvi(p)[0];self.history.append(('open',self.screen,p.hex()))
                 print(self.name,'SCREEN',self.screen,p.hex()[:300],flush=True)
@@ -113,5 +116,9 @@ class Client:
         self.seq+=1;sequence=self.seq
         packed=((x&0x3ffffff)<<38)|((z&0x3ffffff)<<12)|(y&0xfff)
         self.send(0x42,vi(0)+struct.pack('>Q',packed)+vi(1)+struct.pack('>fff??',.5,1.0,.5,False,False)+vi(sequence))
+    def update_sign(self,x,y,z,lines,side):
+        assert len(lines)==4 and side in (0,1)
+        packed=((x&0x3ffffff)<<38)|((z&0x3ffffff)<<12)|(y&0xfff)
+        self.send(0x3e,struct.pack('>Q',packed)+b''.join(string(line) for line in lines)+vi(side))
     def close(self):
         self.stop.set();self.sock.close();self.t.join(1)

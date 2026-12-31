@@ -94,7 +94,7 @@ Reference repository: https://github.com/ChestsPlusPlus/ChestsPlusPlus. Default 
 | [#151](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/151) | open | 0 | Outside selected scope or third-party dependency: Dependency Dashboard is upstream maintenance, not a feature issue. |
 
 ## Pull-request inventory
-PR descriptions and titles are reference material; no upstream implementation was imported. Changes affecting persistence, item transfers, access control, lifecycle, migration and build are design risk inputs. Each targeted behavior still needs an independent regression test. The complete PR inventory is listed below.
+Alpha.24 independently tests the sign protection concern represented by PR #129: a real late veto or changed text was reproduced on Alpha.23, then next-tick registration was hardened against cancellation, stale text/attachment and current rights/range. Named tag use is also tested in real Paper. PR descriptions and titles are reference material; no upstream implementation was imported. Changes affecting persistence, item transfers, access control, lifecycle, migration and build are design risk inputs. Each targeted behavior still needs an independent regression test. The complete PR inventory is listed below.
 
 | Ref | State | Subject | Conversation comments |
 |---|---|---|---:|

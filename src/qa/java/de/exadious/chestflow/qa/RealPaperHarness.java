@@ -47,9 +47,22 @@ public final class RealPaperHarness extends JavaPlugin {
     private int passes;
     private final Map<UUID,org.bukkit.permissions.PermissionAttachment> qaPermissions=new HashMap<>();
     @Override public boolean onCommand(org.bukkit.command.CommandSender sender,org.bukkit.command.Command command,String label,String[] args){
-        if("double-client".equals(System.getProperty("chestflow.qa.phase"))&&sender instanceof org.bukkit.command.ConsoleCommandSender){
+        if(Set.of("double-client","sign-client").contains(System.getProperty("chestflow.qa.phase",""))&&sender instanceof org.bukkit.command.ConsoleCommandSender){
             try{
                 World world=Bukkit.getWorlds().getFirst();
+                if("sign-client".equals(System.getProperty("chestflow.qa.phase"))&&command.getName().equals("qa-tag")&&args.length==2&&Set.of("QAOwning","QAVisitor").contains(args[0])){
+                    var player=Bukkit.getPlayerExact(args[0]);if(player==null)return false;
+                    ItemStack tag=new ItemStack(Material.NAME_TAG,2);var meta=tag.getItemMeta();
+                    meta.displayName(net.kyori.adventure.text.Component.text(args[1]));tag.setItemMeta(meta);
+                    player.getInventory().setItemInMainHand(tag);
+                    getLogger().info("QA TAG "+args[0]+" "+args[1]);return true;
+                }
+                if("sign-client".equals(System.getProperty("chestflow.qa.phase"))&&command.getName().equals("qa-sign")&&args.length==3){
+                    int x=Integer.parseInt(args[0]),y=Integer.parseInt(args[1]),z=Integer.parseInt(args[2]);
+                    if(!world.isChunkLoaded(x>>4,z>>4)||!(world.getBlockAt(x,y,z).getState() instanceof Sign sign))return false;
+                    var plain=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+                    getLogger().info("QA SIGN "+x+" "+y+" "+z+" "+plain.serialize(sign.getSide(org.bukkit.block.sign.Side.FRONT).line(0))+"|"+plain.serialize(sign.getSide(org.bukkit.block.sign.Side.FRONT).line(1)));return true;
+                }
                 if(command.getName().equals("qa-stock")&&args.length==4){
                     int x=Integer.parseInt(args[0]),y=Integer.parseInt(args[1]),z=Integer.parseInt(args[2]);
                     if(!world.isChunkLoaded(x>>4,z>>4))return false;
@@ -140,6 +153,34 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("silk-life")){silkLifePhase(w);return;}
             if(phase.equals("permission-client")){getLogger().info("QA READY PERMISSION_CLIENT");return;}
             if(phase.equals("double-client")){getLogger().info("QA READY DOUBLE_CLIENT");return;}
+            if(phase.equals("sign-client")){
+                // A late protection/plugin veto or rewrite must invalidate an already queued sign action.
+                // Registered after production listeners; no normal production data or events use this harness.
+                getServer().getPluginManager().registerEvents(new Listener(){
+                    @EventHandler(priority=EventPriority.LOWEST,ignoreCancelled=true)
+                    public void deferredSignChange(org.bukkit.event.block.SignChangeEvent event){
+                        if(!Set.of("QAOwning","QAVisitor").contains(event.getPlayer().getName()))return;
+                        var plain=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+                        String name=plain.serialize(event.line(1));
+                        if(name.equals("SignLateRemoved"))getServer().getScheduler().runTask(RealPaperHarness.this,()->{
+                            event.getBlock().setType(Material.AIR);getLogger().info("QA SIGN REMOVED "+name);
+                        });
+                        if(name.equals("SignLateTeleport"))getServer().getScheduler().runTask(RealPaperHarness.this,()->{
+                            var player=event.getPlayer();player.teleport(player.getLocation().add(16,0,0));getLogger().info("QA SIGN TELEPORTED "+name);
+                        });
+                    }
+                    @EventHandler(priority=EventPriority.MONITOR)
+                    public void lateSign(org.bukkit.event.block.SignChangeEvent event){
+                        if(!Set.of("QAOwning","QAVisitor").contains(event.getPlayer().getName()))return;
+                        var plain=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+                        String name=plain.serialize(event.line(1));
+                        if(name.equals("SignLateVeto")){event.setCancelled(true);getLogger().info("QA LATE VETO "+name);}
+                        if(name.equals("SignLateRewrite")){event.line(1,net.kyori.adventure.text.Component.text("ChangedByPlugin"));getLogger().info("QA LATE REWRITE "+name);}
+                    }
+                },this);
+                getLogger().info("QA READY SIGN_CLIENT");return;
+            }
+
             if(phase.equals("remainders")){remainderPhase(w,false);return;}
             if(phase.equals("remainders-restart")){remainderPhase(w,true);return;}
             if(phase.equals("filter-conveyor")){conveyorPhase(w);return;}

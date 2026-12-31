@@ -12,3 +12,7 @@ commands:
     usage: /qa-network <test-network> <material>
   qa-break:
     usage: /qa-break <test-player> <x> <y> <z>
+  qa-tag:
+    usage: /qa-tag <test-player> <test-tag-name>
+  qa-sign:
+    usage: /qa-sign <x> <y> <z>

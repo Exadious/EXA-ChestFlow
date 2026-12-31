@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.24 (2026-12-31)
+
+- Fix reproduced stale sign registration: a late cancelled or rewritten native sign edit previously linked the originally submitted group. Recheck final actual side text, event cancellation, exact loaded attachment, sign and target build rights, player world/range and reload generation before registration.
+- Add native sign and named-tag registration regression coverage, including AutoCraft, protection, occupied raw storage and exact configurable survival/creative tag consumption.
+
 ## 1.0.0-alpha.23 (2026-12-31)
 
 - Experimental opt-in physical double-chest linking (reference #84): explicit preformed reciprocal ordinary/trapped pairs, both-half permission and raw-inventory guards, atomic same-group registration, authorized local and hopper access, paired unlink and retained single-half storage after break. Automatic merge and paired machine stations remain unsupported.
