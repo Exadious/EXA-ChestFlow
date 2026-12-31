@@ -87,6 +87,9 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("golem")){golemPhase(w);return;}
             if(phase.equals("cart")){cartPhase(w);return;}
             if(phase.equals("boosted")){boostedPhase(w);return;}
+            if(phase.equals("scale")){scalePhase(w);return;}
+            if(phase.equals("depot")){depotPhase(w,false);return;}
+            if(phase.equals("depot-restart")){depotPhase(w,true);return;}
             if(phase.equals("variants")){variantsPhase(w);return;}
             if(phase.equals("migration")){migrationPhase(w,false);return;}
             if(phase.equals("migration-restart")){migrationPhase(w,true);return;}
@@ -184,6 +187,186 @@ public final class RealPaperHarness extends JavaPlugin {
             Bukkit.getScheduler().runTaskLater(this,this::phaseGrant,30);
         }catch(Throwable e){fail(e);}
     }
+    /** Same 128-node synthetic scenario used against the published Alpha 14. */
+    private void scalePhase(World w)throws Exception{
+        int groups=128,rounds=8;
+        List<Object> networks=new ArrayList<>();
+        List<Block> links=new ArrayList<>(),inputs=new ArrayList<>(),outputs=new ArrayList<>();
+        List<UUID> ids=new ArrayList<>();
+        plugin.getConfig().set("work-per-tick",64);
+        plugin.getConfig().set("automation-interval-ticks",8);
+        for(int i=0;i<groups;i++){
+            int x=4+(i%16)*4,z=4+(i/16)*4;
+            w.setChunkForceLoaded(x>>4,z>>4,true);w.setChunkForceLoaded((x+1)>>4,z>>4,true);
+            UUID id=new UUID(0x5ca1eL,i+1L);ids.add(id);
+            Object n=make(id,"CHEST","Scale "+i);networks.add(n);set(n,"hopperRate",8);
+            Block link=w.getBlockAt(x,85,z),in=w.getBlockAt(x+1,85,z),out=w.getBlockAt(x,84,z);
+            links.add(link);inputs.add(in);outputs.add(out);
+            link.setType(Material.BARREL);attach(n,link);in.setType(Material.HOPPER);out.setType(Material.HOPPER);
+            w.getBlockAt(x,83,z).setType(Material.STONE);
+            var direction=(org.bukkit.block.data.Directional)in.getBlockData();
+            direction.setFacing(BlockFace.WEST);in.setBlockData(direction);
+            inv(in).setItem(0,new ItemStack(Material.IRON_INGOT,16));
+        }
+        call(plugin,"structural",new Class<?>[0]);
+        check(((Map<?,?>)field(catalog,"blocks")).size()==groups,"128 linked nodes exceed configured 64-node per-tick budget");
+        Bukkit.getScheduler().runTaskLater(this,()->{
+            try{
+                for(int i=0;i<groups;i++)if(count(inv(inputs.get(i)),Material.IRON_INGOT)!=16||countAll(networks.get(i),Material.IRON_INGOT)!=0||count(inv(outputs.get(i)),Material.IRON_INGOT)!=0)
+                    throw new IllegalStateException("Unauthorized transfer at node "+i);
+                check(true,"All 128 ungranted ports retain their items");
+                logScaleTimes("BASELINE");
+                for(int i=0;i<groups;i++){grant(inputs.get(i),ids.get(i),true);grant(outputs.get(i),ids.get(i),true);}
+                final int[] round={0};final BukkitTask[] task={null};
+                task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+                    try{
+                        for(int i=0;i<groups;i++){
+                            int a=count(inv(inputs.get(i)),Material.IRON_INGOT),
+                                b=countAll(networks.get(i),Material.IRON_INGOT),
+                                c=count(inv(outputs.get(i)),Material.IRON_INGOT);
+                            if(a!=0||b!=0||c!=16||!inv(links.get(i)).isEmpty())throw new IllegalStateException("Scale round "+round[0]+", node "+i+": "+a+"/"+b+"/"+c);
+                        }
+                        check(true,"Scale round "+(round[0]+1)+": every network transferred 16 items, no starvation or physical fallback");
+                        if(++round[0]>=rounds){
+                            logScaleTimes("LOADED");
+                            check(true,"Exact conservation across "+(groups*rounds*16)+" input/output items over "+rounds+" rounds");
+                            task[0].cancel();getLogger().info("QA COMPLETE SCALE "+passes);Bukkit.shutdown();return;
+                        }
+                        for(int i=0;i<groups;i++){inv(outputs.get(i)).clear();inv(inputs.get(i)).setItem(0,new ItemStack(Material.IRON_INGOT,16));}
+                    }catch(Throwable failure){task[0].cancel();fail(failure);}
+                },32,32);
+            }catch(Throwable failure){fail(failure);}
+        },220);
+    }
+    private void logScaleTimes(String phase){
+        long[] times=Arrays.stream(Bukkit.getServer().getTickTimes()).filter(x->x>0).sorted().toArray();
+        if(times.length<100)throw new IllegalStateException("Insufficient tick samples: "+times.length);
+        double p50=times[(int)Math.ceil(times.length*.50)-1]/1_000_000.0;
+        double p95=times[(int)Math.ceil(times.length*.95)-1]/1_000_000.0;
+        double p99=times[(int)Math.ceil(times.length*.99)-1]/1_000_000.0;
+        getLogger().info(String.format(Locale.ROOT,"QA BENCHMARK SCALE %s n=%d p50=%.3fms p95=%.3fms p99=%.3fms average=%.3fms",phase,times.length,p50,p95,p99,Bukkit.getServer().getAverageTickTime()));
+    }
+    private static final UUID DEPOT=UUID.fromString("4259f351-4d15-445b-bccc-666666666679");
+    private void depotGrant(Block node,Block rail,String mode){
+        TileState tile=(TileState)node.getState();NamespacedKey key=new NamespacedKey(plugin,"depot-"+DEPOT);
+        if(mode==null)tile.getPersistentDataContainer().remove(key);
+        else tile.getPersistentDataContainer().set(key,PersistentDataType.STRING,mode+";"+rail.getWorld().getUID()+":"+rail.getX()+":"+rail.getY()+":"+rail.getZ());
+        if(!tile.update())throw new IllegalStateException("test depot binding not saved");
+    }
+    private org.bukkit.entity.minecart.RideableMinecart plainCart(Block rail){
+        return rail.getWorld().spawn(rail.getLocation().add(.5,.1,.5),org.bukkit.entity.minecart.RideableMinecart.class);
+    }
+    private List<org.bukkit.entity.minecart.RideableMinecart> depotCarts(Block rail){
+        return rail.getWorld().getNearbyEntities(rail.getLocation().add(.5,.4,.5),2,1.2,2).stream()
+            .filter(e->e instanceof org.bukkit.entity.minecart.RideableMinecart&&e.isValid())
+            .map(e->(org.bukkit.entity.minecart.RideableMinecart)e).toList();
+    }
+    @SuppressWarnings("unchecked")
+    private void depotPhase(World w,boolean restart)throws Exception{
+        Block link=w.getBlockAt(5,85,5),rail=w.getBlockAt(6,85,5),power=w.getBlockAt(7,85,5);
+        if(restart){
+            Object restored=((Map<UUID,Object>)field(catalog,"groups")).get(DEPOT);
+            check(restored!=null&&countAll(restored,Material.MINECART)==2,"Depot virtual plain and custom carts restored");
+            check("DISPENSE".equals(((TileState)link.getState()).getPersistentDataContainer().get(new NamespacedKey(plugin,"depot-"+DEPOT),PersistentDataType.STRING).split(";")[0]),"Exact depot rail binding persisted");
+            Bukkit.getScheduler().runTaskLater(this,()->{
+                try{
+                    check(countAll(restored,Material.MINECART)==2&&depotCarts(rail).isEmpty(),"Already-powered restart never dispenses without a fresh low/high edge");
+                    getLogger().info("QA COMPLETE DEPOT_RESTART "+passes);Bukkit.shutdown();
+                }catch(Throwable failure){fail(failure);}
+            },40);return;
+        }
+        Object n=make(DEPOT,"CHEST","QA Rail Depot");resize(n,2);
+        link.setType(Material.BARREL);attach(n,link);w.getBlockAt(6,84,5).setType(Material.STONE);rail.setType(Material.RAIL);
+        var data=(org.bukkit.block.data.Rail)rail.getBlockData();data.setShape(org.bukkit.block.data.Rail.Shape.NORTH_SOUTH);rail.setBlockData(data);
+        power.setType(Material.AIR);call(plugin,"structural",new Class<?>[0]);
+        Inventory first=virtual(n),second=page(n,1);
+        ItemStack namedItem=new ItemStack(Material.MINECART);var meta=namedItem.getItemMeta();meta.displayName(net.kyori.adventure.text.Component.text("Personal cart"));namedItem.setItemMeta(meta);
+        final int[] stage={0},mode={0};final BukkitTask[] task={null};
+        final org.bukkit.entity.minecart.RideableMinecart[] cart={plainCart(rail)};
+        Listener listener=new Listener(){};
+        var eventType=(Class<? extends Event>)plugin.getClass().getClassLoader().loadClass("de.exadious.chestflow.MinecartDepotEvent");
+        Bukkit.getPluginManager().registerEvent(eventType,listener,EventPriority.NORMAL,(ignored,event)->{
+            if(mode[0]==1)((Cancellable)event).setCancelled(true);
+            if(mode[0]==2)depotGrant(link,rail,null);
+        },this);
+        Listener spawnListener=new Listener(){
+            @EventHandler(priority=EventPriority.NORMAL)
+            public void spawning(org.bukkit.event.vehicle.VehicleCreateEvent e){
+                if(mode[0]==3&&e.getVehicle() instanceof org.bukkit.entity.minecart.RideableMinecart)e.setCancelled(true);
+            }
+        };
+        Bukkit.getPluginManager().registerEvents(spawnListener,this);
+        task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                int total=countAll(n,Material.MINECART);
+                switch(stage[0]++){
+                    case 0 -> {check(cart[0].isValid()&&total==0,"Ungranted depot cannot collect a real minecart");depotGrant(link,rail,"COLLECT");}
+                    case 1 -> {check(!cart[0].isValid()&&total==1,"Authorized ordinary cart converted to exactly one virtual item");cart[0]=plainCart(rail);cart[0].customName(net.kyori.adventure.text.Component.text("Named"));}
+                    case 2 -> {check(cart[0].isValid()&&total==1,"Named entity refused");cart[0].remove();cart[0]=plainCart(rail);cart[0].getPersistentDataContainer().set(new NamespacedKey(this,"custom"),PersistentDataType.STRING,"preserve");}
+                    case 3 -> {check(cart[0].isValid()&&total==1,"Entity with custom persistent data refused");cart[0].remove();first.clear();for(int i=0;i<54;i++){first.setItem(i,new ItemStack(Material.DIRT,64));second.setItem(i,new ItemStack(Material.DIRT,64));}cart[0]=plainCart(rail);}
+                    case 4 -> {check(cart[0].isValid()&&total==0,"Completely full virtual network refuses collection without deleting entity");second.setItem(53,null);mode[0]=1;}
+                    case 5 -> {check(cart[0].isValid()&&total==0,"Cancellable collection veto preserves real entity");mode[0]=2;}
+                    case 6 -> {check(cart[0].isValid()&&total==0,"Grant revoked in callback prevents conversion");mode[0]=0;depotGrant(link,rail,"COLLECT");}
+                    case 7 -> {check(!cart[0].isValid()&&total==1&&count(second,Material.MINECART)==1,"Collection selects later page and exact free slot");first.clear();second.clear();first.setItem(0,namedItem);first.setItem(1,new ItemStack(Material.MINECART));first.setItem(2,new ItemStack(Material.MINECART));first.setItem(3,new ItemStack(Material.MINECART));depotGrant(link,rail,"DISPENSE");}
+                    case 8 -> {check(total==4&&depotCarts(rail).isEmpty(),"Unpowered dispense station leaves stock intact");power.setType(Material.REDSTONE_BLOCK);}
+                    case 9 -> {check(total==3&&depotCarts(rail).size()==1&&first.getItem(0).equals(namedItem),"Fresh redstone edge spawns exactly one ordinary cart, custom item retained");}
+                    case 10 -> {check(total==3&&depotCarts(rail).size()==1,"Held high does not repeatedly spawn");power.setType(Material.AIR);}
+                    case 11 -> {power.setType(Material.REDSTONE_BLOCK);}
+                    case 12 -> {check(total==3&&depotCarts(rail).size()==1,"Occupied rail rejects second rising edge");power.setType(Material.AIR);depotCarts(rail).forEach(e->e.remove());mode[0]=1;}
+                    case 13 -> {power.setType(Material.REDSTONE_BLOCK);}
+                    case 14 -> {check(total==3&&depotCarts(rail).isEmpty(),"Cancellable dispense veto preserves exact virtual stock");power.setType(Material.AIR);mode[0]=3;}
+                    case 15 -> {power.setType(Material.REDSTONE_BLOCK);}
+                    case 16 -> {check(total==3&&depotCarts(rail).isEmpty(),"Actual VehicleCreateEvent cancellation spends no minecart "+total+"/"+depotCarts(rail).size());power.setType(Material.AIR);mode[0]=0;}
+                    case 17 -> {power.setType(Material.REDSTONE_BLOCK);}
+                    case 18 -> {
+                        check(total==2&&depotCarts(rail).size()==1&&first.getItem(0).equals(namedItem),"Second legitimate low/high pulse spends exactly one plain cart");
+                        depotCarts(rail).forEach(e->e.remove());power.setType(Material.AIR);depotGrant(link,rail,"COLLECT");
+                        Block approach=w.getBlockAt(6,85,4);w.getBlockAt(6,84,4).setType(Material.STONE);approach.setType(Material.RAIL);
+                        var shape=(org.bukkit.block.data.Rail)approach.getBlockData();shape.setShape(org.bukkit.block.data.Rail.Shape.NORTH_SOUTH);approach.setBlockData(shape);
+                        cart[0]=plainCart(approach);cart[0].setVelocity(new org.bukkit.util.Vector(0,0,.3));
+                    }
+                    case 19 -> {
+                        check(total==3&&!cart[0].isValid(),"Moving subway arrival collected on its bound rail: "+total);
+                        cart[0]=plainCart(rail);var passenger=w.spawn(rail.getLocation().add(.5,.2,.5),org.bukkit.entity.Pig.class);
+                        check(cart[0].addPassenger(passenger),"Real passenger boards rideable cart");
+                    }
+                    case 20 -> {
+                        check(cart[0].isValid()&&total==3&&!cart[0].getPassengers().isEmpty(),"Occupied passenger cart refused");
+                        cart[0].getPassengers().forEach(e->e.remove());cart[0].remove();
+                        Block signBlock=w.getBlockAt(6,83,5);w.getBlockAt(6,82,5).setType(Material.STONE);signBlock.setType(Material.OAK_SIGN);
+                        var sign=(Sign)signBlock.getState();sign.getSide(org.bukkit.block.sign.Side.FRONT).line(1,net.kyori.adventure.text.Component.text("[Dispenser]"));sign.update();
+                        cart[0]=plainCart(rail);
+                    }
+                    case 21 -> {
+                        check(cart[0].isValid()&&total==3,"CraftBook dispenser sign blocks native conversion");
+                        plugin.getConfig().set("features.minecart-depots",false);w.getBlockAt(6,83,5).setType(Material.AIR);
+                    }
+                    case 22 -> {
+                        check(cart[0].isValid()&&total==3,"Disabled depot leaves entities and virtual items unchanged");
+                        Block extra=w.getBlockAt(4,85,5);w.getBlockAt(4,84,5).setType(Material.STONE);extra.setType(Material.RAIL);
+                        plugin.getConfig().set("features.minecart-depots",true);
+                    }
+                    case 23 -> {
+                        check(cart[0].isValid()&&total==3,"Second adjacent rail is ambiguous, no automatic rebind");
+                        w.getBlockAt(4,85,5).setType(Material.AIR);
+                    }
+                    case 24 -> {
+                        check(!cart[0].isValid()&&total==4,"Removing ambiguity restores original binding");
+                        // Preserve the known two-item restart fixture; remove only test-created plain items.
+                        int removed=0;for(int slot=0;slot<first.getSize()&&removed<2;slot++){
+                            ItemStack item=first.getItem(slot);if(item!=null&&item.isSimilar(new ItemStack(Material.MINECART))){first.setItem(slot,null);removed++;}
+                        }
+                        check(removed==2&&countAll(n,Material.MINECART)==2&&first.getItem(0).equals(namedItem),"Exact two-cart restart fixture retains custom item");
+                        check(inv(link).isEmpty(),"Raw physical linked barrel remains empty");
+                        depotGrant(link,rail,"DISPENSE");power.setType(Material.REDSTONE_BLOCK);
+                        call(plugin,"structural",new Class<?>[0]);task[0].cancel();getLogger().info("QA COMPLETE DEPOT "+passes);Bukkit.shutdown();
+                    }
+                    default -> throw new IllegalStateException("Unexpected depot stage");
+                }
+            }catch(Throwable failure){task[0].cancel();fail(failure);}
+        },24,24);
+    }
+
     private void boostedPhase(World w)throws Exception{
         w.setChunkForceLoaded(3,1,true);
         Object n=make(BOOST,"CHEST","QA Boosted Storage");resize(n,2);set(n,"hopperRate",8);

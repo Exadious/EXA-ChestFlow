@@ -1,3 +1,30 @@
+# Test report — 1.0.0-alpha.15
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `939f3842e3ea58fb04fba976fe450dda9dd3548c7c039f1a57f5c82662581c76` (170,062 bytes).
+
+## Verified issue work
+
+- Native whole-minecart depots under explicit owner authorization: fixed level rail coordinates, ordinary empty rideable cart entity converted to exactly one plain virtual item, or one plain item converted to a real cart on the next observed rising redstone edge. No physical staging. Real advancing cart collected; named, tagged, full, passenger, ambiguous, disabled and CraftBook-sign cases refused. Custom item preserved. Custom depot event and native cancellable vehicle creation tested, including revocation during callback. Held-high, occupied and already-powered restart are safe refusals. Direct CraftBook interoperability is not claimed.
+- Real owner and unrelated client tested the command/right-click grant and revoke, including required WorldGuard BUILD permission on the exact adjacent rail independently of the allowed linked node.
+- 128 independent virtual networks and 256 hoppers with work budget 64 and eight-item transfer rate transferred exactly 16,384 items across eight rounds with no starvation or raw physical fallback. 101 recent positive tick samples per window: baseline p50/95/99 1.193/3.240/3.833 ms, average 1.671 ms; loaded 1.012/6.073/7.677 ms, average 2.310 ms. See [scale methodology](docs/SCALE_QA.md); isolated workload, not production TPS qualification.
+
+## Actual tests
+
+- Clean Gradle build: **70 JUnit/MockBukkit tests passed**, no failures, errors or skips; all 67 previous tests plus three depot binding/edge and slot-plan tests.
+- **41 additional actual Paper assertions** over three isolated starts: 25 whole-cart depot, 4 binding/stock and high-power restart, 12 scale. All completed and clean shutdown markers verified. Reproducible with `scripts/depot-scale-qa.sh`.
+- **26 actual client/WorldGuard assertions**, four more than Alpha 14, using native protocol-777 clients, WorldGuard 7.0.22 and WorldEdit 7.4.6. Both pinned binaries verified; independent rail protection, owner grant, unauthorized revocation refusal and authorized revoke all passed.
+- **161 normal actual Paper assertions** across thirteen starts, 8/6/13/4/14/7/15/16/10/12/12/19/25; complete suite exit zero. Isolated abrupt-stop state/marker checksums identical after quarantine. 2,000 transfer micro-benchmark 19.95 ms including harness overhead.
+- **15 actual persistence failure assertions** (8 structural, 7 periodic) plus byte-identical last-durable snapshot and dirty-session marker verification after both shutdowns. **27 actual migration/restore assertions** (16 migration, 11 restart). Both suites exited zero.
+- Total **270 actual Paper assertions** in all suites, with exact production JAR SHA verified unchanged after run. No production data. QA JAR is separate; never install on a live server.
+
+## Remaining release gates
+
+Full cross-file world/player/plugin atomicity is not established, including entity-to-item save ordering after a crash. Direct CraftBook/other plugin compatibility, full copper golem chunk-unload/death/restart and complex competition, graphical client UI, large mixed-player load/memory profiling, all historical migration backups, arbitrary dynamic recipes, full issue parity and Paper platform dependency advisories still require qualification. This native depot supports only plain empty rideable carts and explicit grants; it is not an interception of CraftBook physical inventory operations.
+
+**Decision:** alpha/pre-release only. Hosted CI must be checked after publication. Do not install the QA JAR in production.
+
+---
+
 # Test report — 1.0.0-alpha.14
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `063e8a7e3d57e41fdbcb803783fa576494c2f851c6165895483f637a0fce7492` (154,925 bytes).

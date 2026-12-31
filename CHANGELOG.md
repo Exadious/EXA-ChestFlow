@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.15 (2026-12-31)
+
+- Native whole-minecart depots: owner-authorized fixed straight rail, collect ordinary empty carts into virtual storage, dispense one plain minecart on a fresh observed rising redstone edge, no physical staging. Cancellable depot event and native vehicle creation veto; strict post-event validation. Direct CraftBook interoperability remains unqualified.
+- Reproducible isolated 128-network throughput/fairness QA and additional actual depot and WorldGuard permission tests.
+
 ## 1.0.0-alpha.14 (2026-12-31)
 
 - Acknowledge structural changes only after ordered durable atomic snapshot; periodic snapshots remain asynchronous. Sticky write failure enters live quarantine, blocks linked inventories and ghost editors, retains dirty marker and avoids uncertain retry.
