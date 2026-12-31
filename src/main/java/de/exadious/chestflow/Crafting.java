@@ -21,16 +21,23 @@ final class Crafting {
         return craft(network,world,sources,output,allowedResult,stillAllowed,item->true);
     }
     static boolean craft(Network network,World world,List<Inventory> sources,Inventory output,Predicate<ItemStack> allowedResult,BooleanSupplier stillAllowed,Predicate<ItemStack> allowedOutput){
-        if(network.kind!=Network.Kind.CRAFT||sources.isEmpty()||output==null||!stillAllowed.getAsBoolean())return false;
+        if(output==null)return false;
+        return craft(network,world,sources,List.of(output),allowedResult,stillAllowed,allowedOutput);
+    }
+    static boolean craft(Network network,World world,List<Inventory> sources,List<Inventory> outputs,Predicate<ItemStack> allowedResult,BooleanSupplier stillAllowed,Predicate<ItemStack> allowedOutput){
+        if(network.kind!=Network.Kind.CRAFT||sources.isEmpty()||outputs.isEmpty()||!stillAllowed.getAsBoolean())return false;
+        List<Inventory> destinations=new ArrayList<>();
+        for(Inventory i:outputs)if(destinations.stream().noneMatch(i::equals))destinations.add(i);
         int minimum=Network.validateMinimumCraftOutput(network.minimumCraftOutput);
         ArrayList<Inventory> unique=new ArrayList<>();
-        for(Inventory i:sources)if(!i.equals(output)&&unique.stream().noneMatch(i::equals))unique.add(i);
+        for(Inventory i:sources)if(destinations.stream().noneMatch(i::equals)&&unique.stream().noneMatch(i::equals))unique.add(i);
         if(unique.isEmpty())return false;
         List<ItemStack[]> before=new ArrayList<>(), after=new ArrayList<>();
         for(Inventory i:unique){ItemStack[] a=InventoryOps.copy(i.getStorageContents());before.add(a);after.add(InventoryOps.copy(a));}
         ItemStack[] configuredRecipe=InventoryOps.copy(network.recipe);
         if(Arrays.stream(configuredRecipe).allMatch(InventoryOps::empty))return false;
-        ItemStack[] originalOutput=InventoryOps.copy(output.getStorageContents()), nextOutput=InventoryOps.copy(originalOutput);
+        List<ItemStack[]> originalOutput=new ArrayList<>(),nextOutput=new ArrayList<>();
+        for(Inventory i:destinations){ItemStack[] a=InventoryOps.copy(i.getStorageContents());originalOutput.add(a);nextOutput.add(InventoryOps.copy(a));}
         List<ItemStack> addedToOutput=new ArrayList<>();
         ItemStack expected=null;
         long produced=0;
@@ -54,14 +61,14 @@ final class Crafting {
             ItemStack result=craft.getResult();
             if(InventoryOps.empty(result)||!allowedResult.test(result))return false;
             if(expected==null)expected=result.clone();else if(!expected.isSimilar(result)||expected.getAmount()!=result.getAmount())return false;
-            if(!allowedOutput.test(result)||InventoryOps.insert(nextOutput,result,result.getAmount(),output.getMaxStackSize())!=0)return false;
+            if(!allowedOutput.test(result)||insertOutputs(nextOutput,destinations,result,result.getAmount())!=0)return false;
             addedToOutput.add(result.clone());
             List<ItemStack> leftovers=new ArrayList<>(Arrays.asList(craft.getResultingMatrix()));leftovers.addAll(craft.getOverflowItems());
             for(ItemStack rem:leftovers) {
                 if(InventoryOps.empty(rem))continue;
                 int left=rem.getAmount();
                 for(int i=0;i<after.size()&&left>0;i++)left=InventoryOps.insert(after.get(i),rem,left,unique.get(i).getMaxStackSize());
-                if(left>0){if(!allowedOutput.test(rem)||InventoryOps.insert(nextOutput,rem,left,output.getMaxStackSize())!=0)return false;addedToOutput.add(rem.clone());}
+                if(left>0){if(!allowedOutput.test(rem)||insertOutputs(nextOutput,destinations,rem,left)!=0)return false;addedToOutput.add(rem.clone());}
             }
             produced+=result.getAmount();
         }
@@ -70,9 +77,14 @@ final class Crafting {
         // Bukkit recipe callbacks or other plugins may have changed a real inventory
         // while the plan was computed. Refuse rather than overwrite any such change.
         for(int i=0;i<unique.size();i++)if(!Arrays.equals(before.get(i),InventoryOps.copy(unique.get(i).getStorageContents())))return false;
-        if(!Arrays.equals(originalOutput,InventoryOps.copy(output.getStorageContents())))return false;
-        try{for(int i=0;i<unique.size();i++)unique.get(i).setStorageContents(after.get(i));output.setStorageContents(nextOutput);}
-        catch(RuntimeException e){for(int i=0;i<unique.size();i++)unique.get(i).setStorageContents(before.get(i));output.setStorageContents(originalOutput);throw e;}
+        for(int i=0;i<destinations.size();i++)if(!Arrays.equals(originalOutput.get(i),InventoryOps.copy(destinations.get(i).getStorageContents())))return false;
+        try{for(int i=0;i<unique.size();i++)unique.get(i).setStorageContents(after.get(i));for(int i=0;i<destinations.size();i++)destinations.get(i).setStorageContents(nextOutput.get(i));}
+        catch(RuntimeException e){for(int i=0;i<unique.size();i++)unique.get(i).setStorageContents(before.get(i));for(int i=0;i<destinations.size();i++)destinations.get(i).setStorageContents(originalOutput.get(i));throw e;}
         return true;
+    }
+    private static int insertOutputs(List<ItemStack[]> slots,List<Inventory> inventories,ItemStack item,int amount){
+        int left=amount;
+        for(int i=0;i<slots.size()&&left>0;i++)left=InventoryOps.insert(slots.get(i),item,left,inventories.get(i).getMaxStackSize());
+        return left;
     }
 }

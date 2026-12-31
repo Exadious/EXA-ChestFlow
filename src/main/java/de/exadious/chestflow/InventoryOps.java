@@ -52,16 +52,42 @@ final class InventoryOps {
         }
         return 0;
     }
+    record Choice(Inventory source,Inventory destination,ItemStack item){}
+    static Choice choose(List<Inventory> sources,List<Inventory> destinations,java.util.function.Predicate<ItemStack> permits,ItemStack requested){
+        // Cache each destination's slots once; a completely full destination cannot accept any item.
+        Map<Inventory,ItemStack[]> candidates=new LinkedHashMap<>();
+        for(Inventory dst:destinations){ItemStack[] slots=dst.getStorageContents();
+            if(Arrays.stream(slots).anyMatch(x->empty(x)||x.getAmount()<Math.min(dst.getMaxStackSize(),x.getMaxStackSize())))candidates.put(dst,slots);
+        }
+        if(candidates.isEmpty())return null;
+        for(Inventory src:sources)for(ItemStack item:src.getStorageContents()){
+            if(empty(item)||!permits.test(item)||(requested!=null&&!requested.isSimilar(item)))continue;
+            for(var entry:candidates.entrySet()){
+                Inventory dst=entry.getKey();if(src.equals(dst))continue;
+                for(ItemStack slot:entry.getValue())if(empty(slot)?Math.min(dst.getMaxStackSize(),item.getMaxStackSize())>0:slot.isSimilar(item)&&slot.getAmount()<Math.min(dst.getMaxStackSize(),slot.getMaxStackSize()))
+                    return new Choice(src,dst,withAmount(item,1));
+            }
+        }
+        return null;
+    }
+    static int transferPages(List<Inventory> sources,List<Inventory> destinations,int max,java.util.function.Predicate<ItemStack> permits,ItemStack requested){
+        Choice choice=choose(sources,destinations,permits,requested);
+        return choice==null?0:transfer(choice.source(),choice.destination(),max,permits,choice.item());
+    }
     static void sort(Inventory inv,Network.Sort mode){
         if(mode==Network.Sort.OFF)return;
+        ItemStack[] result=sorted(inv.getStorageContents(),mode,inv.getMaxStackSize());if(result!=null)inv.setStorageContents(result);
+    }
+    static ItemStack[] sorted(ItemStack[] contents,Network.Sort mode,int max){
+        if(mode==Network.Sort.OFF)return copy(contents);
         List<ItemStack> items=new ArrayList<>();
-        for(var x:inv.getStorageContents()) if(!empty(x))items.add(x.clone());
+        for(var x:contents) if(!empty(x))items.add(x.clone());
         Comparator<ItemStack> byName=Comparator.comparing(x->x.getType().getKey().asString());
         if(mode==Network.Sort.AMOUNT_ASC) byName=Comparator.comparingInt(ItemStack::getAmount).thenComparing(byName);
         if(mode==Network.Sort.AMOUNT_DESC) byName=Comparator.comparingInt(ItemStack::getAmount).reversed().thenComparing(byName);
         items.sort(byName);
-        ItemStack[] result=new ItemStack[inv.getStorageContents().length];
-        for(var x:items)if(insert(result,x,x.getAmount(),inv.getMaxStackSize())!=0)return;
-        inv.setStorageContents(result);
+        ItemStack[] result=new ItemStack[contents.length];
+        for(var x:items)if(insert(result,x,x.getAmount(),max)!=0)return null;
+        return result;
     }
 }

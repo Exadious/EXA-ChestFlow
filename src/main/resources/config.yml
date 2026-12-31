@@ -11,6 +11,8 @@ features:
   overflow: true
   furnace-links: true
 limits:
+  # Maximum pages per chest network (1–8 × 54 slots).
+  storage-pages: 8
   chestlink: -1
   # -1 = unlimited; otherwise max Euclidean distance between every pair of newly linked nodes, same world only.
   chestlink-distance: -1

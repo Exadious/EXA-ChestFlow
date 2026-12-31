@@ -60,6 +60,10 @@ timeout 180 java -Dchestflow.qa.phase=furnace -Dterminal.jline=false -Dterminal.
 grep -E 'QA (PASS|COMPLETE)' qa-furnace.log
 grep -q 'QA COMPLETE FURNACE' qa-furnace.log
 ! grep -q 'QA FAIL' qa-furnace.log
+timeout 180 java -Dchestflow.qa.phase=pages -Dterminal.jline=false -Dterminal.ansi=false -Xms512M -Xmx1500M -jar paper.jar --nogui --noconsole > qa-pages.log 2>&1 || { tail -100 qa-pages.log;exit 1; }
+grep -E 'QA (PASS|COMPLETE)' qa-pages.log
+grep -q 'QA COMPLETE PAGES' qa-pages.log
+! grep -q 'QA FAIL' qa-pages.log
 # All normal shutdowns must remove the dirty marker.
 state=plugins/EXA-ChestFlow/state.yml
 marker=plugins/EXA-ChestFlow/state.running

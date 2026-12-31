@@ -1,3 +1,30 @@
+# Test report — 1.0.0-alpha.9
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `ead8f7bcc0c1285fd6dfaecebd52b1415e9e1ee5291a107051d9a312a0cd5b9b` (130,752 bytes).
+
+## Verified issue work
+
+- [#89](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/89), storage portion: owned networks can use 1–8 actual 54-slot pages (54–432 slots), configured maximum, permission, page selector and individual page command, page-aware titles. Legacy states without a page count retain one page and contents. Resizing cannot remove a nonempty or currently viewed page. Stable page identity checks prevent removed pages from being opened or used by native transfer events. Whole-network sorting preserves items.
+- Actual Paper: native filtered hopper skipped full first page and selected a permitted later-page item; input hopper selected third page while two pages were full. Shrinking a nonempty later page refused, contents preserved. Three pages, 108 full stacks (6,912 dirt), five diamonds and seven emeralds persisted exactly through subsequent starts. Two later-page logs converted to eight planks in one atomic craft distributed over two partially filled output pages, both restored exactly. Full first page alone did not trigger overflow; with all pages full a stack moved to later target page without loss.
+- Extended actual native two-golem, storage/hopper minecart and blast furnace/smoker tests to use later pages, confirming matched item and conservation. All prior furnace, hopper and authorization checks repeated. Physical linked containers stayed empty.
+- Actual MockBukkit command dispatch tested ownership, page selection, public permission and refusal to delete or shrink a group containing items on a later page. No true multi-client page GUI or third-party protection-plugin qualification yet. Do not downgrade a multi-page state to an older plugin; keep backups. **Hopper throughput scaling is not implemented in this release**.
+
+## Actual tests
+
+- Clean Gradle build: **48 JUnit/MockBukkit tests passed**, no failures/errors/skips. All 44 previous tests repeated. Four additional tests cover page capacity, persistence/legacy compatibility and malformed length, selection/sorting, and actual command access and no-loss removal.
+- **131 actual Paper assertions across eleven isolated starts**: first normal start 8, normal restart 6, single golem 13, multi-golem 4, cart 14, batch 7, filter/overflow/party/aliases 15, furnace 16, paginated storage 10, abrupt-stop preparation 16, quarantine 22. Complete exact script exited zero, targeted exact page probe also passed 10/10.
+- Isolated SIGKILL exit 137, snapshot and dirty marker checksums unchanged after subsequent quarantine; persistent large storage and multi-page craft verified. No production data.
+- 2,000 transfer operations in 24.35 ms including harness overhead. Not a TPS/multi-client benchmark.
+- No dependency version change. Only the exact production JAR above is qualified.
+
+## Remaining release gates
+
+Scaled hopper throughput, CraftBook collector compatibility, dynamic custom recipe choices, fuller filter family documentation and GUI paths, actual client and protection-plugin tests, full legacy migration corpus, multi-golem unload/death cases, full world/plugin crash reconciliation, and load tests remain incomplete. Prior dependency advisories still require review. No claim is made that every upstream issue is fixed.
+
+**Decision:** alpha/pre-release only. Hosted CI must be checked after publication. Do not install the QA JAR in production.
+
+---
+
 # Test report — 1.0.0-alpha.8
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `41e6ed780fe4b9917ed290507554d484079e91854760d51f8292cb411f04156d` (122,913 bytes).

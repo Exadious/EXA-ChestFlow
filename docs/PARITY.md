@@ -4,7 +4,7 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 
 | Function | Implementation state |
 |---|---|
-| Shared 54-slot group and multiple physical nodes | Implemented; Paper QA covers cross-world nodes and restart |
+| Shared 54–432-slot paginated group and multiple physical nodes | Implemented; configurable page count and safe resize, machine routing across pages, Paper QA covers cross-world nodes and restart |
 | Remote open, listing, owner and member access, public access | Implemented; mock tests for access; real-player commands need testing |
 | Create via commands, signs, named tags | Implemented; live player input not yet tested |
 | Unlink/deletion, rename, sorting | Implemented with safety changes; deletion requires empty contents |

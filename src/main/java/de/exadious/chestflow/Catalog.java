@@ -68,7 +68,10 @@ final class Catalog {
             if(find(n.owner,n.kind,n.name)!=null)throw new IllegalArgumentException("Duplicate network name");
             n.publiclyAccessible=y.getBoolean(at+"public");n.sort=Network.Sort.valueOf(y.getString(at+"sort","OFF"));
             for(String member:y.getStringList(at+"members"))n.members.add(UUID.fromString(member));
-            if(n.kind==Network.Kind.CHEST)n.inventory.setStorageContents(array(y.getList(at+"items"),54));
+            if(n.kind==Network.Kind.CHEST){
+                String count=at+"pages";if(y.contains(count)&&!y.isInt(count))throw new IllegalArgumentException("Invalid storage page count");
+                n.resize(y.getInt(count,1));if(n.pageCount()>1&&!y.isList(at+"items"))throw new IllegalArgumentException("Missing paginated inventory");n.setContents(array(y.getList(at+"items"),Network.PAGE_SIZE*n.pageCount()));
+            }
             else {n.recipe=array(y.getList(at+"recipe"),9);String batch=at+"min-craft-output";if(y.contains(batch)&&!y.isInt(batch))throw new IllegalArgumentException("Invalid craft batch threshold");n.minimumCraftOutput=Network.validateMinimumCraftOutput(y.getInt(batch,1));}
             if(y.contains(at+"overflow")){if(n.kind!=Network.Kind.CHEST||!y.isString(at+"overflow"))throw new IllegalArgumentException("Invalid overflow");n.overflow=UUID.fromString(y.getString(at+"overflow"));}
             add(n);for(String p:y.getStringList(at+"nodes"))attach(n,Network.Node.decode(p));
@@ -110,8 +113,8 @@ final class Catalog {
             y.set(at+"members",n.members.stream().map(UUID::toString).toList());
             y.set(at+"nodes",n.nodes.stream().map(Network.Node::encode).toList());
             if(n.overflow!=null)y.set(at+"overflow",n.overflow.toString());
-            if(n.kind==Network.Kind.CRAFT)y.set(at+"min-craft-output",n.minimumCraftOutput);
-            y.set(at+(n.kind==Network.Kind.CHEST?"items":"recipe"),Arrays.asList(InventoryOps.copy(n.kind==Network.Kind.CHEST?n.inventory.getStorageContents():n.recipe)));
+            if(n.kind==Network.Kind.CRAFT)y.set(at+"min-craft-output",n.minimumCraftOutput);else y.set(at+"pages",n.pageCount());
+            y.set(at+(n.kind==Network.Kind.CHEST?"items":"recipe"),Arrays.asList(InventoryOps.copy(n.kind==Network.Kind.CHEST?n.contents():n.recipe)));
         }
         for(FilterGroup g:filterGroups.values()){String at="filter-groups."+g.id+".";y.set(at+"owner",g.owner.toString());y.set(at+"name",g.name);y.set(at+"materials",g.materials.stream().map(Material::name).toList());}
         for(Party p:parties.values()){String at="parties."+p.id+".";y.set(at+"owner",p.owner.toString());y.set(at+"name",p.name);y.set(at+"members",p.members.stream().map(UUID::toString).toList());y.set(at+"invites",p.invites.stream().map(UUID::toString).toList());y.set(at+"scope",p.scope.name());y.set(at+"networks",p.networks.stream().map(UUID::toString).toList());}

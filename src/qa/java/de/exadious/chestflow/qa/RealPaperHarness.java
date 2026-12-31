@@ -30,6 +30,9 @@ public final class RealPaperHarness extends JavaPlugin {
     private static final UUID FURNACE_INPUT=UUID.fromString("4259f351-4d15-445b-bccc-666666666668");
     private static final UUID FURNACE_FUEL=UUID.fromString("4259f351-4d15-445b-bccc-666666666669");
     private static final UUID FURNACE_OUTPUT=UUID.fromString("4259f351-4d15-445b-bccc-666666666670");
+    private static final UUID PAGES=UUID.fromString("4259f351-4d15-445b-bccc-666666666671");
+    private static final UUID PAGES_CRAFT_INPUT=UUID.fromString("4259f351-4d15-445b-bccc-666666666672");
+    private static final UUID PAGES_CRAFT_OUTPUT=UUID.fromString("4259f351-4d15-445b-bccc-666666666673");
     private static final UUID OWNER=UUID.fromString("4259f351-4d15-445b-bccc-111111111111");
     private Plugin plugin;
     private Object catalog;
@@ -46,6 +49,11 @@ public final class RealPaperHarness extends JavaPlugin {
     private int count(Inventory i,Material m){int total=0;for(ItemStack s:i.getStorageContents())if(s!=null&&s.getType()==m)total+=s.getAmount();return total;}
     private Inventory inv(Block b){return ((Container)b.getState()).getInventory();}
     private Inventory virtual(Object n)throws Exception{return (Inventory)field(n,"inventory");}
+    private Inventory page(Object n,int index)throws Exception{return (Inventory)call(n,"page",new Class<?>[]{int.class},index);}
+    private void resize(Object n,int pages)throws Exception{call(n,"resize",new Class<?>[]{int.class},pages);}
+    @SuppressWarnings("unchecked") private int countAll(Object n,Material m)throws Exception{
+        int total=0;for(Inventory page:(List<Inventory>)call(n,"pages",new Class<?>[0]))total+=count(page,m);return total;
+    }
     @SuppressWarnings({"unchecked","rawtypes"})
     private Object make(UUID id,String type,String name)throws Exception{
         Object value=Enum.valueOf((Class<? extends Enum>)kind,type);
@@ -74,6 +82,7 @@ public final class RealPaperHarness extends JavaPlugin {
             String phase=System.getProperty("chestflow.qa.phase","");
             if(phase.equals("golem")){golemPhase(w);return;}
             if(phase.equals("cart")){cartPhase(w);return;}
+            if(phase.equals("pages")){pagesPhase(w);return;}
             if(phase.equals("furnace")){furnacePhase(w);return;}
             if(phase.equals("filter-overflow")){filterOverflowPhase(w);return;}
             if(phase.equals("batch")){batchPhase(w);return;}
@@ -83,6 +92,11 @@ public final class RealPaperHarness extends JavaPlugin {
                 check(chest!=null,"Known network loaded");
                 Object persistedBatch=groups.get(BATCH);check(persistedBatch!=null&&(int)field(persistedBatch,"minimumCraftOutput")==5,"Craft batch output threshold restored on restart");
                 Object source=groups.get(OVERFLOW_SRC);
+                Object paged=groups.get(PAGES);
+                check(paged!=null&&(int)call(paged,"pageCount",new Class<?>[0])==3&&count(page(paged,2),Material.EMERALD)==7&&count(page(paged,2),Material.DIAMOND)==5,"Three storage pages and last-page contents restored exactly");
+                check(countAll(paged,Material.DIRT)==108*64,"More than 54 occupied stacks restored intact");
+                Object pagedCraft=groups.get(PAGES_CRAFT_OUTPUT);
+                check(pagedCraft!=null&&count(page(pagedCraft,0),Material.OAK_PLANKS)==64&&count(page(pagedCraft,1),Material.OAK_PLANKS)==64,"Atomic multi-page craft outputs restored");
                 w.setChunkForceLoaded(1,1,true);
                 Block persistedFurnace=w.getBlockAt(20,85,20);
                 check(persistedFurnace.getState() instanceof Furnace && (OWNER+":"+FURNACE_INPUT).equals(((TileState)persistedFurnace.getState()).getPersistentDataContainer().get(new NamespacedKey(plugin,"furnace-input"),PersistentDataType.STRING)),"Furnace input grant restored from persistent block data");
@@ -147,6 +161,70 @@ public final class RealPaperHarness extends JavaPlugin {
             Bukkit.getScheduler().runTaskLater(this,this::phaseGrant,30);
         }catch(Throwable e){fail(e);}
     }
+    private void pagesPhase(World w)throws Exception{
+        w.setChunkForceLoaded(2,1,true);
+        // The standalone probe may not have run the prior filter phase; use the same test-only material set.
+        if(!((Map<?,?>)field(catalog,"filterGroups")).containsKey(FILTER_GROUP)){
+            Class<?> type=plugin.getClass().getClassLoader().loadClass("de.exadious.chestflow.FilterGroup");
+            var constructor=type.getDeclaredConstructor(UUID.class,UUID.class,String.class);constructor.setAccessible(true);
+            Object group=constructor.newInstance(FILTER_GROUP,OWNER,"Iron Set");call(group,"add",new Class<?>[]{Material.class},Material.IRON_INGOT);call(catalog,"addFilterGroup",new Class<?>[]{type},group);
+        }
+        Object paged=make(PAGES,"CHEST","QA Large Storage");resize(paged,3);
+        Block linked=w.getBlockAt(36,85,20),extract=w.getBlockAt(36,84,20),insert=w.getBlockAt(37,85,20);
+        linked.setType(Material.BARREL);attach(paged,linked);extract.setType(Material.HOPPER);w.getBlockAt(36,83,20).setType(Material.STONE);
+        insert.setType(Material.HOPPER);var dir=(org.bukkit.block.data.Directional)insert.getBlockData();dir.setFacing(BlockFace.WEST);insert.setBlockData(dir);
+        for(int p=0;p<2;p++)for(int i=0;i<54;i++)page(paged,p).setItem(i,new ItemStack(Material.DIRT,64));
+        page(paged,1).setItem(0,new ItemStack(Material.IRON_INGOT,3));page(paged,2).setItem(53,new ItemStack(Material.EMERALD,7));
+        TileState tile=(TileState)extract.getState();tile.getPersistentDataContainer().set(Objects.requireNonNull(NamespacedKey.fromString("exadious_chestflow:filter-group")),PersistentDataType.STRING,FILTER_GROUP+":"+OWNER+":allow");tile.update();
+        grant(extract,PAGES,true);call(plugin,"structural",new Class<?>[0]);
+        Bukkit.getScheduler().runTaskLater(this,()->{
+            try{
+                check(count(inv(extract),Material.IRON_INGOT)==3&&countAll(paged,Material.IRON_INGOT)==0,"Native filtered hopper finds eligible item on later page");
+                check(count(page(paged,0),Material.DIRT)==54*64&&count(inv(extract),Material.DIRT)==0,"First page rejected materials preserved");
+                grant(extract,PAGES,false);page(paged,1).setItem(0,new ItemStack(Material.DIRT,64));inv(insert).setItem(0,new ItemStack(Material.DIAMOND,5));grant(insert,PAGES,true);
+                Bukkit.getScheduler().runTaskLater(this,()->{
+                    try{
+                        check(count(inv(insert),Material.DIAMOND)==0&&count(page(paged,2),Material.DIAMOND)==5,"Native insertion selects third page when first two are full");
+                        check(countAll(paged,Material.DIRT)==108*64&&count(page(paged,2),Material.EMERALD)==7,"More than 108 stacks preserved");
+                        boolean refused=false;try{resize(paged,2);}catch(InvocationTargetException expected){refused=expected.getCause() instanceof IllegalArgumentException;}
+                        check(refused&&(int)call(paged,"pageCount",new Class<?>[0])==3&&count(page(paged,2),Material.DIAMOND)==5,"Nonempty later page cannot be removed");
+                        grant(insert,PAGES,false);
+                        Object craftInput=make(PAGES_CRAFT_INPUT,"CHEST","QA Paged Craft Input"),craftOutput=make(PAGES_CRAFT_OUTPUT,"CHEST","QA Paged Craft Output"),craft=make(UUID.randomUUID(),"CRAFT","QA Multi Page Craft");
+                        resize(craftInput,2);resize(craftOutput,2);
+                        Block table=w.getBlockAt(40,85,20),in=w.getBlockAt(40,86,20),out=w.getBlockAt(40,84,20);
+                        table.setType(Material.CRAFTING_TABLE);in.setType(Material.BARREL);out.setType(Material.BARREL);attach(craftInput,in);attach(craftOutput,out);attach(craft,table);
+                        w.getBlockAt(41,85,20).setType(Material.REDSTONE_BLOCK);
+                        for(int i=0;i<54;i++)page(craftInput,0).setItem(i,new ItemStack(Material.DIRT,64));
+                        page(craftInput,1).setItem(0,new ItemStack(Material.OAK_LOG,2));
+                        for(int p=0;p<2;p++){for(int i=0;i<54;i++)page(craftOutput,p).setItem(i,new ItemStack(Material.DIRT,64));page(craftOutput,p).setItem(0,new ItemStack(Material.OAK_PLANKS,60));}
+                        ItemStack[] recipe=new ItemStack[9];recipe[0]=new ItemStack(Material.OAK_LOG);set(craft,"recipe",recipe);set(craft,"minimumCraftOutput",8);call(plugin,"structural",new Class<?>[0]);
+                        Bukkit.getScheduler().runTaskLater(this,()->{
+                            try{
+                                check(countAll(craftInput,Material.OAK_LOG)==0&&count(page(craftOutput,0),Material.OAK_PLANKS)==64&&count(page(craftOutput,1),Material.OAK_PLANKS)==64,"Atomic AutoCraft batch consumes later-page ingredients and distributes result across two output pages");
+                                check(inv(in).isEmpty()&&inv(out).isEmpty()&&inv(linked).isEmpty(),"No physical staging during multi-page hopper or crafting transfers");
+                                Object os=make(UUID.randomUUID(),"CHEST","QA Paged Overflow Source"),ot=make(UUID.randomUUID(),"CHEST","QA Paged Overflow Target");
+                                resize(os,2);resize(ot,2);Block sb=w.getBlockAt(44,85,20),tb=w.getBlockAt(46,85,20);sb.setType(Material.BARREL);tb.setType(Material.BARREL);attach(os,sb);attach(ot,tb);
+                                for(int i=0;i<54;i++){page(os,0).setItem(i,new ItemStack(Material.GOLD_INGOT,64));page(ot,0).setItem(i,new ItemStack(Material.DIRT,64));}
+                                call(catalog,"setOverflow",new Class<?>[]{network,network},os,ot);call(plugin,"structural",new Class<?>[0]);
+                                Bukkit.getScheduler().runTaskLater(this,()->{
+                                    try{
+                                        check(countAll(ot,Material.GOLD_INGOT)==0,"Full first page alone does not trigger overflow");
+                                        for(int i=0;i<54;i++)page(os,1).setItem(i,new ItemStack(Material.GOLD_INGOT,64));
+                                        Bukkit.getScheduler().runTaskLater(this,()->{
+                                            try{
+                                                check(count(page(ot,1),Material.GOLD_INGOT)==64&&countAll(os,Material.GOLD_INGOT)+countAll(ot,Material.GOLD_INGOT)==108*64,"Full multi-page source overflows to later destination page without loss");
+                                                call(plugin,"structural",new Class<?>[0]);getLogger().info("QA COMPLETE PAGES "+passes);Bukkit.shutdown();
+                                            }catch(Throwable ex){fail(ex);}
+                                        },30);
+                                    }catch(Throwable ex){fail(ex);}
+                                },30);
+                            }catch(Throwable ex){fail(ex);}
+                        },40);
+                    }catch(Throwable ex){fail(ex);}
+                },70);
+            }catch(Throwable ex){fail(ex);}
+        },70);
+    }
     private void furnaceGrant(Block furnace,String role,UUID owner,UUID id){
         TileState tile=(TileState)furnace.getState();NamespacedKey key=new NamespacedKey(plugin,"furnace-"+role);
         if(id==null)tile.getPersistentDataContainer().remove(key);else tile.getPersistentDataContainer().set(key,PersistentDataType.STRING,owner+":"+id);
@@ -159,10 +237,12 @@ public final class RealPaperHarness extends JavaPlugin {
         UUID a=UUID.randomUUID(),b=UUID.randomUUID(),c=UUID.randomUUID();
         Object input=make(a,"CHEST","QA "+machine+" Input"),fuelGroup=make(b,"CHEST","QA "+machine+" Fuel"),output=make(c,"CHEST","QA "+machine+" Output");
         attach(input,ore);attach(fuelGroup,fuel);attach(output,result);
-        virtual(input).setItem(0,new ItemStack(rejected,2));virtual(input).setItem(1,new ItemStack(ingredient));
-        virtual(fuelGroup).setItem(0,new ItemStack(Material.COAL));
+        resize(input,2);resize(fuelGroup,2);resize(output,2);
+        for(Object n:List.of(input,fuelGroup,output))for(int i=0;i<54;i++)page(n,0).setItem(i,new ItemStack(Material.DIRT,64));
+        page(input,1).setItem(0,new ItemStack(rejected,2));page(input,1).setItem(1,new ItemStack(ingredient));
+        page(fuelGroup,1).setItem(0,new ItemStack(Material.COAL));
         furnaceGrant(block,"input",OWNER,a);furnaceGrant(block,"fuel",OWNER,b);furnaceGrant(block,"output",OWNER,c);
-        return new FurnaceVariant(block,ore,fuel,result,virtual(input),virtual(output),rejected,cooked);
+        return new FurnaceVariant(block,ore,fuel,result,page(input,1),page(output,1),rejected,cooked);
     }
     private void furnacePhase(World w)throws Exception{
         w.setChunkForceLoaded(1,1,true);
@@ -414,7 +494,7 @@ public final class RealPaperHarness extends JavaPlugin {
         destA.setType(Material.CHEST);destB.setType(Material.CHEST);
         Object source=make(srcId,"CHEST","QA Competing Golem Source"),target=make(dstId,"CHEST","QA Competing Golem Target");
         attach(source,copperA);attach(source,copperB);attach(target,destA);attach(target,destB);
-        virtual(source).setItem(0,new ItemStack(Material.DIAMOND,32));virtual(target).setItem(0,new ItemStack(Material.DIAMOND,1));
+        resize(source,2);resize(target,2);page(source,1).setItem(0,new ItemStack(Material.DIAMOND,32));page(target,1).setItem(0,new ItemStack(Material.DIAMOND,1));
         grantGolem(copperA,srcId,true);grantGolem(copperB,srcId,true);grantGolem(destA,dstId,true);grantGolem(destB,dstId,true);
         call(plugin,"structural",new Class<?>[0]);
         CopperGolem first=w.spawn(new Location(w,143.5,80,145.5),CopperGolem.class);
@@ -432,7 +512,7 @@ public final class RealPaperHarness extends JavaPlugin {
         task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
             try{
                 time[0]+=2;
-                int from=count(virtual(source),Material.DIAMOND),to=count(virtual(target),Material.DIAMOND),held=0;
+                int from=countAll(source,Material.DIAMOND),to=countAll(target,Material.DIAMOND),held=0;
                 for(CopperGolem golem:List.of(first,second)){
                     ItemStack item=golem.getEquipment().getItemInMainHand();
                     if(item.getType()==Material.DIAMOND){
@@ -444,7 +524,7 @@ public final class RealPaperHarness extends JavaPlugin {
                 for(Block b:List.of(copperA,copperB,destA,destB))if(!inv(b).isEmpty())throw new IllegalStateException("Raw buffer detected");
                 if(from==0&&to==33&&held==0){
                     task[0].cancel();check(carriedBy.size()==2,"Both actual golems obtained items only after their own copper chest opening");
-                    check(from+to+held==33,"Two golems sharing one virtual source preserve every item");
+                    check(from+to+held==33&&count(page(target,1),Material.DIAMOND)==33,"Two golems sharing paginated virtual source preserve every item and match later-page stack");
                     check(List.of(copperA,copperB,destA,destB).stream().allMatch(b->inv(b).isEmpty()),"Concurrent golems leave all physical nodes empty");
                     first.remove();second.remove();call(plugin,"structural",new Class<?>[0]);
                     getLogger().info("QA COMPLETE GOLEM_MULTI "+passes);Bukkit.shutdown();
@@ -477,7 +557,7 @@ public final class RealPaperHarness extends JavaPlugin {
         rail(srcRail);rail(dstRail);
         Object source=make(srcId,"CHEST","QA Rail Source"),target=make(dstId,"CHEST","QA Rail Destination");
         attach(source,src);attach(source,conflict);attach(target,dst);
-        virtual(source).setItem(0,new ItemStack(Material.STONE,4));
+        resize(source,2);resize(target,2);page(source,1).setItem(0,new ItemStack(Material.STONE,4));for(int i=0;i<54;i++)page(target,0).setItem(i,new ItemStack(Material.DIRT,64));
         call(plugin,"structural",new Class<?>[0]);
         StorageMinecart cart=w.spawn(srcRail.getLocation().add(.5,.1,.5),StorageMinecart.class);
         cart.setVelocity(new org.bukkit.util.Vector());
@@ -498,7 +578,7 @@ public final class RealPaperHarness extends JavaPlugin {
         task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
             try{
                 time[0]+=2;
-                int from=count(virtual(source),Material.STONE),to=count(virtual(target),Material.STONE),
+                int from=countAll(source,Material.STONE),to=countAll(target,Material.STONE),
                     carried=count(cart.getInventory(),Material.STONE),other=count(hopperCart.getInventory(),Material.STONE);
                 if(from+to+carried+other!=4)throw new IllegalStateException("Rail conservation: "+from+"/"+to+"/"+carried+"/"+other);
                 if(!inv(src).isEmpty()||!inv(conflict).isEmpty()||!inv(dst).isEmpty())throw new IllegalStateException("Physical station inventories must remain empty");
@@ -540,7 +620,7 @@ public final class RealPaperHarness extends JavaPlugin {
                     }
                     case 5 -> {
                         if(to==4){
-                            check(carried==0,"Actual storage cart unloads all 4 items into a virtual barrel");
+                            check(carried==0&&count(page(target,1),Material.STONE)==4,"Actual storage cart unloads all 4 items into later page of virtual barrel");page(target,0).clear();
                             grantCart(dst,dstId,"OFF");cart.teleport(new Location(w,129.5,80,121.5));cart.setVelocity(new org.bukkit.util.Vector());
                             // Use the same virtual items for the hopper-cart cycle; no new stone.
                             grantCart(dst,dstId,"LOAD");hopperCart.teleport(dstRail.getLocation().add(.5,.1,.5));hopperCart.setVelocity(new org.bukkit.util.Vector());
@@ -554,13 +634,13 @@ public final class RealPaperHarness extends JavaPlugin {
                     case 7 -> {
                         if(other==4){
                             check(to==0,"Actual hopper cart loads from virtual barrel");
-                            grantCart(dst,dstId,"OFF");hopperCart.teleport(srcRail.getLocation().add(.5,.1,.5));hopperCart.setVelocity(new org.bukkit.util.Vector());
+                            for(int i=0;i<54;i++)page(source,0).setItem(i,new ItemStack(Material.DIRT,64));grantCart(dst,dstId,"OFF");hopperCart.teleport(srcRail.getLocation().add(.5,.1,.5));hopperCart.setVelocity(new org.bukkit.util.Vector());
                             grantCart(src,srcId,"UNLOAD");stage[0]++;time[0]=0;
                         }else if(time[0]>120)throw new IllegalStateException("Hopper cart load timeout: "+to+"/"+other+" enabled="+hopperCart.isEnabled());
                     }
                     case 8 -> {
                         if(from==4){
-                            check(other==0,"Actual hopper cart unloads to virtual chest");
+                            check(other==0&&count(page(source,1),Material.STONE)==4,"Actual hopper cart unloads to later page of virtual chest");
                             check(from+to+carried+other==4,"All four stone conserved across storage and hopper cart cycles");
                             check(inv(src).isEmpty()&&inv(dst).isEmpty(),"No physical staging during cart station transfers");
                             grantCart(src,srcId,"OFF");task[0].cancel();cart.remove();hopperCart.remove();call(plugin,"structural",new Class<?>[0]);

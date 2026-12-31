@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.9 (2026-12-31)
+
+- Configurable larger chest networks, 1–8 actual 54-slot pages; safe grow/shrink, stable page holders, page selector and whole-network sorting (upstream #89 storage portion).
+- Persistent page counts and flattened storage, legacy one-page default; all native and direct machine paths select appropriate pages, atomic craft output across pages, stale page refusal.
+- Configurable hopper throughput is still separate; no production readiness claim.
+
 ## 1.0.0-alpha.8 (2026-12-31)
 
 - Direct linked input, fuel and output roles for real furnaces, blast furnaces and smokers (upstream #42).

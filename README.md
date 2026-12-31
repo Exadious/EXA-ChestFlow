@@ -27,7 +27,7 @@ EXA-ChestFlow lets Minecraft server operators organize a distributed storage roo
 
 <p align="left"><img src="docs/features/en/controls.svg" width="367" alt="Flexible controls: Search, sorting, limits and displays.">&nbsp;&nbsp; <img src="docs/features/en/migration.svg" width="367" alt="Storage migration: Dry-run and verified legacy data backup."></p>
 
-- Persistent 54-slot virtual inventories shared by single chests and barrels, even across worlds.
+- Persistent 54–432-slot virtual inventories shared by single chests and barrels, even across worlds.
 - Linked crafting tables that share a ghost recipe and automate registered shaped/shapeless recipes.
 - Owner, member, public and trust access; named parties with invitation acceptance.
 - Original-style commands and aliases, signs, named tags, Silk Touch relinking, item displays, paginated/filterable group menus.
@@ -66,6 +66,8 @@ Use a named tag while sneaking, or attach a wall sign with `[ChestLink]` / group
 
 **Reusable named hopper filters:** create a private material set with `/chestflow filter create Iron Items`, then `/chestflow filter add Iron Items minecraft:iron_ingot` and `/chestflow filter add Iron Items minecraft:iron_ore`. Run `/chestflow filter apply allow Iron Items`, then right-click an eligible hopper within 30 seconds; use `deny` instead to exclude the set. The same set can be attached to many hoppers, and updates propagate without reapplying. `filter show`, `list`, `remove <name> <material>`, `delete <name>` and `clear` (right-click) manage the sets and references. Each hopper holds one named reference alongside its existing frame/ghost rules; material-type membership ignores item metadata, allow rules are combined and deny wins. Only the owner can manage a set; foreign authorized network ports are refused. Empty, deleted or invalid references reject all items until explicitly cleared/rebound. Limits: 64 groups per owner, 128 materials per group. Existing unnamed filter rules remain intact.
 
+**Larger paginated storage:** `/cl resize 4 Iron Ore` expands an owned chest network to four real 54-slot pages (216 slots), up to eight pages/432 slots by default. Existing inventories retain their first page and default to one. Use `/cl pages Iron Ore` to open a page selector, `/cl page 3 Iron Ore` to open a specific page, or sneak-right-click a linked chest with an empty hand to choose a page locally. Titles show the page number. Authorized native hoppers select an eligible source/destination page; cart and furnace stations, Copper Golems, overflow and AutoCraft also access additional pages. AutoCraft can atomically spread a batch over output pages. Sorting covers the entire storage. Shrinking refuses to discard nonempty or currently open removed pages. Owners require `chestflow.chestlink.resize` and the configured `limits.storage-pages` (1–8), which never forcibly shrinks existing networks. Back up state before updating; do not downgrade a state containing multiple pages to pre-pagination builds. Hopper speed scaling is separate and not yet included.
+
 **Direct furnace links:** place an empty linked chest/barrel above a furnace, blast furnace or smoker for ingredients, beside it for fuel and below it for the output. Use `/cl furnace input Ore Feed`, `/cl furnace fuel Fuel Feed` and `/cl furnace output Smelted Output`, each followed by a right-click on the allowed furnace within 30 seconds. The groups must have the same owner, and output must use a separate group from input/fuel. The owner authorizes the real accessible furnace: users who can open that furnace may access its actual slots, so only grant trusted/protected machines. Direct transfers select one valid recipe ingredient or fuel per configured automation interval; Paper performs real cooking, fuel consumption and recipe timing. Completed items and empty fuel buckets move into the output network when capacity exists. Rejected ingredients, full slots/targets, other plugin transfer vetoes, revoked grants and disabled feature consume nothing in the relevant transfer. `/cl furnace off Ore Feed` removes roles assigned to that network; `/cl furnace clear` clears the owner's machine bindings (including stale references). Both require the right-click. Toggle `features.furnace-links: false` to stop all direct transfers. No special XP awarding is implemented; native furnace XP and protection-plugin coexistence require dedicated qualification.
 
 **Overflow routing:** `/cl overflow Source Ore -> Overflow Ore` links two chest networks you own, one way, by stable network ID. When every slot in the source is at stack capacity, one stack (up to 64 items, limited by target capacity) can move directly into the target per automation interval. Both networks need eligible loaded physical nodes; no chunks are loaded by this feature and no temporary physical hopper storage is used. Self-links, cycles, and foreign ownership are rejected. `/cl overflow off Source Ore` removes the link, and deleting an empty target clears inbound links. Choose destination access deliberately: anyone allowed to open it can withdraw transferred items. Disable via `features.overflow: false`; ordinary protection-plugin compatibility is not yet fully qualified.
@@ -93,6 +95,8 @@ Sneak-right-click a hopper with an empty hand to edit up to eight ghost rules. C
 | `/cl golem <name>` | Authorize/revoke golem access at the linked chest you look at |
 | `/cl cart <load/unload/off> <name>` | Configure a one-way station at the linked node you look at |
 | `/ac batch <1-64> <name>` | Minimum result items for an atomic AutoCraft batch |
+| `/cl resize <pages> <name>` | Owner-only capacity change (54 slots per page) |
+| `/cl pages <name>` / `/cl page <number> <name>` | Browse or open a storage page |
 | `/cl furnace input\|fuel\|output\|off <name>` / `/cl furnace clear` | Direct furnace links; right-click to configure |
 | `/cl overflow <source> -> <destination>` / `/cl overflow off <source>` | Owner-only overflow link |
 | `/chestflow filter create/add/remove/show/list/delete/apply/clear` | Reusable material sets, right-click to apply or clear |
@@ -112,7 +116,7 @@ Player lookup uses currently known players or UUIDs; no network lookup is done f
 
 ## Permissions
 
-`chestflow.chestlink.{create,open,remote,menu,remove,members,sort}`, `chestflow.autocraft.{create,open,remote,menu,remove,members}`, `chestflow.filter`, `chestflow.trust`, `chestflow.party` default to players. `chestflow.admin.{bypass,reload,migrate}` default to operators. Set `chestflow.limit.chestlink.<n>` or `chestflow.limit.autocraft.<n>` to override the configured default number of groups.
+`chestflow.chestlink.{create,open,remote,menu,remove,members,sort,resize}`, `chestflow.autocraft.{create,open,remote,menu,remove,members}`, `chestflow.filter`, `chestflow.trust`, `chestflow.party` default to players. `chestflow.admin.{bypass,reload,migrate}` default to operators. Set `chestflow.limit.chestlink.<n>` or `chestflow.limit.autocraft.<n>` to override the configured default number of groups.
 
 ## Storage and migration
 

@@ -20,7 +20,12 @@ final class GolemTransfers {
     static boolean receives(Material material) { return material == Material.CHEST || material == Material.TRAPPED_CHEST; }
     static boolean canDeposit(Inventory destination, ItemStack held) {
         if (InventoryOps.empty(held)) return false;
-        ItemStack[] slots = InventoryOps.copy(destination.getStorageContents());
+        return canDeposit(destination.getStorageContents(),held,destination.getMaxStackSize());
+    }
+    static boolean canDeposit(Network destination,ItemStack held){return canDeposit(destination.contents(),held,destination.inventory.getMaxStackSize());}
+    private static boolean canDeposit(ItemStack[] contents,ItemStack held,int max){
+        if(InventoryOps.empty(held))return false;
+        ItemStack[] slots=InventoryOps.copy(contents);
         boolean empty = true, matches = false;
         for (ItemStack item : slots) {
             if (InventoryOps.empty(item)) continue;
@@ -28,12 +33,18 @@ final class GolemTransfers {
             if (item.isSimilar(held)) matches = true;
         }
         // Follow vanilla-style sorting: empty network or a matching stack.
-        return (empty || matches) && InventoryOps.insert(slots, held, held.getAmount(), destination.getMaxStackSize()) == 0;
+        return (empty || matches) && InventoryOps.insert(slots, held, held.getAmount(), max) == 0;
     }
     static boolean transfer(Inventory network, EntityEquipment equipment, boolean pickup) {
+        return transfer(network.getStorageContents(),network.getMaxStackSize(),network::setStorageContents,equipment,pickup);
+    }
+    static boolean transfer(Network network,EntityEquipment equipment,boolean pickup){
+        return transfer(network.contents(),network.inventory.getMaxStackSize(),network::setContents,equipment,pickup);
+    }
+    private static boolean transfer(ItemStack[] contents,int max,java.util.function.Consumer<ItemStack[]> write,EntityEquipment equipment,boolean pickup){
         ItemStack current = equipment.getItemInMainHand();
         ItemStack held = InventoryOps.empty(current) ? null : current.clone();
-        ItemStack[] before = InventoryOps.copy(network.getStorageContents());
+        ItemStack[] before = InventoryOps.copy(contents);
         ItemStack[] after = InventoryOps.copy(before);
         ItemStack next;
         if (pickup) {
@@ -49,16 +60,16 @@ final class GolemTransfers {
             }
             if (next == null) return false;
         } else {
-            if (!canDeposit(network, held)) return false;
-            if (InventoryOps.insert(after, held, held.getAmount(), network.getMaxStackSize()) != 0) return false;
+            if (!canDeposit(before, held,max)) return false;
+            if (InventoryOps.insert(after, held, held.getAmount(), max) != 0) return false;
             next = null;
         }
         try {
-            network.setStorageContents(after);
+            write.accept(after);
             equipment.setItemInMainHand(next == null ? new ItemStack(Material.AIR) : next, true);
             return true;
         } catch (RuntimeException error) {
-            network.setStorageContents(before);
+            write.accept(before);
             equipment.setItemInMainHand(held == null ? new ItemStack(Material.AIR) : held, true);
             throw error;
         }

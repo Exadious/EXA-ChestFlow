@@ -6,6 +6,7 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.HumanEntity;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
@@ -30,9 +31,9 @@ final class Network {
         }
     }
     static final class Holder implements InventoryHolder {
-        final UUID id;
+        final UUID id;final int page;
         Inventory inventory;
-        Holder(UUID id){this.id=id;}
+        Holder(UUID id,int page){this.id=id;this.page=page;}
         @Override public Inventory getInventory(){return inventory;}
     }
     final UUID id,owner;
@@ -42,7 +43,9 @@ final class Network {
     final Set<Node> nodes=new LinkedHashSet<>();
     boolean publiclyAccessible;
     Sort sort=Sort.OFF;
-    final Inventory inventory;
+    static final int PAGE_SIZE=54,MAX_PAGES=8;
+    final Inventory inventory; // First real page, retained for legacy imports and tests.
+    private final List<Inventory> pages=new ArrayList<>();
     ItemStack[] recipe=new ItemStack[9];
     int minimumCraftOutput=1;
     UUID overflow;
@@ -50,10 +53,44 @@ final class Network {
     Network(UUID id,UUID owner,Kind kind,String name) {
         this.id=id;this.owner=owner;this.kind=kind;this.name=name;
         if(kind==Kind.CHEST) {
-            Holder h=new Holder(id);
-            inventory=Bukkit.createInventory(h,54,Component.text("ChestFlow | "+name));
-            h.inventory=inventory;
+            inventory=createPage(0);pages.add(inventory);
         }else inventory=null;
+    }
+    private Inventory createPage(int index){
+        Holder h=new Holder(id,index);Inventory page=Bukkit.createInventory(h,PAGE_SIZE,Component.text("ChestFlow | "+name));h.inventory=page;return page;
+    }
+    List<Inventory> pages(){return List.copyOf(pages);}
+    int pageCount(){return pages.size();}
+    Inventory page(int index){return index>=0&&index<pages.size()?pages.get(index):null;}
+    boolean containsPage(Inventory candidate){return candidate!=null&&pages.stream().anyMatch(candidate::equals);}
+    List<HumanEntity> viewers(){return pages.stream().flatMap(p->p.getViewers().stream()).distinct().toList();}
+    boolean empty(){return pages.stream().allMatch(Inventory::isEmpty);}
+    boolean full(){return !pages.isEmpty()&&pages.stream().allMatch(Overflow::full);}
+    void resize(int count){
+        if(kind!=Kind.CHEST||count<1||count>MAX_PAGES)throw new IllegalArgumentException("Storage pages must be 1–"+MAX_PAGES);
+        if(count<pages.size()){
+            for(int i=count;i<pages.size();i++)if(!pages.get(i).isEmpty()||!pages.get(i).getViewers().isEmpty())throw new IllegalArgumentException("Empty and close the pages being removed first");
+            pages.subList(count,pages.size()).clear();
+        }else if(count>pages.size()){
+            List<Inventory> added=new ArrayList<>();
+            for(int i=pages.size();i<count;i++)added.add(createPage(i));
+            pages.addAll(added);
+        }
+    }
+    ItemStack[] contents(){
+        ItemStack[] out=new ItemStack[pages.size()*PAGE_SIZE];
+        for(int i=0;i<pages.size();i++)System.arraycopy(InventoryOps.copy(pages.get(i).getStorageContents()),0,out,i*PAGE_SIZE,PAGE_SIZE);
+        return out;
+    }
+    void setContents(ItemStack[] items){
+        if(items.length!=pages.size()*PAGE_SIZE)throw new IllegalArgumentException("Invalid virtual storage length");
+        ItemStack[] before=contents();
+        try{for(int i=0;i<pages.size();i++)pages.get(i).setStorageContents(InventoryOps.copy(Arrays.copyOfRange(items,i*PAGE_SIZE,(i+1)*PAGE_SIZE)));}
+        catch(RuntimeException failure){for(int i=0;i<pages.size();i++)pages.get(i).setStorageContents(Arrays.copyOfRange(before,i*PAGE_SIZE,(i+1)*PAGE_SIZE));throw failure;}
+    }
+    void sortAll(){
+        if(kind!=Kind.CHEST||sort==Sort.OFF)return;
+        ItemStack[] sorted=InventoryOps.sorted(contents(),sort,inventory.getMaxStackSize());if(sorted!=null)setContents(sorted);
     }
     /** A positive distance limit applies to every pair of nodes, without loading chunks. */
     boolean withinLinkDistance(Node candidate,double max){
