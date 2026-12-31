@@ -22,6 +22,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,TabCompleter {
     private Catalog catalog=new Catalog();
     private StateFile store;
+    private RunGuard runGuard;
+    private boolean quarantined;
     private Path data;
     private NamespacedKey silk;
     private boolean ready,dirty;
@@ -49,29 +51,50 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
         saveDefaultConfig();
         data=getDataFolder().toPath().resolve("state.yml");
         silk=new NamespacedKey(this,"network-id");
-        try{catalog.load(data);previous=catalog.snapshot();}
-        catch(Exception e){getLogger().log(Level.SEVERE,"State could not be loaded; refusing to overwrite it. Restore a verified backup before restarting.",e);getServer().getPluginManager().disablePlugin(this);return;}
-        store=new StateFile(data,getLogger());ready=true;
+        try{runGuard=RunGuard.acquire(data.getParent());catalog.load(data);previous=catalog.snapshot();}
+        catch(Exception e){getLogger().log(Level.SEVERE,"State could not be locked or loaded; refusing to overwrite it. Restore a verified backup before restarting.",e);closeRunGuard();getServer().getPluginManager().disablePlugin(this);return;}
         getServer().getPluginManager().registerEvents(this,this);
         for(String c:List.of("chestlink","autocraft","chestflow")){
             PluginCommand cmd=Objects.requireNonNull(getCommand(c));cmd.setExecutor(this);cmd.setTabCompleter(this);
         }
+        try{quarantined=!runGuard.begin();}
+        catch(Exception e){quarantined=true;getLogger().log(Level.SEVERE,"Unable to record active state session; entering quarantine.",e);}
+        if(quarantined){
+            getLogger().severe("ChestFlow quarantine: prior run was not confirmed clean or marker could not be written. Known linked inventories are blocked. Back up and reconcile plugin, world and player inventories offline before removing state.running.");
+            return;
+        }
+        store=new StateFile(data,getLogger());ready=true;
         getServer().getScheduler().runTaskTimer(this,this::tick,1,1);
         long save=Math.max(20,getConfig().getLong("save-interval-ticks",100));
         getServer().getScheduler().runTaskTimer(this,this::save,save,save);
         getLogger().info("Loaded "+catalog.groups.size()+" networks; Java "+System.getProperty("java.version")+".");
     }
     @Override public void onDisable(){
-        if(!ready)return;
+        if(!ready){closeRunGuard();return;}
         ready=false;
-        for(UUID id:displays.values()){Entity ent=Bukkit.getEntity(id);if(ent!=null)ent.remove();}displays.clear();
-        for(Player p:Bukkit.getOnlinePlayers()){
-            InventoryHolder h=p.getOpenInventory().getTopInventory().getHolder();
-            if(h instanceof Network.Holder||h instanceof Editor)p.closeInventory();
+        try{
+            for(UUID id:displays.values()){Entity ent=Bukkit.getEntity(id);if(ent!=null)ent.remove();}displays.clear();
+            for(Player p:Bukkit.getOnlinePlayers()){
+                InventoryHolder h=p.getOpenInventory().getTopInventory().getHolder();
+                if(h instanceof Network.Holder||h instanceof Editor)p.closeInventory();
+            }
+            store.enqueue(catalog.snapshot());store.close();StateFile.write(data,catalog.snapshot());runGuard.markClean();
+        }catch(Exception e){getLogger().log(Level.SEVERE,"Final persistence failed; unclean-session marker retained.",e);}
+        finally{
+            // A cleanup error must not leave the snapshot worker running after the lock is released.
+            try{if(store!=null)store.close();}catch(Exception e){getLogger().log(Level.SEVERE,"Persistence worker did not terminate",e);}
+            closeRunGuard();
         }
-        try{store.enqueue(catalog.snapshot());store.close();StateFile.write(data,catalog.snapshot());}
-        catch(Exception e){getLogger().log(Level.SEVERE,"Final persistence failed",e);}
     }
+    private void closeRunGuard(){
+        if(runGuard==null)return;
+        try{runGuard.close();}catch(Exception e){getLogger().log(Level.WARNING,"Unable to release state lock",e);}
+        finally{runGuard=null;}
+    }
+    private boolean linked(Inventory inventory){
+        return inventory.getHolder() instanceof Network.Holder || catalog.blocks.containsKey(Network.Node.of(inventory.getLocation()));
+    }
+    private void quarantineMessage(CommandSender sender){tell(sender,"ChestFlow is quarantined after an unclean state session. Contact the server administrator.","ChestFlow ist nach einem unsauberen Datenlauf gesperrt. Wende dich an die Serveradministration.");}
     private void changed(){dirty=true;}
     private void structural(){changed();rebuild=true;cooldown.keySet().retainAll(catalog.blocks.keySet());for(Network.Node node:new ArrayList<>(displays.keySet()))if(!catalog.blocks.containsKey(node))removeDisplay(node);save();}
     private void save(){
@@ -146,7 +169,9 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void interact(PlayerInteractEvent e){
-        if(!ready||e.getHand()!=EquipmentSlot.HAND||e.getAction()!=Action.RIGHT_CLICK_BLOCK||e.getClickedBlock()==null)return;
+        if(e.getAction()!=Action.RIGHT_CLICK_BLOCK||e.getClickedBlock()==null)return;
+        if(quarantined&&catalog.blocks.containsKey(Network.Node.of(e.getClickedBlock()))){e.setCancelled(true);quarantineMessage(e.getPlayer());return;}
+        if(!ready||e.getHand()!=EquipmentSlot.HAND)return;
         Player p=e.getPlayer();Block b=e.getClickedBlock();Network n=catalog.blocks.get(Network.Node.of(b));
         PendingPort request=pendingPorts.remove(p.getUniqueId());
         if(request!=null&&request.expires()>System.currentTimeMillis()){e.setCancelled(true);Network g=catalog.groups.get(request.network());if(g!=null)togglePort(p,g,b);return;}
@@ -177,6 +202,7 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void place(BlockPlaceEvent e){
         Block b=e.getBlockPlaced();
+        if(quarantined&&catalog.blocks.containsKey(Network.Node.of(b))){e.setCancelled(true);quarantineMessage(e.getPlayer());return;}
         if(b.getState() instanceof Chest){
             for(BlockFace f:horizontal())if(catalog.blocks.containsKey(Network.Node.of(b.getRelative(f)))){e.setCancelled(true);tell(e.getPlayer(),"Cannot merge a linked chest with a physical chest.","Verknüpfte Truhen dürfen nicht zu Doppeltruhen verbunden werden.");return;}
         }
@@ -195,6 +221,7 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void breakBlock(BlockBreakEvent e){
         Network n=catalog.blocks.get(Network.Node.of(e.getBlock()));if(n==null)return;
+        if(quarantined){e.setCancelled(true);quarantineMessage(e.getPlayer());return;}
         if(!n.own(e.getPlayer())||!allowed(e.getPlayer(),n.kind,"remove")){e.setCancelled(true);denied(e.getPlayer());}
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
@@ -332,6 +359,7 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
     public void inventoryOpen(InventoryOpenEvent e){
         if(!(e.getPlayer() instanceof Player p))return;
         Inventory top=e.getInventory();
+        if(quarantined&&linked(top)){e.setCancelled(true);return;}
         if(top.getHolder() instanceof Network.Holder h){
             Network n=catalog.groups.get(h.id);if(n==null||!access(p,n))e.setCancelled(true);return;
         }
@@ -341,6 +369,8 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
     public void inventoryClick(InventoryClickEvent e){
         Inventory top=e.getView().getTopInventory();
         if(!(e.getWhoClicked() instanceof Player p))return;
+        if(quarantined&&linked(top)){e.setCancelled(true);return;}
+        if(!ready)return;
         if(top.getHolder() instanceof Network.Holder h){
             Network n=catalog.groups.get(h.id);
             if(n==null||!access(p,n)){e.setCancelled(true);Bukkit.getScheduler().runTask(this,()->p.closeInventory());}
@@ -369,6 +399,8 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void inventoryDrag(InventoryDragEvent e){
+        if(quarantined&&linked(e.getView().getTopInventory())){e.setCancelled(true);return;}
+        if(!ready)return;
         InventoryHolder h=e.getView().getTopInventory().getHolder();
         if(h instanceof Editor)e.setCancelled(true);
         if(h instanceof Network.Holder nh){Network n=catalog.groups.get(nh.id);if(!(e.getWhoClicked() instanceof Player p)||n==null||!access(p,n))e.setCancelled(true);else changed();}
@@ -408,9 +440,10 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
 
     @EventHandler(priority=EventPriority.HIGHEST)
     public void hopperSearch(HopperInventorySearchEvent e){
-        if(!ready||!getConfig().getBoolean("native-hopper-search",true))return;
         Block searched=e.getSearchBlock(),hopper=e.getBlock();
         Network n=catalog.blocks.get(Network.Node.of(searched));if(n==null)return;
+        if(quarantined){e.setInventory(null);return;}
+        if(!ready||!getConfig().getBoolean("native-hopper-search",true))return;
         if(n.kind!=Network.Kind.CHEST||!enabled(n.kind)||!worldAllowed(searched.getWorld())||!authorizedPort(hopper,n)||!typeMatches(searched,n.kind)){
             e.setInventory(null);return;
         }
@@ -422,6 +455,8 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void move(InventoryMoveItemEvent e){
+        if(quarantined&&(linked(e.getSource())||linked(e.getDestination()))){e.setCancelled(true);return;}
+        if(!ready)return;
         Network.Node from=Network.Node.of(e.getSource().getLocation()),to=Network.Node.of(e.getDestination().getLocation());
         Network src=catalog.blocks.get(from),dst=catalog.blocks.get(to);
         Block destination=to==null?null:to.loadedBlock();
@@ -451,7 +486,8 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void pickup(InventoryPickupItemEvent e){
-        if(!filters())return;Network.Node node=Network.Node.of(e.getInventory().getLocation());
+        if(quarantined&&linked(e.getInventory())){e.setCancelled(true);return;}
+        if(!ready||!filters())return;Network.Node node=Network.Node.of(e.getInventory().getLocation());
         Block b=node==null?null:node.loadedBlock();
         if(b!=null&&b.getType()==Material.HOPPER&&!Filters.accepts(Filters.read(b),e.getItem().getItemStack()))e.setCancelled(true);
     }
@@ -533,6 +569,11 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
         for(var v:new ArrayList<>(n.inventory.getViewers()))if(v instanceof Player p&&!access(p,n))p.closeInventory();
     }
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
+        if(quarantined){
+            if(cmd.getName().equals("chestflow")&&args.length==1&&args[0].equalsIgnoreCase("version"))sender.sendMessage(getPluginMeta().getName()+" "+getPluginMeta().getVersion()+" (quarantined)");
+            else quarantineMessage(sender);
+            return true;
+        }
         if(!ready)return true;
         try{args=quoted(args);}catch(IllegalArgumentException ex){sender.sendMessage(ex.getMessage());return true;}
         if(cmd.getName().equals("chestflow")){
@@ -664,6 +705,7 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
         }catch(Exception e){getLogger().log(Level.WARNING,"Migration aborted safely",e);sender.sendMessage("Migration was not applied: "+e.getMessage());}
     }
     @Override public List<String> onTabComplete(CommandSender sender,Command cmd,String alias,String[] args){
+        if(quarantined||!ready||args.length==0)return List.of();
         if(!(sender instanceof Player p))return List.of();List<String> candidates=new ArrayList<>();
         if(args.length==1)candidates.addAll(cmd.getName().equals("chestflow")?List.of("version","reload","trust","party","migrate","help"):List.of("add","open","menu","list","party","port","unlink","remove","rename","public","members","sort","help"));
         else if(args.length==2){

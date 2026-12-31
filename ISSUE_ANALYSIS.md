@@ -58,7 +58,7 @@ Reference repository: https://github.com/ChestsPlusPlus/ChestsPlusPlus. Default 
 | [#56](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/56) | open | 4 | Implemented in new architecture; live regression pending: Cancel native transfer and schedule checked explicit move. |
 | [#58](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/58) | closed | 0 | Implemented in new architecture; live regression pending: No dependency on legacy AnvilGUI; current trust command. |
 | [#59](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/59) | closed | 1 | Implemented in new architecture; live regression pending: Bounded processing and validation. |
-| [#61](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/61) | open | 9 | Implemented in new architecture; live regression pending: Atomic state snapshots, restart recovery test. |
+| [#61](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/61) | open | 9 | Partial mitigation; clean restart and abrupt-stop quarantine tested on Paper 26.3 in alpha.2. Cross-file inventory conservation and original reproduction remain open. |
 | [#64](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/64) | closed | 8 | Implemented in new architecture; live regression pending: Stale node cleanup and no virtual item deletion. |
 | [#66](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/66) | open | 1 | Implemented in new architecture; live regression pending: Target and group validation. |
 | [#68](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/68) | open | 2 | Implemented in new architecture; live regression pending: Explicit routing after vanilla cancellation. |

@@ -22,7 +22,7 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 | Bulk member commands, legacy permission compatibility, every GUI path | Not complete |
 | Data integrity during concurrent clicks and automation | Same-server-thread planning and bounded scheduler; real simultaneous clients not tested |
 | Shutdown and restart | Real Paper QA |
-| Forced interruption / whole-world item conservation | Mandatory gate; not yet tested |
+| Forced interruption / whole-world item conservation | Dirty-run marker, exclusive process lock and quarantine implemented; whole-world conservation remains a mandatory unmet gate |
 | Scale and memory benchmarks | Micro-benchmark for transfers only; live server load and profiling pending |
 | Security / dependency checks | No runtime extra plugin dependencies; automated checks configured; review not a complete security audit |
 | All old Minecraft versions | Not yet qualified |

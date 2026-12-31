@@ -37,8 +37,11 @@ final class StateFile implements AutoCloseable {
                 ByteBuffer b=StandardCharsets.UTF_8.encode(text);while(b.hasRemaining())c.write(b);c.force(true);
             }
             Files.move(temp,file,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
-            try(FileChannel dir=FileChannel.open(file.getParent(),StandardOpenOption.READ)){dir.force(true);}catch(IOException|UnsupportedOperationException ignored){}
+            forceDirectory(file.getParent());
         } finally {Files.deleteIfExists(temp);}
+    }
+    static void forceDirectory(Path directory) {
+        try(FileChannel dir=FileChannel.open(directory,StandardOpenOption.READ)){dir.force(true);}catch(IOException|UnsupportedOperationException ignored){}
     }
     @Override public void close(){
         worker.shutdown();

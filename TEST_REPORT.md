@@ -1,3 +1,24 @@
+# Test report — 1.0.0-alpha.2
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Build and tests passed with the pinned Paper API. Exact release candidate SHA-256: `7d52e898de2beda06b92d95ca3510b9522baab9953ea69cfde3debd0a6815cd4`.
+
+## Actual tests
+
+- Clean Gradle build, separate QA JAR, **20 JUnit/MockBukkit tests passed, zero failed/skipped**. All 16 alpha.1 tests repeated, plus four RunGuard tests: exclusive writer lease, marker retained after dirty lease, clean shutdown then restart, unchanged snapshot during quarantine.
+- Real Paper QA: **26 assertions passed** over four isolated loopback-only process starts. The original 13 assertions repeated successfully (normal start, two linked nodes, hopper authorization/routing, crafting, conservation, clean restart, command).
+- The third process confirmed a clean predecessor and active marker; the launcher terminated only that isolated Java process using SIGKILL (exit 137). The fourth startup loaded the known catalog in quarantine. The actual authorized native hopper could not move five emeralds into the linked network or underlying physical chest, the virtual inventory remained unchanged, and the version command was available.
+- SHA-256 comparison confirmed **both state.yml and state.running were byte-for-byte unchanged** after quarantined startup/shutdown. The marker was removed after normal plugin shutdown and retained after the abrupt stop.
+- Transfer microbenchmark: 2,000 direct inventory moves in **21.35 ms**, including test harness overhead. Not a TPS or multi-client performance test.
+- The initial QA launcher attempt encountered a Mojang download DNS failure; retry with the cloud network proxy/truststore completed successfully. No production worlds or files were used.
+
+## Remaining release gates
+
+The quarantine refuses to serve an uncertain snapshot; it **does not reconcile** distributed vanilla player, chunk and plugin saves. Nodes not present in the last snapshot are unknown; a crash between normal plugin shutdown and completion of vanilla saves is not detected. Power-loss/filesystem guarantees and whole-world inventory conservation are unqualified. Filesystem directory sync is best effort where supported. The plugin cannot guarantee protection when the catalog cannot be loaded or the plugin is disabled. See the recovery procedures in README and README_DE. Multiple live clients, full migration corpus, protection-plugin interactions, golem/minecart integration, performance under load and complete parity remain open. No new dependency versions were introduced; previous dependency advisories still require review.
+
+**Decision:** alpha/pre-release only. Hosted CI must be checked after publication. The QA artifact must never be installed on a production server.
+
+---
+
 # Test report — 1.0.0-alpha.1
 
 Run: 2026-12-31. Candidate: Java **Eclipse Temurin 25.0.5.1**, Gradle **9.9.4**, Paper API **26.3.build.278-stable**, server Paper **26.3-278**. Original project was not executed: its repository has no identified redistribution license and targets obsolete APIs on the default branch.

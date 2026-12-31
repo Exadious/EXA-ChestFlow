@@ -50,6 +50,14 @@ Der alte Ordner `plugins/ChestsPlusPlus/data/storage.yml` bleibt unverändert. `
 
 Ein vollständiges Server-Backup bleibt Pflicht. Bei unerwartetem Prozessabbruch besteht noch ein nicht vollständig getestetes Risiko zwischen der atomaren Plugin-Speicherung und Minecrafts eigener Inventar-/Chunk-Speicherung.
 
+## Wiederanlauf nach einem unerwarteten Abbruch
+
+ChestFlow sperrt sein Datenverzeichnis exklusiv (`state.lock`) und erstellt vor dem Aktivieren der Inventarfunktionen die Datei `state.running`. Erst nach erfolgreichem finalem Speichern bei regulärer Plugin-Deaktivierung wird sie entfernt. Ist die Datei beim nächsten Start noch vorhanden, wird der letzte vollständige Zustand im Quarantänemodus geladen: bekannte verknüpfte Inventare und Hopper-Transfers sind gesperrt, die Automatisierung ist aus, der Datenstand und die Markierung bleiben unverändert.
+
+**Die Datei `state.running` nicht einfach löschen.** Server stoppen, Plugin-, Welt- und Spielerdaten vollständig sichern und die Inventare offline abgleichen. Nur wenn ein konsistenter Datenstand wiederhergestellt wurde, die Markierung entfernen und neu starten. Besteht Unsicherheit, Server ausgeschaltet lassen. Die Lock-Datei niemals entfernen, solange eine andere Instanz laufen könnte.
+
+Das ist eine konservative Schutzmaßnahme, keine gemeinsame Transaktion über Plugin-, Chunk- und Spielerdaten. Nicht gespeicherte Verknüpfungen sind der Quarantäne unbekannt; ein Abbruch nach regulärer Plugin-Deaktivierung, aber vor Abschluss der Vanilla-Speicherung wird nicht erkannt. Eine vollständige Garantie gegen Duplizierung oder Verlust besteht noch nicht.
+
 ## Entwicklung
 `./gradlew clean build` mit JDK 25 baut und testet. `./gradlew qaJar` erstellt eine zusätzliche, nicht produktiv installierbare QA-JAR. Dokumentation der tatsächlich durchgeführten Tests: [TEST_REPORT.md](TEST_REPORT.md). Bekannte Lücken: [docs/PARITY.md](docs/PARITY.md).
 

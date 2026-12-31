@@ -55,6 +55,34 @@ public final class RealPaperHarness extends JavaPlugin {
             catalog=field(plugin,"catalog");ClassLoader cl=plugin.getClass().getClassLoader();
             network=cl.loadClass("de.exadious.chestflow.Network");kind=cl.loadClass("de.exadious.chestflow.Network$Kind");node=cl.loadClass("de.exadious.chestflow.Network$Node");
             World w=Bukkit.getWorlds().getFirst();w.setChunkForceLoaded(0,0,true);
+            String phase=System.getProperty("chestflow.qa.phase","");
+            if(phase.equals("abrupt-stop")||phase.equals("quarantine")){
+                Map<UUID,Object> groups=(Map<UUID,Object>)field(catalog,"groups");chest=groups.get(CHEST);
+                check(chest!=null,"Known network loaded");
+                check(Files.isRegularFile(plugin.getDataFolder().toPath().resolve("state.running")),"Persistent dirty-session marker present");
+                if(phase.equals("abrupt-stop")){
+                    check((boolean)field(plugin,"ready")&&!(boolean)field(plugin,"quarantined"),"Clean predecessor allows normal start");
+                    // The launcher alone sends SIGKILL to this isolated process.
+                    getLogger().info("QA READY FOR ABRUPT STOP");
+                    return;
+                }
+                check((boolean)field(plugin,"quarantined")&&!(boolean)field(plugin,"ready"),"Unclean predecessor enters quarantine");
+                incoming=w.getBlockAt(2,80,1);
+                check(incoming.getType()==Material.HOPPER,"Known physical hopper restored");
+                grant(incoming,CHEST,true);inv(incoming).setItem(0,new ItemStack(Material.EMERALD,5));
+                int before=count(virtual(chest),Material.EMERALD);
+                Bukkit.getScheduler().runTaskLater(this,()->{
+                    try{
+                        check(count(inv(incoming),Material.EMERALD)==5,"Authorized native hopper cannot insert during quarantine");
+                        check(count(virtual(chest),Material.EMERALD)==before,"Virtual inventory unchanged in quarantine");
+                        check(count(inv(w.getBlockAt(1,80,1)),Material.EMERALD)==0,"No fallback to physical chest");
+                        check(Bukkit.dispatchCommand(Bukkit.getConsoleSender(),"chestflow version"),"Version command remains available in quarantine");
+                        getLogger().info("QA COMPLETE QUARANTINE "+passes);
+                        Bukkit.shutdown();
+                    }catch(Throwable e){fail(e);}
+                },60);
+                return;
+            }
             if(Files.exists(marker())){
                 Map<UUID,Object> groups=(Map<UUID,Object>)field(catalog,"groups");chest=groups.get(CHEST);
                 check(chest!=null&&groups.get(CRAFT)!=null,"Networks restored on restart");

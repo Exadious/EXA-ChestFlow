@@ -98,11 +98,19 @@ Migration requires the original plugin disabled and an empty unimported ChestFlo
 ./gradlew qaJar
 ```
 
-With JDK 25 this produces `build/libs/EXA-ChestFlow-1.0.0-alpha.1.jar`. The QA harness is separate; never install it on a live server. Real Paper integration tests can be run with `RUN_PAPER_QA_EULA=true scripts/paper-qa.sh` only after agreeing to the Minecraft EULA; it creates a fresh loopback-only test server.
+With JDK 25 this produces `build/libs/EXA-ChestFlow-1.0.0-alpha.2.jar`. The QA harness is separate; never install it on a live server. Real Paper integration tests can be run with `RUN_PAPER_QA_EULA=true scripts/paper-qa.sh` only after agreeing to the Minecraft EULA; it creates a fresh loopback-only test server.
+
+## Recovery after an unexpected stop
+
+ChestFlow takes an exclusive process lock (`state.lock`) and records `state.running` before enabling inventory operations. A normal plugin shutdown removes the marker only after the final snapshot is written successfully. If the marker remains, the next startup loads the last complete snapshot in quarantine: known linked inventories cannot be opened, changed or used by native hoppers, automation is stopped, and the snapshot and marker are left untouched.
+
+**Do not simply delete `state.running`.** Shut down the server, back up the entire plugin data directory and all relevant world and player data, then reconcile the last complete snapshot with physical and player inventories. Restore a consistent backup or reconcile manually offline; only then remove the marker and start again. If data cannot be reconciled, keep the server offline. Never remove the lock file while another instance may be running.
+
+This is a conservative safety guard, not a transactional journal across Paper's separate player, chunk and plugin saves. A node absent from the last snapshot cannot be identified by the quarantine, and a crash after a normal plugin disable but before vanilla saves finish is not detected. The guard reduces the risk of continuing with uncertain state; it does not guarantee crash-proof item conservation.
 
 ## Current limitations
 
-This alpha is an independent implementation, not a fully qualified drop-in replacement. Not yet verified: interactive tests with multiple real clients, copper golem and minecart support, arbitrary third-party storage/protection plugins, comprehensive custom recipe alternatives, disabled-feature lifecycle, old-version compatibility, all original issue reproductions, full migration corpus, large-server TPS and forced-crash recovery. The safe import rejects double chests and unresolved/unloaded nodes. See the [test report](TEST_REPORT.md) and [parity checklist](docs/PARITY.md).
+This alpha is an independent implementation, not a fully qualified drop-in replacement. Not yet verified: interactive tests with multiple real clients, copper golem and minecart support, arbitrary third-party storage/protection plugins, comprehensive custom recipe alternatives, disabled-feature lifecycle, old-version compatibility, all original issue reproductions, full migration corpus, large-server TPS and full cross-file crash reconciliation. The safe import rejects double chests and unresolved/unloaded nodes. See the [test report](TEST_REPORT.md) and [parity checklist](docs/PARITY.md).
 
 ## License
 

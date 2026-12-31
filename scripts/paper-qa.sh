@@ -29,3 +29,34 @@ for phase in 1 2; do
   grep -q "QA COMPLETE PHASE$phase" "qa-phase$phase.log"
   ! grep -q 'QA FAIL' "qa-phase$phase.log"
 done
+# The first two normal shutdowns must remove the dirty marker.
+state=plugins/EXA-ChestFlow/state.yml
+marker=plugins/EXA-ChestFlow/state.running
+test -f "$state"
+test ! -e "$marker"
+# Deliberate abrupt termination of only this fresh loopback test server.
+# Do not run these commands against a real server.
+java -Dchestflow.qa.phase=abrupt-stop -Dterminal.jline=false -Dterminal.ansi=false -Xms512M -Xmx1500M -jar paper.jar --nogui --noconsole > qa-abrupt-stop.log 2>&1 &
+pid=$!
+trap 'if kill -0 "$pid" 2>/dev/null; then kill "$pid" 2>/dev/null || true; fi' EXIT
+for i in $(seq 1 180); do
+  if grep -q 'QA READY FOR ABRUPT STOP' qa-abrupt-stop.log; then break; fi
+  if ! kill -0 "$pid" 2>/dev/null; then tail -100 qa-abrupt-stop.log; exit 1; fi
+  sleep 1
+done
+grep -q 'QA READY FOR ABRUPT STOP' qa-abrupt-stop.log || { tail -100 qa-abrupt-stop.log; exit 1; }
+grep -E 'QA (PASS|READY)' qa-abrupt-stop.log
+kill -KILL "$pid"
+set +e
+wait "$pid"
+status=$?
+set -e
+trap - EXIT
+test "$status" -eq 137
+test -f "$marker"
+sha256sum "$state" "$marker" > before-quarantine.sha256
+timeout 180 java -Dchestflow.qa.phase=quarantine -Dterminal.jline=false -Dterminal.ansi=false -Xms512M -Xmx1500M -jar paper.jar --nogui --noconsole > qa-quarantine.log 2>&1 || { tail -100 qa-quarantine.log; exit 1; }
+grep -E 'QA (PASS|COMPLETE)' qa-quarantine.log
+grep -q 'QA COMPLETE QUARANTINE' qa-quarantine.log
+! grep -q 'QA FAIL' qa-quarantine.log
+sha256sum -c before-quarantine.sha256

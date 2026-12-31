@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-alpha.2 (2026-12-31)
+
+- Exclusive lock prevents simultaneous ChestFlow writers targeting the same data directory.
+- Persistent dirty-session marker blocks known linked inventories after an unclean plugin session; no automatic recovery or overwrite.
+- Quarantined networks reject native hopper access, player open/mutations and automation until offline reconciliation.
+- Added clean/unclean session regression tests and an isolated abrupt-stop integration fixture.
+- Documented recovery procedure and remaining cross-file crash-consistency limits.
+
 ## 1.0.0-alpha.1 (2026-12-31)
 
 Initial independent implementation and test candidate:
