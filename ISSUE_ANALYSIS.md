@@ -34,7 +34,7 @@ Reference repository: https://github.com/ChestsPlusPlus/ChestsPlusPlus. Default 
 | [#31](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/31) | closed | 1 | Implemented in new architecture; live regression pending: PrepareHopperTransferEvent and slot-by-slot transfer. |
 | [#32](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/32) | open | 1 | Implemented in alpha.3: optional maximum pairwise link distance enforced on new and Silk Touch-relinked nodes in the same world; prior links remain intact. |
 | [#33](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/33) | closed | 2 | Implemented in new architecture; live regression pending: Return crafting remainders only if all fit. |
-| [#34](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/34) | closed | 2 | Implemented in new architecture; live regression pending: Registered shaped and shapeless recipes. |
+| [#34](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/34) | closed | 2 | Implemented in new architecture; live regression pending: Registered shaped and shapeless recipes plus optional ingredient variants, registered key and fixed result tested on real Paper. |
 | [#35](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/35) | closed | 1 | Partially addressed or requiring dedicated test / feature: Owner trust replaces legacy party creation; full party GUI pending. |
 | [#36](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/36) | closed | 2 | Implemented in new architecture; live regression pending: Respect cancelled interaction/break events; plugins not integration-tested. |
 | [#37](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/37) | closed | 1 | Implemented in new architecture; live regression pending: Right-click registration in protected environments; integration pending. |
@@ -49,7 +49,7 @@ Reference repository: https://github.com/ChestsPlusPlus/ChestsPlusPlus. Default 
 | [#47](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/47) | closed | 1 | Implemented in new architecture; live regression pending: Bounded automator and explicit cancellation. |
 | [#48](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/48) | open | 1 | Partially addressed or requiring dedicated test / feature: Owner-managed reusable material groups, one named binding per hopper alongside ghost/frame rules; invalid references fail closed. Dedicated live filtering QA added. |
 | [#49](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/49) | closed | 3 | Outside selected scope or third-party dependency: Legacy Paper 1.16 not supported. |
-| [#50](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/50) | open | 2 | Implemented in new architecture; live regression pending: Registered shaped/shapeless recipe support; CraftBook not tested. |
+| [#50](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/50) | open | 2 | Implemented in new architecture; live regression pending: Registered shaped/shapeless recipe support and optional ingredient choices; CraftBook not tested. |
 | [#51](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/51) | open | 2 | Implemented in new architecture; live regression pending: Transactional crafting with full-output refusal; Wolfy not tested. |
 | [#52](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/52) | closed | 3 | Outside selected scope or third-party dependency: Old version-specific NMS no longer used. |
 | [#53](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/53) | closed | 1 | Outside selected scope or third-party dependency: Paper 1.17 not targeted. |

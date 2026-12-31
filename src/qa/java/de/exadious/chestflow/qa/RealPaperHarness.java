@@ -33,6 +33,8 @@ public final class RealPaperHarness extends JavaPlugin {
     private static final UUID PAGES=UUID.fromString("4259f351-4d15-445b-bccc-666666666671");
     private static final UUID PAGES_CRAFT_INPUT=UUID.fromString("4259f351-4d15-445b-bccc-666666666672");
     private static final UUID PAGES_CRAFT_OUTPUT=UUID.fromString("4259f351-4d15-445b-bccc-666666666673");
+    private static final UUID VARIANTS=UUID.fromString("4259f351-4d15-445b-bccc-666666666675");
+    private static final UUID VARIANTS_SHAPELESS=UUID.fromString("4259f351-4d15-445b-bccc-666666666676");
     private static final UUID BOOST=UUID.fromString("4259f351-4d15-445b-bccc-666666666674");
     private static final UUID OWNER=UUID.fromString("4259f351-4d15-445b-bccc-111111111111");
     private Plugin plugin;
@@ -84,6 +86,7 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("golem")){golemPhase(w);return;}
             if(phase.equals("cart")){cartPhase(w);return;}
             if(phase.equals("boosted")){boostedPhase(w);return;}
+            if(phase.equals("variants")){variantsPhase(w);return;}
             if(phase.equals("pages")){pagesPhase(w);return;}
             if(phase.equals("furnace")){furnacePhase(w);return;}
             if(phase.equals("filter-overflow")){filterOverflowPhase(w);return;}
@@ -94,6 +97,8 @@ public final class RealPaperHarness extends JavaPlugin {
                 check(chest!=null,"Known network loaded");
                 Object persistedBatch=groups.get(BATCH);check(persistedBatch!=null&&(int)field(persistedBatch,"minimumCraftOutput")==5,"Craft batch output threshold restored on restart");
                 Object source=groups.get(OVERFLOW_SRC);
+                Object variant=groups.get(VARIANTS);Object savedVariant=field(variant,"recipeVariants");
+                check(savedVariant!=null&&call(savedVariant,"key",new Class<?>[0]).equals(new NamespacedKey(this,"variant_shaped"))&&call(savedVariant,"result",new Class<?>[0]).equals(new ItemStack(Material.QUARTZ,2)),"Custom recipe variant key and exact result persisted without requiring recipe registered at startup");
                 Object boosted=groups.get(BOOST);
                 check(boosted!=null&&(int)field(boosted,"hopperRate")==8&&countAll(boosted,Material.IRON_INGOT)==2,"Boosted hopper rate and items restored");
                 Object paged=groups.get(PAGES);
@@ -742,6 +747,67 @@ public final class RealPaperHarness extends JavaPlugin {
         },2,2);
     }
 
+    private Object variantBinding(ItemStack[] recipe,World w)throws Exception{
+        Class<?> variants=plugin.getClass().getClassLoader().loadClass("de.exadious.chestflow.RecipeVariants");
+        Method method=variants.getDeclaredMethod("bind",ItemStack[].class,World.class);method.setAccessible(true);
+        return method.invoke(null,recipe,w);
+    }
+    private boolean directCraft(Object n,World w,Inventory source,Inventory output)throws Exception{
+        Class<?> crafting=plugin.getClass().getClassLoader().loadClass("de.exadious.chestflow.Crafting");
+        Method method=crafting.getDeclaredMethod("craft",network,World.class,List.class,Inventory.class);method.setAccessible(true);
+        return (boolean)method.invoke(null,n,w,List.of(source),output);
+    }
+    private void variantsPhase(World w)throws Exception{
+        NamespacedKey shapedKey=new NamespacedKey(this,"variant_shaped"),shapelessKey=new NamespacedKey(this,"variant_shapeless");
+        ShapedRecipe shaped=new ShapedRecipe(shapedKey,new ItemStack(Material.QUARTZ,2));
+        shaped.shape("AB");shaped.setIngredient('A',new RecipeChoice.MaterialChoice(Material.COPPER_INGOT,Material.GOLD_INGOT));
+        shaped.setIngredient('B',new RecipeChoice.MaterialChoice(Material.FEATHER));
+        check(Bukkit.addRecipe(shaped),"Real custom shaped recipe registered");
+        ItemStack[] ghost=new ItemStack[9];ghost[4]=new ItemStack(Material.FEATHER);ghost[5]=new ItemStack(Material.COPPER_INGOT);
+        Object n=make(VARIANTS,"CRAFT","QA Variants");set(n,"recipe",ghost);
+        Block table=w.getBlockAt(15,100,15),in=w.getBlockAt(15,101,15),out=w.getBlockAt(15,99,15);
+        table.setType(Material.CRAFTING_TABLE);in.setType(Material.CHEST);out.setType(Material.HOPPER);w.getBlockAt(15,98,15).setType(Material.STONE);
+        inv(in).clear();inv(out).clear();inv(in).setItem(0,new ItemStack(Material.GOLD_INGOT,2));inv(in).setItem(1,new ItemStack(Material.FEATHER,2));
+        check(!directCraft(n,w,inv(in),inv(out))&&count(inv(in),Material.GOLD_INGOT)==2,"Legacy exact ingredients refuse alternative gold without consuming it");
+        set(n,"recipeVariants",variantBinding(ghost,w));set(n,"minimumCraftOutput",4);attach(n,table);grant(in,VARIANTS,true);grant(out,VARIANTS,true);
+        ItemStack exact=new ItemStack(Material.COPPER_INGOT);var meta=exact.getItemMeta();
+        meta.displayName(net.kyori.adventure.text.Component.text("QA exact ingredient"));
+        meta.getPersistentDataContainer().set(new NamespacedKey(this,"ingredient"),PersistentDataType.STRING,"exact");exact.setItemMeta(meta);
+        ShapelessRecipe shapeless=new ShapelessRecipe(shapelessKey,new ItemStack(Material.LAPIS_LAZULI,3));
+        shapeless.addIngredient(new RecipeChoice.MaterialChoice(Material.COPPER_INGOT,Material.GOLD_INGOT,Material.AMETHYST_SHARD));
+        shapeless.addIngredient(RecipeChoice.exactChoice(List.of(exact)));
+        check(Bukkit.addRecipe(shapeless),"Real custom shapeless recipe with overlapping exact metadata choice registered");
+        Object other=make(VARIANTS_SHAPELESS,"CRAFT","QA Shapeless Choices");ItemStack[] sample=new ItemStack[9];sample[0]=exact.clone();sample[1]=new ItemStack(Material.GOLD_INGOT);set(other,"recipe",sample);
+        Object shapelessBinding=variantBinding(sample,w);set(other,"recipeVariants",shapelessBinding);
+        check(call(shapelessBinding,"key",new Class<?>[0]).equals(shapelessKey),"Ghost recipe selects exact registered custom shapeless key");
+        Inventory src=Bukkit.createInventory(null,9),dest=Bukkit.createInventory(null,9);
+        src.setItem(0,new ItemStack(Material.COPPER_INGOT));src.setItem(1,new ItemStack(Material.GOLD_INGOT));
+        check(!directCraft(other,w,src,dest)&&count(src,Material.COPPER_INGOT)==1&&count(src,Material.GOLD_INGOT)==1&&dest.isEmpty(),"Wrong exact metadata refuses all ingredients without partial use");
+        src.setItem(0,exact.clone());src.setItem(1,new ItemStack(Material.COPPER_INGOT));
+        ItemStack[] rejectedMatrix=new ItemStack[9];rejectedMatrix[0]=exact.clone();rejectedMatrix[1]=new ItemStack(Material.COPPER_INGOT);
+        check(Bukkit.getCraftingRecipe(rejectedMatrix,w)==null&&!directCraft(other,w,src,dest)&&count(src,Material.COPPER_INGOT)==2&&dest.isEmpty(),"Native Paper rejection of a combined item choice cannot consume ingredients");
+        src.setItem(0,exact.clone());src.setItem(1,new ItemStack(Material.AMETHYST_SHARD));
+        boolean crafted=directCraft(other,w,src,dest);
+        check(crafted&&src.isEmpty()&&count(dest,Material.LAPIS_LAZULI)==3,"Real shapeless choices preserve exact ingredient and consume a valid alternative only once");
+        src.setItem(0,exact.clone());src.setItem(1,new ItemStack(Material.GOLD_INGOT));
+        Bukkit.removeRecipe(shapelessKey);
+        check(!directCraft(other,w,src,dest)&&count(src,Material.COPPER_INGOT)==1&&count(src,Material.GOLD_INGOT)==1&&count(dest,Material.LAPIS_LAZULI)==3,"Removed bound recipe cannot consume or craft");
+        ShapelessRecipe changed=new ShapelessRecipe(shapelessKey,new ItemStack(Material.LAPIS_LAZULI,4));
+        changed.addIngredient(new RecipeChoice.MaterialChoice(Material.COPPER_INGOT,Material.GOLD_INGOT,Material.AMETHYST_SHARD));changed.addIngredient(RecipeChoice.exactChoice(List.of(exact)));
+        check(Bukkit.addRecipe(changed),"Same-key changed recipe registered on server");
+        check(!directCraft(other,w,src,dest)&&count(src,Material.COPPER_INGOT)==1&&count(src,Material.GOLD_INGOT)==1&&count(dest,Material.LAPIS_LAZULI)==3,"Changed actual result cannot override bound exact result");
+        call(plugin,"structural",new Class<?>[0]);
+        final int[] time={0};final BukkitTask[] task={null};
+        task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                time[0]+=2;
+                if(count(inv(out),Material.QUARTZ)==4){
+                    check(count(inv(in),Material.GOLD_INGOT)==0&&count(inv(in),Material.FEATHER)==0,"Live linked AutoCraft uses mirrored shifted material alternatives for complete four-item batch");
+                    task[0].cancel();call(plugin,"structural",new Class<?>[0]);getLogger().info("QA COMPLETE VARIANTS "+passes);Bukkit.shutdown();
+                }else if(time[0]>120)throw new IllegalStateException("Recipe variants native scheduler timeout");
+            }catch(Throwable failure){task[0].cancel();fail(failure);}
+        },2,2);
+    }
     private void batchPhase(World w)throws Exception{
         Block table=w.getBlockAt(10,80,10),in=w.getBlockAt(10,81,10),out=w.getBlockAt(10,79,10);
         table.setType(Material.CRAFTING_TABLE);in.setType(Material.CHEST);out.setType(Material.HOPPER);w.getBlockAt(10,78,10).setType(Material.STONE);

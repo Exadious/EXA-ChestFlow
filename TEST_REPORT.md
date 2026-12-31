@@ -1,3 +1,30 @@
+# Test report — 1.0.0-alpha.12
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `4eebe2657a7d929575bb5098712375bea9b27f857a1e5831c66dda413af3a2c4` (147,792 bytes).
+
+## Verified issue work
+
+- Optional alternative ingredients for registered shaped/shapeless recipes: owner command `/ac ingredients choices <name>` binds the registered key and exact result, including item metadata and amount; `exact` restores the legacy default. Shaped offset and mirror, registered material/item-type/exact metadata choices, non-greedy capacity-aware assignment, complete batch planning and no fallback to another recipe key or result.
+- Actual Paper custom shaped recipe: default exact mode refused an alternative; enabling variants produced a complete four-item batch from alternative gold and feather through the live linked AutoCraft station. Actual custom shapeless recipe with an overlapping exact named/PDC ingredient: wrong metadata refused, viable amethyst choice consumed exactly once, same-key result change and removed key refused without consuming anything. Paper did not resolve one combination of differently tagged same-type copper stacks despite individual choice predicates; ChestFlow correctly refused it without partial consumption. It does not claim exhaustive search of all possible ingredient combinations or support for arbitrary special/predicate recipes.
+- Variant key and exact output restored from the saved state across later startup and quarantine even though the custom recipe was no longer registered; no silent key reset, no alternative craft on missing recipe.
+- Prior actual two-client WorldGuard suite repeated, including real simultaneous page and item access, exactly ten diamonds conserved in concurrent extraction, region BUILD-denial and protection gap refusal, live membership revocation.
+
+## Actual tests
+
+- Clean Gradle build: **59 JUnit/MockBukkit tests passed**, no failures/errors/skips. All 54 prior tests repeated; five more address shifted/mirrored mapping, overlapping exact-choice assignment, persistence/invalid binding, unchanged default and owner-only mode switching.
+- Targeted exact production JAR probe passed 12/12 real Paper checks. Full exact normal suite: **159 actual Paper assertions across thirteen isolated starts** (8, 6, 13, 4, 14, 7, 15, 16, 10, 12, 12 recipe variants, 18 abrupt-stop preparation, 24 quarantine). Exact complete script exited zero. Isolated SIGKILL exit 137, snapshot and dirty marker checksums unchanged after subsequent quarantine; persistent key/result verified.
+- Exact **22 actual client/WorldGuard assertions** repeated with protocol-777 test clients, WorldGuard 7.0.22 and WorldEdit 7.4.6, both processes exited zero. Total **181 actual Paper assertions** across both suites; no production data.
+- 2,000 transfer operations in 19.41 ms including harness overhead. Not a TPS/multi-client benchmark.
+- Preliminary probes identified two native recipe-matching constraints (vanilla recipe collisions and combined exact/material-choice rejection); the final suite checks exact custom key and safe refusal for a combination Paper does not recognize. Only the exact production JAR above is qualified.
+
+## Remaining release gates
+
+Full graphical client/editor paths, other protection plugins, automation effects after region changes, CraftBook collector compatibility, arbitrary dynamic/predicate recipe choices, full legacy migration corpus, multi-golem unload/death cases, full world/plugin crash reconciliation, XP bookkeeping, third-party compatibility and load tests remain incomplete. Paper 26.3-278 provides affected Guava, Log4j API and Plexus libraries; none of those are bundled in ChestFlow. Upstream platform dependency review remains a release gate. No claim is made that every upstream issue is fixed.
+
+**Decision:** alpha/pre-release only. Hosted CI must be checked after publication. Do not install the QA JAR in production.
+
+---
+
 # Test report — 1.0.0-alpha.11
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `f04c7866b31a2654266ae6cfc0d11441411029934546a2bcc5b355302005db02` (139,242 bytes).

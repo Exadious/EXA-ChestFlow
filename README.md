@@ -84,7 +84,7 @@ Use a named tag while sneaking, or attach a wall sign with `[ChestLink]` / group
 
 **Automation safety:** look at a hopper or crafting input/output container touching your network and run `/cl port "Iron Ore"` or `/ac port "Recipe"` to authorize it. Run again to revoke. Authorizations belong to the physical block entity, not just its coordinate. A linked chest cannot be drained by an unapproved hopper by default.
 
-Create a crafting table group with `/ac add Recipe`, open the table, and copy sample items from your cursor into the nine ghost slots; select Save. Add authorized input containers above/beside the table and an authorized hopper beneath. A non-hopper output requires redstone power. The current matcher is exact-item based; metadata and container remnants are preserved when the craft can fit completely.
+Create a crafting table group with `/ac add Recipe`, open the table, and copy sample items from your cursor into the nine ghost slots; select Save. Add authorized input containers above/beside the table and an authorized hopper beneath. A non-hopper output requires redstone power. Exact-item matching remains the default; metadata and container remnants are preserved when the craft can fit completely. **Optional registered recipe alternatives:** after saving a valid recipe, its owner can use `/ac ingredients choices Recipe` to allow the server's registered item-type/material and exact-metadata choices. The saved recipe key and complete output item (including count and components) are bound. Shifted/mirrored shaped patterns and shapeless choices are supported; overlapping ingredient choices are allocated without consuming items twice. If the registered recipe disappears, changes its result or the actual combination is rejected by Paper, no ingredients are consumed. It does not search for every possible output or support arbitrary dynamic/predicate recipes. Use `/ac ingredients exact Recipe` to restore exact matching.
 
 Sneak-right-click a hopper with an empty hand to edit up to eight ghost rules. Click a slot with an item on the cursor to select; clicking a mode cycles exact allow, exact deny, family allow, family deny. Empty/shift-click removes a rule. Existing item-frame rules are also supported; deny rules take precedence. Supported families include logs, planks, wooden doors/trapdoors/fences/gates/stairs/slabs and colored wool, carpets and beds.
 
@@ -99,6 +99,7 @@ Sneak-right-click a hopper with an empty hand to edit up to eight ghost rules. C
 | `/cl golem <name>` | Authorize/revoke golem access at the linked chest you look at |
 | `/cl cart <load/unload/off> <name>` | Configure a one-way station at the linked node you look at |
 | `/ac batch <1-64> <name>` | Minimum result items for an atomic AutoCraft batch |
+| `/ac ingredients exact\|choices <name>` | Owner-only registered alternatives or default exact matching |
 | `/cl hopper-rate <1-64> <name>` | Configure per-network direct hopper transfer amount |
 | `/cl resize <pages> <name>` | Owner-only capacity change (54 slots per page) |
 | `/cl pages <name>` / `/cl page <number> <name>` | Browse or open a storage page |
@@ -136,7 +137,7 @@ Migration requires the original plugin disabled and an empty unimported ChestFlo
 ./gradlew qaJar
 ```
 
-With JDK 25 this produces `build/libs/EXA-ChestFlow-1.0.0-alpha.11.jar`. The QA harness is separate; never install it on a live server. Real Paper integration tests can be run with `RUN_PAPER_QA_EULA=true scripts/paper-qa.sh` only after agreeing to the Minecraft EULA; it creates a fresh loopback-only test server. Native two-client/WorldGuard regression coverage is reproducible with `RUN_PAPER_QA_EULA=true python3 scripts/client-protection-qa.py --paper-runtime <extracted Paper 26.3 runtime> --plugin build/libs/EXA-ChestFlow-1.0.0-alpha.11.jar --worldguard <WorldGuard 7.0.22 JAR> --worldedit <WorldEdit 7.4.6 JAR>`. The script verifies both EngineHub releases by SHA-256, creates a new local whitelist-only test world, and retains its full log. It uses minimal protocol-777 clients, not the graphical Minecraft client.
+With JDK 25 this produces `build/libs/EXA-ChestFlow-1.0.0-alpha.12.jar`. The QA harness is separate; never install it on a live server. Real Paper integration tests can be run with `RUN_PAPER_QA_EULA=true scripts/paper-qa.sh` only after agreeing to the Minecraft EULA; it creates a fresh loopback-only test server. Native two-client/WorldGuard regression coverage is reproducible with `RUN_PAPER_QA_EULA=true python3 scripts/client-protection-qa.py --paper-runtime <extracted Paper 26.3 runtime> --plugin build/libs/EXA-ChestFlow-1.0.0-alpha.12.jar --worldguard <WorldGuard 7.0.22 JAR> --worldedit <WorldEdit 7.4.6 JAR>`. The script verifies both EngineHub releases by SHA-256, creates a new local whitelist-only test world, and retains its full log. It uses minimal protocol-777 clients, not the graphical Minecraft client.
 
 ## Recovery after an unexpected stop
 
@@ -152,7 +153,7 @@ When WorldGuard is installed, changing a physical node, automation port, golem/c
 
 ## Current limitations
 
-This alpha is an independent implementation, not a fully qualified drop-in replacement. Not yet verified: full graphical client and exhaustive multi-user UI tests, copper golem chunk-unload/death/restart and complex competition, moving cart/native hopper interactions, CraftBook minecart collector compatibility, arbitrary third-party storage/protection plugins, comprehensive custom recipe alternatives, disabled-feature lifecycle, old-version compatibility, all original issue reproductions, full migration corpus, large-server TPS and full cross-file crash reconciliation. The safe import rejects double chests and unresolved/unloaded nodes. See the [test report](TEST_REPORT.md) and [parity checklist](docs/PARITY.md).
+This alpha is an independent implementation, not a fully qualified drop-in replacement. Not yet verified: full graphical client and exhaustive multi-user UI tests, copper golem chunk-unload/death/restart and complex competition, moving cart/native hopper interactions, CraftBook minecart collector compatibility, arbitrary third-party storage/protection plugins, arbitrary special/predicate recipes and exhaustive alternate-combination search, disabled-feature lifecycle, old-version compatibility, all original issue reproductions, full migration corpus, large-server TPS and full cross-file crash reconciliation. The safe import rejects double chests and unresolved/unloaded nodes. See the [test report](TEST_REPORT.md) and [parity checklist](docs/PARITY.md).
 
 ## License
 

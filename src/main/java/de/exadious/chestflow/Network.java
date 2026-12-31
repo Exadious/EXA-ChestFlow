@@ -47,6 +47,7 @@ final class Network {
     final Inventory inventory; // First real page, retained for legacy imports and tests.
     private final List<Inventory> pages=new ArrayList<>();
     ItemStack[] recipe=new ItemStack[9];
+    RecipeVariants.Binding recipeVariants;
     int minimumCraftOutput=1;
     UUID overflow;
     int hopperRate=1;

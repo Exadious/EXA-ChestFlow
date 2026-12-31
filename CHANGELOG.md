@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.12 (2026-12-31)
+
+- Opt-in AutoCraft ingredient alternatives with persistent recipe key and exact result, shaped offset/mirror and shapeless allocation, including item-type and exact-metadata choices. Legacy exact matching unchanged.
+- Complete atomic batch refusal when Paper rejects a combination or a saved key/result changes; no exhaustive alternate-result search.
+
 ## 1.0.0-alpha.11 (2026-12-31)
 
 - WorldGuard-aware physical configuration: check BUILD and WorldGuard bypass separately from ordinary chest opening. Fail closed if an installed WorldGuard API is unavailable. No WorldGuard dependency is bundled.

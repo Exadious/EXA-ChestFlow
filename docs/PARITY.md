@@ -10,7 +10,7 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 | Unlink/deletion, rename, sorting | Implemented with safety changes; deletion requires empty contents |
 | Owner-wide trust, named parties, invite/accept | Implemented; per-network selected party scope, invitation and persistence/authorization tests; multi-client GUI pending |
 | Group browsing, pagination and search parameter | Implemented; no live client test |
-| Recipe editor, shaped/shapeless automation, remainders | Implemented; atomic per-group minimum-output batches, bounded scheduler work; exact sample matching differs from all-choice recipe behavior |
+| Recipe editor, shaped/shapeless automation, remainders | Implemented; atomic per-group minimum-output batches, bounded scheduler work; default exact matching plus optional registered material/item-type/exact choices and fixed result |
 | Hopper input/output, explicit authorized ports | Implemented with Paper search event, page selection, bounded per-network boosted mode and safe fallback; see QA report |
 | Filters exact/type, allow/deny and frame/filter editor | Implemented; named material groups, supported tag catalog and fail-closed stable bindings also implemented; all family combinations and live editor/protection UI remain unqualified |
 | Overflow routing | Same-owner acyclic one-way links, full source and loaded nodes, bounded direct virtual transfer; live external plugin/load qualification pending |
@@ -23,7 +23,7 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 | Direct furnace automation | Same-owner explicitly granted adjacent input, fuel and output roles; native furnace/blast/smoker cooking and direct results/bucket extraction; XP and protection compatibility pending |
 | Minecart integration | Native stopped storage/hopper minecart stations implemented; one-way grants, veto and conservation; actual CraftBook collector/dispensing entire entities and native moving-cart paths remain unqualified |
 | Configurable chest link distance and craft result blacklist | Implemented; existing links are not retroactively altered, prohibited outputs refuse crafting before input changes |
-| Dynamic recipe choices, custom plugin-specific recipes | Not fully implemented/qualified |
+| Dynamic recipe choices, custom plugin-specific recipes | Optional registered shaped/shapeless item choices implemented with persistent key/result; special/predicate choices and arbitrary dynamic outcomes not qualified |
 | Multiword group management | Implemented; unambiguous or quoted/arrow rename, member/public/sort/remove/open and craft-batch commands tested with MockBukkit command dispatch |
 | Bulk member commands, legacy permission compatibility, every GUI path | Not complete |
 | Data integrity during concurrent clicks and automation | Same-server-thread planning and bounded scheduler; two real native protocol-777 clients shared second page, actual shift-click transfer and simultaneous extraction; broader graphical and load tests pending |

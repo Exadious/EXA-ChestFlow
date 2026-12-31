@@ -73,7 +73,15 @@ final class Catalog {
                 String rate=at+"hopper-rate";if(y.contains(rate)&&!y.isInt(rate))throw new IllegalArgumentException("Invalid hopper rate");n.hopperRate=Network.validateHopperRate(y.getInt(rate,1));
                 n.resize(y.getInt(count,1));if(n.pageCount()>1&&!y.isList(at+"items"))throw new IllegalArgumentException("Missing paginated inventory");n.setContents(array(y.getList(at+"items"),Network.PAGE_SIZE*n.pageCount()));
             }
-            else {n.recipe=array(y.getList(at+"recipe"),9);String batch=at+"min-craft-output";if(y.contains(batch)&&!y.isInt(batch))throw new IllegalArgumentException("Invalid craft batch threshold");n.minimumCraftOutput=Network.validateMinimumCraftOutput(y.getInt(batch,1));}
+            else {n.recipe=array(y.getList(at+"recipe"),9);String batch=at+"min-craft-output";if(y.contains(batch)&&!y.isInt(batch))throw new IllegalArgumentException("Invalid craft batch threshold");n.minimumCraftOutput=Network.validateMinimumCraftOutput(y.getInt(batch,1));
+                String variantKey=at+"recipe-variant-key",variantResult=at+"recipe-variant-result";
+                if(y.contains(variantKey)||y.contains(variantResult)){
+                    if(!y.isString(variantKey)||!y.isItemStack(variantResult))throw new IllegalArgumentException("Invalid recipe variant binding");
+                    org.bukkit.NamespacedKey recipeKey=org.bukkit.NamespacedKey.fromString(y.getString(variantKey));
+                    if(recipeKey==null)throw new IllegalArgumentException("Invalid recipe variant key");
+                    n.recipeVariants=new RecipeVariants.Binding(recipeKey,y.getItemStack(variantResult));
+                }
+            }
             if(y.contains(at+"overflow")){if(n.kind!=Network.Kind.CHEST||!y.isString(at+"overflow"))throw new IllegalArgumentException("Invalid overflow");n.overflow=UUID.fromString(y.getString(at+"overflow"));}
             add(n);for(String p:y.getStringList(at+"nodes"))attach(n,Network.Node.decode(p));
         }
@@ -114,7 +122,7 @@ final class Catalog {
             y.set(at+"members",n.members.stream().map(UUID::toString).toList());
             y.set(at+"nodes",n.nodes.stream().map(Network.Node::encode).toList());
             if(n.overflow!=null)y.set(at+"overflow",n.overflow.toString());
-            if(n.kind==Network.Kind.CRAFT)y.set(at+"min-craft-output",n.minimumCraftOutput);else {y.set(at+"pages",n.pageCount());y.set(at+"hopper-rate",n.hopperRate);}
+            if(n.kind==Network.Kind.CRAFT){y.set(at+"min-craft-output",n.minimumCraftOutput);if(n.recipeVariants!=null){y.set(at+"recipe-variant-key",n.recipeVariants.key().toString());y.set(at+"recipe-variant-result",n.recipeVariants.result());}}else {y.set(at+"pages",n.pageCount());y.set(at+"hopper-rate",n.hopperRate);}
             y.set(at+(n.kind==Network.Kind.CHEST?"items":"recipe"),Arrays.asList(InventoryOps.copy(n.kind==Network.Kind.CHEST?n.contents():n.recipe)));
         }
         for(FilterGroup g:filterGroups.values()){String at="filter-groups."+g.id+".";y.set(at+"owner",g.owner.toString());y.set(at+"name",g.name);y.set(at+"materials",g.materials.stream().map(Material::name).toList());}
