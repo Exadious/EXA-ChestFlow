@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.29 (2026-12-31)
+
+- Add owner-authorized furnace configuration via attached wall signs (`[FurnaceLink]`, role, owned adjacent group, blank fourth line). Validate actual final text, exact group identity, current target/range, feature and protection rules; reuse existing persistent grants, revoke by command.
+- Add actual native furnace-sign refusal, grant, smelting and accumulated XP across clean restart qualification for reference issue #42.
+
 ## 1.0.0-alpha.28 (2026-12-31)
 
 - Add optional server-wide recovery login lockdown for a readable catalog in quarantine. Healthy servers behave as before; opt-in maintenance disconnects connected players, refuses new logins including operators, and keeps local console inspection available. It is not crash reconciliation and does not stop world simulation.

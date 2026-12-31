@@ -92,7 +92,7 @@ public final class RealPaperHarness extends JavaPlugin {
                 getLogger().info("QA RECOVERY STATE "+field(plugin,"quarantined")+" "+w.isChunkLoaded(2000,2000)+" "+(loot.getLootTable()!=null)+" "+count(inv(w.getBlockAt(2,90,2)),Material.DIAMOND)+" "+countAll(n,Material.EMERALD));
             }catch(Exception e){fail(e);}return true;
         }
-        if(!command.getName().equals("qa-perm")&&Set.of("double-client","sign-client","editor-client","furnace-client","browse-client").contains(System.getProperty("chestflow.qa.phase",""))&&sender instanceof org.bukkit.command.ConsoleCommandSender){
+        if(!command.getName().equals("qa-perm")&&Set.of("double-client","sign-client","editor-client","furnace-client","furnace-sign-client","browse-client").contains(System.getProperty("chestflow.qa.phase",""))&&sender instanceof org.bukkit.command.ConsoleCommandSender){
             try{
                 World world=Bukkit.getWorlds().getFirst();
                 if("browse-client".equals(System.getProperty("chestflow.qa.phase"))&&command.getName().equals("qa-browse-seed")&&args.length==0){
@@ -105,7 +105,7 @@ public final class RealPaperHarness extends JavaPlugin {
                     qaBrowseNetwork(b.getUniqueId(),"CHEST","Paged Rack Public",true);
                     call(plugin,"structural",new Class<?>[0]);getLogger().info("QA BROWSE SEEDED");return true;
                 }
-                if("furnace-client".equals(System.getProperty("chestflow.qa.phase"))){
+                if(Set.of("furnace-client","furnace-sign-client").contains(System.getProperty("chestflow.qa.phase"))){
                     if(command.getName().equals("qa-furnace")&&args.length==3){
                         int x=Integer.parseInt(args[0]),y=Integer.parseInt(args[1]),z=Integer.parseInt(args[2]);
                         if(!world.isChunkLoaded(x>>4,z>>4)||!(world.getBlockAt(x,y,z).getState() instanceof Furnace f))return false;
@@ -332,7 +332,7 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("editor-client")){getLogger().info("QA READY EDITOR_CLIENT");return;}
             if(phase.equals("furnace-client")){getLogger().info("QA READY FURNACE_CLIENT");return;}
             if(phase.equals("browse-client")){getLogger().info("QA READY BROWSE_CLIENT");return;}
-            if(phase.equals("sign-client")){
+            if(phase.equals("sign-client")||phase.equals("furnace-sign-client")){
                 // A late protection/plugin veto or rewrite must invalidate an already queued sign action.
                 // Registered after production listeners; no normal production data or events use this harness.
                 getServer().getPluginManager().registerEvents(new Listener(){
@@ -341,11 +341,13 @@ public final class RealPaperHarness extends JavaPlugin {
                         if(!Set.of("QAOwning","QAVisitor").contains(event.getPlayer().getName()))return;
                         var plain=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
                         String name=plain.serialize(event.line(1));
-                        if(name.equals("SignLateRemoved"))getServer().getScheduler().runTask(RealPaperHarness.this,()->{
-                            event.getBlock().setType(Material.AIR);getLogger().info("QA SIGN REMOVED "+name);
+                        if(plain.serialize(event.line(0)).equals("[FurnaceLink]"))name=plain.serialize(event.line(2));
+                        final String editedName=name;
+                        if(name.equals("SignLateRemoved")||name.equals("FurnaceRemoved"))getServer().getScheduler().runTask(RealPaperHarness.this,()->{
+                            event.getBlock().setType(Material.AIR);getLogger().info("QA SIGN REMOVED "+editedName);
                         });
-                        if(name.equals("SignLateTeleport"))getServer().getScheduler().runTask(RealPaperHarness.this,()->{
-                            var player=event.getPlayer();player.teleport(player.getLocation().add(16,0,0));getLogger().info("QA SIGN TELEPORTED "+name);
+                        if(name.equals("SignLateTeleport")||name.equals("FurnaceTeleport"))getServer().getScheduler().runTask(RealPaperHarness.this,()->{
+                            var player=event.getPlayer();player.teleport(player.getLocation().add(16,0,0));getLogger().info("QA SIGN TELEPORTED "+editedName);
                         });
                     }
                     @EventHandler(priority=EventPriority.MONITOR)
@@ -353,11 +355,17 @@ public final class RealPaperHarness extends JavaPlugin {
                         if(!Set.of("QAOwning","QAVisitor").contains(event.getPlayer().getName()))return;
                         var plain=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
                         String name=plain.serialize(event.line(1));
+                        if(plain.serialize(event.line(0)).equals("[FurnaceLink]")){
+                            String furnaceName=plain.serialize(event.line(2));
+                            if(furnaceName.equals("FurnaceVeto")){event.setCancelled(true);getLogger().info("QA LATE VETO "+furnaceName);}
+                            if(furnaceName.equals("FurnaceRewrite")){event.line(2,net.kyori.adventure.text.Component.text("ChangedByPlugin"));getLogger().info("QA LATE REWRITE "+furnaceName);}
+                            return;
+                        }
                         if(name.equals("SignLateVeto")){event.setCancelled(true);getLogger().info("QA LATE VETO "+name);}
                         if(name.equals("SignLateRewrite")){event.line(1,net.kyori.adventure.text.Component.text("ChangedByPlugin"));getLogger().info("QA LATE REWRITE "+name);}
                     }
                 },this);
-                getLogger().info("QA READY SIGN_CLIENT");return;
+                getLogger().info(phase.equals("furnace-sign-client")?"QA READY FURNACE_SIGN_CLIENT":"QA READY SIGN_CLIENT");return;
             }
 
             if(phase.equals("remainders")){remainderPhase(w,false);return;}

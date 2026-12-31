@@ -1,3 +1,27 @@
+# Test report — 1.0.0-alpha.29
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `648b8e1d84d6107d98ee93de6adaaba012022c52a4103ae913e5847d068055d4` (201,203 bytes); QA-only SHA-256 `41c9865b88b739f1bf180453293ed91f2a13cf5a0dbb1d033c7fad5fbdf38301`. Both byte-identical before and after the full qualification, also used in the dedicated sign probe.
+
+## Optional furnace sign configuration (reference issue #42)
+
+- **35 actual native Paper assertions passed**, across two clean server runs, with two native protocol clients and WorldGuard 7.0.22/WorldEdit 7.4.6. Correct wall sign configures one of INPUT/FUEL/OUTPUT for an explicitly owned adjacent group. Invalid role, nonblank fourth line, wrong adjacency, foreign group, disabled feature, protected use-only furnace, late cancellation, rewrite, removal and teleport all denied; another player could not replace owner grants.
+- The owner deposited two raw gold and one coal before granting all three roles via actual sign edits; exactly two virtual gold ingots and unpaid recipe counts retained. Removing the instruction sign preserved persistent grants; explicit command revoked output and a third smelt stayed physical. Clean restart retained exact grants, two virtual and one physical gold ingots and all three recipe uses. Actual owner extraction paid exactly three accumulated XP once, conserving all three ingots. This is native gold XP qualification with a normal shutdown, not proof for every recipe, abrupt crash, protection plugin or sign-edit race.
+- Initial probe failed a test-fixture deposit assertion because automation raced the fixture after grants; reordered pre-grant deposits and repeated the exact production and QA JARs successfully.
+
+## Actual tests
+
+- Clean Gradle build: **84 Unit/MockBukkit tests passed**, no failures, errors or skips.
+- **758 actual Paper assertions passed** (723 regression + 35 dedicated sign/restart), including 31 deliberate known-risk cross-file crash characterization assertions; these reproduce a hazard, not a crash-safe fix. Regression breakdown: 168 normal/native Paper, 71 two-client WorldGuard, 16 Silk Touch, 39 native permissions, 40 double chest, 22 sign/name-tag, 33 recipe/filter editor, 29 furnace with XP, 11 browse/search, 12 block protection, 27 feature/display lifecycle, 26 persistence fault, 14 recovery inspection, 19 Copper Golem lifecycle, 41 depot/restart/scale, 27 original migration, 34 paired migration, 16 native player migration, 31 player crash characterization, 15 lockdown, 12 recipe remainders, 4 filter conveyor, 5 blocked-crafter profile, 11 mixed two-client automation.
+- Mixed workload: 64 networks, 128 hoppers, six crafters, two native survival clients. Exact 14,336 iron ingots, 192 player diamonds and recipe stocks conserved; access revoke and blocked recipe resume verified. 101 tick samples per window: baseline p50/95/99 2.750/4.574/6.257 ms (mean 3.080); loaded 3.633/13.290/23.951 ms (mean 4.957); drained 2.301/9.229/11.846 ms (mean 3.478).
+- Serial scale: 128 networks and 256 hoppers; 16,384 items conserved. 101 recent positive tick samples: baseline p50/95/99 1.085/3.369/9.584 ms (mean 1.723); loaded 1.008/10.448/36.560 ms (mean 3.400). Normal 2,000 transfer micro-benchmark 25.29 ms including harness, run alongside independent suites (not directly comparable). Bounded isolated synthetic workloads, not a production player/TPS guarantee.
+- Serial 2,400 tick saturated crafter profile: 119,895 ms, server-main-thread allocations 110,480,800 B; explicit-GC whole-server heap 281,604,624 B before and 283,115,960 B after. Six exact saturated stocks retained and resumed once. The longer completed one-hour profile used Alpha.25; the separate five-hour hosted profile of Alpha.28 is in progress, not an Alpha.29 result.
+
+## Remaining release gates
+
+The actual independently persisted vanilla player/world and plugin snapshots remain a cross-file crash consistency hazard. Quarantine/login containment is not recovery. Historical production backups, v2 config cleanup, arbitrary third-party integrations, graphical clients and broad remaining GUI combinations, special/dynamic recipes, longer mixed multiplayer workloads, exhaustive original regressions and full cross-file crash reconciliation remain unqualified. Stable release not approved.
+
+---
+
 # Test report — 1.0.0-alpha.28
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `835ab1c3cbbe5847cc212df234da7960724493c845e59372ffe75719d5669289` (199,279 bytes). QA-only SHA-256: `ea865d1de8a8288780dbc2bc41194baab6ae8279dd29eb0d26222734d7b9e52b`. Both byte-identical before and after the full qualification.

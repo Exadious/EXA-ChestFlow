@@ -402,18 +402,32 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             try{if(link(p,b,kind,name)){e.setCancelled(true);if(getConfig().getBoolean("consume-name-tags",true)&&p.getGameMode()!=GameMode.CREATIVE)item.setAmount(item.getAmount()-1);}}catch(IllegalArgumentException x){p.sendMessage(x.getMessage());}return;
         }
     }
+    private record FurnaceSignRequest(Network network,FurnaceTransfers.Role role,String nameLine,String lastLine,Material targetType){}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
     public void sign(SignChangeEvent e){
         var plaintext=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
         if(e.line(0)==null||e.line(1)==null)return;
         String first=plaintext.serialize(e.line(0)),group=plaintext.serialize(e.line(1));
         Network.Kind kind=first.equalsIgnoreCase("[ChestLink]")?Network.Kind.CHEST:first.equalsIgnoreCase("[AutoCraft]")?Network.Kind.CRAFT:null;
-        if(kind==null)return;
+        boolean furnaceSign=first.equalsIgnoreCase("[FurnaceLink]");
+        if(kind==null&&!furnaceSign)return;
         Block sign=e.getBlock();if(!(sign.getBlockData() instanceof org.bukkit.block.data.type.WallSign facing))return;
         BlockFace direction=facing.getFacing();Material material=sign.getType();
         Block b=loadedRelative(sign,direction.getOppositeFace());if(b==null)return;
         Network.Node signNode=Network.Node.of(sign),targetNode=Network.Node.of(b);
         Player player=e.getPlayer();var side=e.getSide();long generation=settingsGeneration;
+        final FurnaceSignRequest furnaceRequest;
+        if(furnaceSign){
+            if(!ready||quarantined||e.line(2)==null||e.line(3)==null||!FurnaceTransfers.supported(b.getType()))return;
+            String name=plaintext.serialize(e.line(2)),last=plaintext.serialize(e.line(3));
+            FurnaceTransfers.Role role;
+            try{role=FurnaceTransfers.Role.valueOf(group.strip().toUpperCase(Locale.ROOT));}
+            catch(IllegalArgumentException ex){tell(player,"Use INPUT, FUEL or OUTPUT on line two.","Nutze INPUT, FUEL oder OUTPUT in Zeile zwei.");return;}
+            if(!last.isBlank()){tell(player,"Use the owned group name on line three and leave line four empty.","Nutze den eigenen Gruppennamen in Zeile drei und lasse Zeile vier frei.");return;}
+            Network targetGroup=catalog.find(player.getUniqueId(),Network.Kind.CHEST,name.strip());
+            if(targetGroup==null){notFound(player);return;}
+            furnaceRequest=new FurnaceSignRequest(targetGroup,role,name,last,b.getType());
+        }else furnaceRequest=null;
         // The native sign text is applied after SignChangeEvent. Re-read the
         // actual edited side next tick; a later listener can veto or rewrite
         // it, or move/remove the sign. Never link based on stale event text.
@@ -428,7 +442,15 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
                     ||!target.equals(loadedRelative(current,direction.getOppositeFace()))||!(current.getState() instanceof Sign currentSign))return;
             var text=currentSign.getSide(side);
             if(!first.equals(plaintext.serialize(text.line(0)))||!group.equals(plaintext.serialize(text.line(1))))return;
-            try{link(player,target,kind,group);}catch(IllegalArgumentException ex){player.sendMessage(ex.getMessage());}
+            if(furnaceRequest!=null){
+                // Bind the exact owned group seen when editing, not a later same-name group.
+                if(!furnaceRequest.nameLine().equals(plaintext.serialize(text.line(2)))
+                        ||!furnaceRequest.lastLine().equals(plaintext.serialize(text.line(3)))
+                        ||target.getType()!=furnaceRequest.targetType()
+                        ||catalog.groups.get(furnaceRequest.network().id)!=furnaceRequest.network()
+                        ||catalog.find(player.getUniqueId(),Network.Kind.CHEST,furnaceRequest.nameLine().strip())!=furnaceRequest.network())return;
+                configureFurnace(player,furnaceRequest.network(),target,furnaceRequest.role(),false);
+            }else try{link(player,target,kind,group);}catch(IllegalArgumentException ex){player.sendMessage(ex.getMessage());}
         });
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
