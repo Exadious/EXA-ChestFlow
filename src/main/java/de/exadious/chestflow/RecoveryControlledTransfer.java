@@ -58,7 +58,7 @@ final class RecoveryControlledTransfer {
         if(!RecoveryIntentJournal.Binding.validRelativePlayerPath(boundRelativePlayerPath))
             throw new IOException("Unqualified bounded canonical relative player-data path");
         guard.validate();
-        if(store.failed()||RecoveryIntentGate.pending(directory)||player.getPersistentDataContainer().has(probe))
+        if(store.failed()||RecoveryIntentGate.pending(directory)||RecoveryResolutionJournal.pending(directory)||player.getPersistentDataContainer().has(probe))
             throw new IOException("Existing uncertain state or save probe");
         oldStorageMarker=catalog.lastRecoveryTransaction();oldPlayerMarker=marker();
         RecoveryCompletionReceipt.requireMarker(directory,oldStorageMarker);

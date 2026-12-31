@@ -1,4 +1,54 @@
-# Test report — 1.0.0-alpha.33
+# Test report — 1.0.0-alpha.34
+
+Run: 2027-01-01 (CET). Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**, local Linux ext4. Exact distribution SHA-256: `42fb56dc1d18019f383694d9934cc6ccf9876553f3cb9e73d0fa981c306a5b85` (289,079 bytes); separate QA-only JAR SHA-256: `f433563cc2b82b8d366c1d54e660465cdfa1c1bfe7d7cb1a3a87c2c80d003165`.
+
+## Read-only exact detached recovery preview (reference issue #61)
+
+- **161 JUnit and 36 optional Python audit tests passed**, no nonpassing/skipped Java checks. New units exercise detached plan codecs, defensive copies, exact hash/identity/path constraints, unknown/torn/oversized frames, orphan/symlink evidence gate, separately typed receipt codec, challenge expiry and initial guard refusal. No production recovery-plan writer or application API is shipped.
+- **27 actual native Paper preview checks passed** with the exact production artifact on explicit stopped copies of actual Alpha.33 V2 controlled crashes and a legacy V1 copy. Actual prior-receipt storage-only preview aligns BEFORE and would need a virtual catalog rewrite; both-after aligns AFTER and would require no rewrite. Local startup lockdown refuses real native login; refused pre-login leaves preview eligible. Actual Bukkit RELOAD-event dispatch from a separate QA-only helper refuses, no-lockdown and legacy V1 refuse, an orphan malformed resolution witness forces quarantine even without dirty/original intent, and all selected participant/witness bytes remain unchanged on normal stop. No plan is staged. This independent historical-format cross-version proof will not be double-counted in the later full-suite total.
+- **23 ordinary native controlled-command and 6 additional live resolution-witness guard checks passed** with the exact production artifact. The latter uses a healthy actual survival owner deposit, then introduces a synthetic torn resolution witness into the isolated instance. An actual withdrawal refuses before any item move or new intent, exact selected player/catalog/receipt/dirty/resolution bytes are unchanged, subsequent remote access refuses, and normal stop preserves selected plugin witnesses.
+- Initial exploratory QA attempted the obsolete `reload confirm` command, which is not supported by this pinned Paper version. An additional separate forced hot plugin disable/enable probe reproduced a preexisting same-instance catalog duplicate-name load failure and plugin self-disable. This is not a supported maintenance route; a full server stop/start is required. Neither incomplete probe is counted. An independent draft fix for the lifecycle issue is not part of this artifact.
+- Full exact-distribution regression including 166 actual V2 executor crash matrix assertions, 18 actual prior-bound checks and 27 native preview checks on the new exact production artifact’s own V2 fixtures passed. No recovery mutation, automatic replay, unlock, power-loss or whole-world guarantee.
+
+## Exact distribution regression qualification
+
+The exact production and QA JARs remained byte-identical across full
+qualification. Passed: 168 normal/native Paper, 71 two-client WorldGuard,
+16 Silk Touch, 39 native permissions, 40 double chest, 22 sign/name-tag,
+33 recipe/filter editor, 29 furnace with XP, 35 furnace-sign/XP restart,
+34 overflow, 11 browse/search, 12 block protection, 27 feature/display
+lifecycle, 26 persistence fault, 14 recovery inspection, 19 Copper Golem
+lifecycle, 27 original migration, 34 paired migration, 16 native player
+migration, 144 native independent-save crash characterization and stopped-copy
+audit assertions (known mixed divergent outcomes deliberately reproduced),
+80 native player PDC/codec, 15 lockdown, 12 recipe remainders, 4 filter
+conveyor, 11 mixed two-client automation, 41 depot/restart/scale, 5 blocked
+crafter profile, 26 storage-marker schema/independent audit, 8 actual
+two-client controlled-transfer guard, 166 actual V2 executor crash matrix,
+18 actual prior-bound and 27 actual read-only preview assertions. **1,230
+full-suite + 29 separate focused actual native command/live-resolution
+guard checks = 1,259 isolated Paper QA assertions**, including independent
+read-only audit and deliberate divergent crash characterization. The separate
+historical preview cross-version 27 checks are not added to this total.
+Both exact JARs verified before and after the full run.
+
+- Mixed workload: 64 networks, 128 hoppers, six crafters, two native survival
+  clients. Exact 14,336 iron ingots, 192 player diamonds and recipe stocks
+  conserved; access revoke and blocked recipe resume verified. 101 tick
+  samples per window, baseline p50/95/99 2.873/4.681/7.993 ms (mean 3.298);
+  loaded 3.507/11.148/12.358 ms (mean 4.488); drained 2.128/4.534/5.528 ms (mean 2.543).
+- Serial scale: 128 networks and 256 hoppers; 16,384 items conserved.
+  101 recent positive tick samples, baseline p50/95/99 1.037/3.031/3.180 ms (mean 1.474);
+  loaded 1.029/17.778/51.581 ms (mean 4.704). Normal 2,000 transfer micro-benchmark
+  118.28 ms including harness, run alongside independent suites.
+  Bounded isolated synthetic workloads, not a production player/TPS guarantee.
+- Serial 2,400-tick saturated crafter profile: 119,892 ms; server-main-thread
+  allocations 110,639,160 B; explicit-GC whole-server heap 279,065,640 B
+  before and 280,638,472 B after. Six exact saturated stocks retained and
+  resumed once. The separate five-hour hosted exact Alpha.28 profile remained
+  in progress; not an Alpha.34 result.
+
+# Historical qualification — 1.0.0-alpha.33
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**, local Linux ext4. Exact distribution SHA-256: `6ddbbcb1b7da92c169afafb2f3a737077c9a1ed362a32d1ebfa56d93c07b0d32` (262,812 bytes); separate QA-only JAR SHA-256: `f433563cc2b82b8d366c1d54e660465cdfa1c1bfe7d7cb1a3a87c2c80d003165`.
 

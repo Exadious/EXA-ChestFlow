@@ -221,8 +221,23 @@ re-reads selected files for changes. It reports BEFORE, AFTER or UNKNOWN
 without changing anything. Unknown evidence stays quarantined. No automatic
 repair or whole-world guarantee. See [protocol and limitations](docs/RECOVERY_PROTOCOL.md).
 
-**Do not simply delete `state.running`, `transfer-intent.pending` or
-`transfer-completion.last`.** Shut down the server, back up the entire plugin
+**Alpha.34 read-only recovery preview:** On a fresh quarantined startup
+with `recovery.lockdown-player-logins: true`, no successful player join or
+online player, held exclusive process lock and the pinned local Linux ext4 /
+Paper 26.3-278 runtime, the local console may run
+`chestflow recovery preview`. Only exact bound V2 evidence qualifies; a
+server reload, missing or changed evidence, an existing resolution witness,
+or an unexpected persistence order returns UNKNOWN_RETAIN. The planner
+reconstructs the complete recorded before-catalog hash and proposes a
+detached exact virtual page matching the durable player file (BEFORE or
+AFTER). If both participants are already AFTER, no catalog rewrite would be
+required. A full server stop/start is required; forced hot plugin disable/enable is not supported. The isolated forced hot-cycle probe reproduced a catalog reload failure, so do not use that route. It never writes the plan, alters items, rewrites player data,
+replays or exits quarantine. An existing or unreadable
+`transfer-resolution.pending` forces quarantine even without the original
+intent or dirty marker; controlled transfers also refuse it.
+
+**Do not simply delete `state.running`, `transfer-intent.pending`,
+`transfer-completion.last` or `transfer-resolution.pending`.** Shut down the server, back up the entire plugin
 data directory and all relevant world and player data, then reconcile the
 last complete snapshot with physical and player inventories. Restore a
 consistent complete backup or reconcile manually offline; only when the

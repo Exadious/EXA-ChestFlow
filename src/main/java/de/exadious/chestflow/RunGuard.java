@@ -59,6 +59,8 @@ final class RunGuard implements AutoCloseable {
         started=false;
     }
 
+    boolean held(){return lock.isValid()&&channel.isOpen();}
+
     @Override public void close() throws IOException {
         try{lock.release();}finally{channel.close();}
     }

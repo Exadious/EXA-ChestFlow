@@ -141,8 +141,25 @@ Marker und gebundenen Dateiprüfsummen werden ausgewertet und die Dateien
 erneut gelesen. Ergebnis BEFORE, AFTER oder UNKNOWN. Keine Änderungen,
 keine Freigabe und keine automatische Wiederherstellung. [Protokoll und Grenzen](docs/RECOVERY_PROTOCOL.md).
 
-**`state.running`, `transfer-intent.pending` und `transfer-completion.last`
-nicht einfach löschen.** Server stoppen, Plugin-, Welt- und Spielerdaten samt
+**Alpha.34, Nur-Lese-Wiederherstellungsvorschau:** Bei einem echten Neustart
+in Quarantäne mit `recovery.lockdown-player-logins: true`, ohne erfolgreichen
+Spielerbeitritt oder angemeldeten Spieler, mit gehaltenem exklusivem Lock
+und unter Linux ext4/Paper 26.3-278 kann die lokale Konsole
+`chestflow recovery preview` ausführen. Nur exakt gebundene Journale im
+Format 2 sind zulässig; nach einem Reload oder bei geänderten/fehlenden
+Nachweisen, einem vorhandenen Wiederherstellungsjournal oder unerwarteter
+Speicherreihenfolge bleibt das Ergebnis UNKNOWN_RETAIN. Die Vorschau
+rekonstruiert den vollständigen ursprünglichen Katalog und schlägt eine
+davon abgeleitete virtuelle Lagerseite passend zur dauerhaft gespeicherten
+Spielerdatei vor (BEFORE oder AFTER). Sind beide Beteiligte bereits AFTER,
+wäre kein Umschreiben des Katalogs erforderlich. Ein vollständiger Serverstopp mit anschließendem Start ist erforderlich; ein erzwungenes Deaktivieren/Aktivieren des Plugins im laufenden Server ist nicht unterstützt und führte im isolierten Versuch zu einem Kataloglade-Fehler. Es werden weder ein Plan
+geschrieben noch Items oder Spielerdateien verändert, noch Quarantäne
+aufgehoben. Vorhandenes oder nicht lesbares `transfer-resolution.pending`
+erzwingt auch ohne ursprüngliches Transferjournal oder Dirty-Marker die
+Quarantäne und blockiert kontrollierte Transfers.
+
+**`state.running`, `transfer-intent.pending`, `transfer-completion.last` und
+`transfer-resolution.pending` nicht einfach löschen.** Server stoppen, Plugin-, Welt- und Spielerdaten samt
 Nachweisen vollständig sichern und offline abgleichen. Nur bei einem
 konsistenten vollständigen Datenstand den Server wieder starten. Bei
 Unsicherheit den Server ausgeschaltet lassen. Die Lock-Datei niemals

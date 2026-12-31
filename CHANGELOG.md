@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.34 (2027-01-01)
+
+- Add read-only local-console recovery preview for narrow bound V2 intents. Require a real quarantined STARTUP event, held exclusive lock, configured pre-login lockdown, no observed join/online players and the pinned Linux ext4/Paper runtime. Reconstruct the entire exact prior catalog and align the detached target to durable player inventory; both-after requires no catalog rewrite. No plan is written or applied.
+- Treat any existing or unreadable resolution witness as quarantine evidence even without the original transfer intent or dirty marker; controlled transfer preflight and its guard refuse it. Preserve all witnesses. No replay or automatic unlock.
+
 ## 1.0.0-alpha.33 (2027-01-01)
 
 - Bind the actually proved relative player-data path, exact before-file hashes and prior completion witness hash/absence in an immutable V2 intent; preserve V1 byte compatibility for diagnosis. Normal completion rechecks the exact bound previous witness.

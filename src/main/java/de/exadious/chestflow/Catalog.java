@@ -166,8 +166,10 @@ final class Catalog {
         }
         return true;
     }
-    String snapshot(){
-        YamlConfiguration y=new YamlConfiguration(); y.set("format",lastRecoveryTransaction==null?1:2);if(lastRecoveryTransaction!=null)y.set("last-recovery-transaction",lastRecoveryTransaction.toString());if(legacyFingerprint!=null)y.set("legacy-fingerprint",legacyFingerprint); y.createSection("networks"); y.createSection("trust"); y.createSection("parties");y.createSection("filter-groups");
+    String snapshot(){return snapshotWithRecoveryMarker(lastRecoveryTransaction);}
+    /** Detached resolution proof only; does not mutate the catalog marker. */
+    String snapshotWithRecoveryMarker(UUID marker){
+        YamlConfiguration y=new YamlConfiguration(); y.set("format",marker==null?1:2);if(marker!=null)y.set("last-recovery-transaction",marker.toString());if(legacyFingerprint!=null)y.set("legacy-fingerprint",legacyFingerprint); y.createSection("networks"); y.createSection("trust"); y.createSection("parties");y.createSection("filter-groups");
         for(Network n:groups.values()){
             String at="networks."+n.id+".";
             y.set(at+"owner",n.owner.toString());y.set(at+"kind",n.kind.name());y.set(at+"name",n.name);

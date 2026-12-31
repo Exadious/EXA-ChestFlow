@@ -29,6 +29,9 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     private boolean quarantined,controlledTransferActive;
     // Published only on the server thread; pre-login may execute asynchronously.
     private volatile boolean quarantineLoginLockdown;
+    // The preview is read-only, but eligibility models the future narrow
+    // maintenance gate. Reloaded plugins and any observed join disqualify it.
+    private boolean recoveryStartupCandidate,recoveryStartupConfirmed,recoveryJoinObserved;
     private Path data;
     private NamespacedKey silk;
     private boolean ready,dirty;
@@ -83,6 +86,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
 
     @Override public void onEnable(){
+        recoveryStartupCandidate=false;recoveryStartupConfirmed=false;recoveryJoinObserved=false;
         saveDefaultConfig();
         data=getDataFolder().toPath().resolve("state.yml");
         silk=new NamespacedKey(this,"network-id");
@@ -93,11 +97,16 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             PluginCommand cmd=Objects.requireNonNull(getCommand(c));cmd.setExecutor(this);cmd.setTabCompleter(this);
         }
         configureLegacyAliases();
+        boolean interrupted=Files.isRegularFile(data.getParent().resolve("state.running"),LinkOption.NOFOLLOW_LINKS);
         try{quarantined=!runGuard.begin();}
         catch(Exception e){quarantined=true;getLogger().log(Level.SEVERE,"Unable to record active state session; entering quarantine.",e);}
         if(RecoveryIntentGate.pending(data.getParent())){
             quarantined=true;
             getLogger().severe("ChestFlow recovery: pending or unreadable transfer intent; preserve it and both participant records. No automatic replay.");
+        }
+        if(RecoveryResolutionJournal.pending(data.getParent())){
+            quarantined=true;
+            getLogger().severe("ChestFlow recovery: existing or unreadable resolution evidence; preserve it unchanged. No resolution replay.");
         }
         try{RecoveryCompletionReceipt.requireMarker(data.getParent(),catalog.lastRecoveryTransaction());}
         catch(Exception e){
@@ -107,6 +116,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(quarantined){
             getLogger().severe("ChestFlow quarantine: prior run was not confirmed clean or marker could not be written. Known linked inventories are blocked. Back up and reconcile plugin, world and player inventories offline before removing state.running.");
             activateQuarantineLoginLockdown();
+            recoveryStartupCandidate=interrupted&&quarantineLoginLockdown&&Bukkit.getOnlinePlayers().isEmpty();
             if(quarantineLoginLockdown)getServer().getScheduler().runTask(this,this::disconnectQuarantinedPlayers);
             return;
         }
@@ -133,7 +143,8 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         }
     }
     @Override public void onDisable(){
-        boolean clean=ready&&!quarantined&&!RecoveryIntentGate.pending(getDataFolder().toPath());
+        recoveryStartupCandidate=false;recoveryStartupConfirmed=false;
+        boolean clean=ready&&!quarantined&&!RecoveryIntentGate.pending(getDataFolder().toPath())&&!RecoveryResolutionJournal.pending(getDataFolder().toPath());
         ready=false;
         try{
             closeChestFlowViews();
@@ -197,7 +208,33 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     @EventHandler(priority=EventPriority.HIGHEST)
     public void quarantineJoin(PlayerJoinEvent event){
         // Covers a login that passed pre-login just before a runtime fault.
+        if(quarantined)recoveryJoinObserved=true;
         if(quarantineLoginLockdown)event.getPlayer().kick(QUARANTINE_LOGIN_MESSAGE,PlayerKickEvent.Cause.PLUGIN);
+    }
+    @EventHandler(priority=EventPriority.MONITOR)
+    public void recoveryServerLoad(org.bukkit.event.server.ServerLoadEvent event){
+        recoveryStartupConfirmed=event.getType()==org.bukkit.event.server.ServerLoadEvent.LoadType.STARTUP
+                &&recoveryStartupCandidate&&!recoveryJoinObserved&&Bukkit.getOnlinePlayers().isEmpty();
+    }
+    private void requireRecoveryPreview()throws java.io.IOException{
+        if(!Bukkit.isPrimaryThread()||!quarantined||ready||store!=null||runGuard==null||!runGuard.held()
+                ||!recoveryStartupConfirmed||recoveryJoinObserved||!quarantineLoginLockdown||!Bukkit.getOnlinePlayers().isEmpty()
+                ||!System.getProperty("os.name","").equalsIgnoreCase("Linux")||!Bukkit.getMinecraftVersion().equals("26.3")
+                ||!Bukkit.getVersion().startsWith("26.3-278-"))
+            throw new java.io.IOException("Unqualified maintenance context");
+    }
+    private void recoveryPreview(CommandSender sender,String[] args){
+        sender.sendMessage("ChestFlow recovery preview: READ ONLY; no recovery write, no replay, no unlock.");
+        if(args.length!=2){sender.sendMessage("Usage: chestflow recovery preview");return;}
+        try{
+            var preview=RecoveryResolutionPreview.capture(Path.of("").toRealPath(),data,this::requireRecoveryPreview);
+            var plan=preview.plan();
+            sender.sendMessage("Qualified narrow preview: transaction="+plan.transaction()+"; alignment="+plan.alignment()+"; catalog rewrite would be required="+!plan.originalCatalogSha256().equals(plan.targetCatalogSha256())+".");
+            sender.sendMessage("The selected player file would not be changed. No recovery action is implemented by this preview.");
+            sender.sendMessage("Keep the server offline, preserve a stopped-server backup, and reconcile unrelated world/player/physical contents separately.");
+        }catch(Exception invalid){
+            sender.sendMessage("Recovery preview: UNKNOWN_RETAIN; maintenance context or exact bound evidence is not qualified. No files written.");
+        }
     }
     private void invalidateDeferredWork(){
         settingsGeneration++;
@@ -1851,7 +1888,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         // An external stale or torn witness is evidence of uncertainty, not
         // merely an invalid command. Freeze even if the server is already live.
         try{
-            if(RecoveryIntentGate.pending(data.getParent()))throw new java.io.IOException("Pending controlled transfer evidence");
+            if(RecoveryIntentGate.pending(data.getParent())||RecoveryResolutionJournal.pending(data.getParent()))throw new java.io.IOException("Pending controlled transfer or resolution evidence");
             RecoveryCompletionReceipt.requireMarker(data.getParent(),catalog.lastRecoveryTransaction());
         }catch(Exception e){persistenceQuarantine(e);quarantineMessage(p);return;}
         RecoveryControlledTransfer operation;
@@ -1864,7 +1901,8 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             RecoveryControlledTransfer.Guard guard=()->{
                 boolean phase=controlledTransferActive?!ready&&quarantined:ready&&!quarantined;
                 InventoryView view=p.getOpenInventory();
-                if(!phase||!isEnabled()||runGuard==null||store==null||store.failed()||generation!=settingsGeneration
+                if(!phase||!isEnabled()||runGuard==null||!runGuard.held()||store==null||store.failed()||generation!=settingsGeneration
+                        ||RecoveryResolutionJournal.pending(data.getParent())
                         ||!getConfig().getBoolean("recovery.experimental-controlled-transfer",false)||!p.hasPermission("chestflow.experimental.transfer")
                         ||!p.isOnline()||p.isDead()||p.getGameMode()!=GameMode.SURVIVAL||p.isInsideVehicle()||p.isSleeping()
                         ||Bukkit.getOnlinePlayers().size()!=1||!worldAllowed(p.getWorld())||!enabled(Network.Kind.CHEST)
@@ -1908,6 +1946,10 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(cmd.getName().equals("chestflow")&&args.length>0&&args[0].equalsIgnoreCase("recovery")){
             if(sender!=Bukkit.getConsoleSender()){denied(sender);return true;}
             if(!quarantined){sender.sendMessage("Recovery inspection is available only in quarantine.");return true;}
+            if(args.length>=2&&args[1].equalsIgnoreCase("preview")){
+                recoveryPreview(sender,args);
+                return true;
+            }
             if(args.length>=2&&args[1].equalsIgnoreCase("classify")){
                 try{
                     String[] words=CommandWords.quoted(args);
@@ -1918,6 +1960,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             }
             RecoveryInspection.report(sender,catalog,store==null,args);
             if(RecoveryIntentGate.pending(data.getParent())) RecoveryInspection.reportIntent(sender,data.getParent());
+            if(RecoveryResolutionJournal.pending(data.getParent()))sender.sendMessage("Resolution evidence present or unreadable; preserve it unchanged. No resolution replay.");
             RecoveryInspection.reportCompletion(sender,data.getParent(),catalog.lastRecoveryTransaction());
             return true;
         }

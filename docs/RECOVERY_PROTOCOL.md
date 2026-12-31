@@ -201,3 +201,35 @@ activity, exact entire-catalog preservation, and an independent durable
 resolution intent before any state mutation. Ordinary GUI/hopper/world
 transfers, Windows, other Paper versions/filesystems and actual power
 loss remain unqualified.
+
+
+## Alpha.34 detached resolution preview (read-only)
+
+The local console command `chestflow recovery preview` is separate from
+classification. A genuine interrupted startup and Paper's STARTUP event
+must be observed with the exclusive lock still held, configured login
+lockdown active, no successful join and no online players. Reload is not
+a fresh startup. The runtime remains pinned Linux ext4/Paper 26.3-278.
+Canonical no-symlink paths and every bounded selected raw file are checked
+and re-read. V1 is never eligible for a plan. Exact V2 evidence must match
+the recorded whole prior catalog when reconstructed independently with the
+prior typed page and marker; unrelated catalog changes refuse. The exact
+bound previous receipt and raw BEFORE player hash are rechecked. Only
+expected storage-first ordering and a fully qualified both-after state
+are eligible. The detached desired page aligns to the durable player,
+without writing that file. Both-after is byte-identical to current catalog.
+The local console reports a possible alignment/rewrite need, not a
+confirmation command or permission to apply. Internal bounded plan and
+receipt codecs represent distinct evidence, not an ordinary completion
+witness; there is no plan-file writer or recovery execution path.
+
+Any existing or unreadable `transfer-resolution.pending` is now handled
+as a fail-closed startup quarantine witness, even if ordinary intent and
+dirty marker were absent. Normal controlled transfer refuses the unexpected
+resolution witness before starting and during its guard. The original
+normal completion receipt gate remains unchanged. Do not remove any
+witness or use the preview to justify continued access. Before any future
+mutation, explicit stopped backup/maintenance confirmation, full
+independent durable execution and repeated crash/restart qualification
+remain mandatory. Whole-world/ordinary GUI/automation/power-loss safety
+is not established.
