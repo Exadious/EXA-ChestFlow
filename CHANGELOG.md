@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.20 (2026-12-31)
+
+- Extend party menu with paginated party/invitation lists, explicit owner/member detail screens, member and pending invite management, all/selected scope control and selected chest/crafting network access (reference issues #24/#35).
+- Guard deferred party actions by current view, role, permission, scope and displayed state; normal left-click only, stale selections refresh and unauthorized active storage views close without removing independent grants.
+- Add native multiplayer party and built-in dried-kelp recipe regressions (reference issue #20).
+
 ## 1.0.0-alpha.19 (2026-12-31)
 
 - Add dedicated owner management inventory and paginated direct member controls (issue #38); local empty-hand sneak-right-click or remote manage command. Storage page and AutoCraft recipe entry points retained.

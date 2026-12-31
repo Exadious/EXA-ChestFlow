@@ -1,3 +1,30 @@
+# Test report — 1.0.0-alpha.20
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `21fb0d29ac78f8f2550227c82b2c4628e56fd33c1ad116f895f66b86859257f3` (181,288 bytes).
+
+## Verified issue work
+
+- Reference #24: paginated party list, explicit invited/owner/member views and owner controls for invitations, cancellation, members, all/selected scope and selected own chest/AutoCraft IDs. Actual native two-client test accepts an invitation, rejects shift-click acceptance, preserves accepted membership on a stale cancellation icon, switches to an empty selected scope, grants one chest without granting another, closes unauthorized views on revocation and preserves independent direct membership. A selected crafting network appears in the authorized member's actual browse menu; its recipe editor remains owner-only. Switching to all restores owner-wide access, leaving revokes it, and owner can cancel pending invitations. Non-owner mutations refused.
+- Reference #35: independent named party creation by command and actual owner/member management without the historical anvil text-entry dependency; party creation/deletion remain command-based. Deferred actions revalidate current view, role, owner, permissions, scope and rendered state; ordinary left-click only. MockBukkit covers 47 owned parties across two pages, denied acceptance after permission loss, stale invite icon, foreign network exclusion, changed network permission and member leave.
+- Reference #20: actual built-in Paper dried-kelp block recipe (9 items) through scheduled linked AutoCraft. Eight ingredients remain intact; a full output hopper retains all nine; clearing output produces exactly one block and consumes exactly nine. No production recipe-specific workaround needed.
+
+## Actual tests
+
+- Clean Gradle build: **77 JUnit/MockBukkit tests passed**, no failures, errors or skips.
+- **71 actual native two-client/WorldGuard assertions** (20 added), **12 block protection** and **16 Silk Touch/client protection** assertions, all exit zero. The native client is a protocol test, not a graphical renderer.
+- **27 feature/display lifecycle**, **22 persistence-failure**, **19 Copper Golem lifecycle** assertions repeated, all passed.
+- **41 depot/restart/scale assertions** (25/4/12), 128 networks and 256 hoppers; 16,384 items conserved without starvation. 101 recent positive tick samples per window: baseline p50/95/99 1.080/3.373/4.910 ms, average 1.586 ms; loaded 0.856/4.589/13.357 ms, average 1.919 ms. Synthetic isolated workload, not production TPS qualification.
+- **165 normal actual Paper assertions** across thirteen starts (8/6/13/4/14/7/15/16/10/12/16/19/25; four new kelp assertions), including exact abrupt-stop/quarantine checksum comparison; 2,000 transfer micro-benchmark 29.77 ms including harness. **27 migration/restart assertions**, all passed.
+- Total **400 actual Paper assertions** and **77 unit/MockBukkit tests**; exact production/QA JAR digests unchanged across the full regression run. All disposable test worlds; no production data.
+
+## Remaining release gates
+
+Physical double-chest linking remains deliberately unsupported. Full graphical clients and broad GUI paths, remote/menu permission parity and exhaustive permission tests, direct CraftBook and arbitrary third-party integrations, every historical migration backup, special/dynamic recipes, large mixed-player load/memory profiling, full original issue parity, upstream Paper platform dependency advisories and whole-world save/crash atomicity remain open.
+
+**Decision:** alpha/pre-release only. Test in backed-up isolated worlds. Never install the QA JAR on a live server. Hosted CI must be checked after publication.
+
+---
+
 # Test report — 1.0.0-alpha.19
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `aa4898aa8be3ba8d167d7f77ca1d321cd1c1d71015888d2393bc6a64e8469e7e` (175,366 bytes).

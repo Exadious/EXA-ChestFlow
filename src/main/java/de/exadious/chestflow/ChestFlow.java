@@ -64,11 +64,14 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     private final Map<Network.Node,UUID> displays=new HashMap<>();
     private final Map<Network.Node,Long> displayDue=new HashMap<>();
     private boolean rebuild=true;
-    enum MenuType { HUB, RECIPE, FILTER, PARTY, PAGES, MANAGE, MEMBERS }
+    enum MenuType { HUB, RECIPE, FILTER, PARTY, PARTY_DETAIL, PARTY_MEMBERS, PARTY_NETWORKS, PAGES, MANAGE, MEMBERS }
+    enum PartyRole { NONE, INVITED, MEMBER, OWNER }
     static final class Editor implements InventoryHolder {
         final MenuType type;final UUID player,network;final Network.Kind kind;Inventory inv;
         final Map<Integer,UUID> entries=new HashMap<>(); int page; String query="";
         final Set<UUID> listedMembers=new HashSet<>(); boolean wasPublic,remoteManagement;
+        UUID partyId; Party.Scope partyScope; PartyRole partyRole;
+        final Map<UUID,PartyRole> partyRoles=new HashMap<>(); final Set<UUID> selectedNetworks=new HashSet<>();
         Network.Node filterNode; String filterToken; final Filters.Rule[] filterRules=new Filters.Rule[8];
         Editor(MenuType t,Player p,Network n,Network.Kind k){type=t;player=p.getUniqueId();network=n==null?null:n.id;kind=k;}
         @Override public Inventory getInventory(){return inv;}
@@ -616,16 +619,184 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             }catch(IllegalArgumentException ex){p.closeInventory();p.sendMessage("ChestFlow: "+ex.getMessage());}
         });
     }
-    private void partyHub(Player p){
+    private PartyRole partyRole(Party party,UUID player){
+        if(party==null)return PartyRole.NONE;
+        if(party.owner.equals(player))return PartyRole.OWNER;
+        if(party.members.contains(player))return PartyRole.MEMBER;
+        return party.invites.contains(player)?PartyRole.INVITED:PartyRole.NONE;
+    }
+    private boolean partyPermitted(Player p){return ready&&!quarantined&&p.hasPermission("chestflow.party");}
+    private String localName(UUID id){
+        Player online=Bukkit.getPlayer(id);if(online!=null)return online.getName();
+        String name=Bukkit.getOfflinePlayer(id).getName();return name==null?id.toString():name;
+    }
+    private String scopeLabel(Party party){return party.scope==Party.Scope.ALL?menuText("all networks","alle Netzwerke"):party.networks.size()+menuText(" selected"," ausgewählt");}
+    private int pageStart(Editor h,int page,int size){
+        h.page=Math.max(0,Math.min(page,Math.max(0,(size-1)/45)));return h.page*45;
+    }
+    private void partyNavigation(Editor h,int size,String middle){
+        if(h.page>0)h.inv.setItem(45,icon(Material.ARROW,menuText("Previous page","Vorherige Seite")));
+        h.inv.setItem(49,icon(Material.BARRIER,middle+" ("+(h.page+1)+")"));
+        if((h.page+1)*45<size)h.inv.setItem(53,icon(Material.ARROW,menuText("Next page","Nächste Seite")));
+    }
+    private void partyHub(Player p){partyHub(p,0);}
+    private void partyHub(Player p,int page){
+        if(!partyPermitted(p)){denied(p);return;}
         Editor h=new Editor(MenuType.PARTY,p,null,null);
-        h.inv=Bukkit.createInventory(h,54,Component.text("ChestFlow | Parties"));
-        int i=0;for(Party party:catalog.parties.values()){
-            boolean owner=party.owner.equals(p.getUniqueId()),member=party.members.contains(p.getUniqueId()),invite=party.invites.contains(p.getUniqueId());
-            if(!owner&&!member&&!invite)continue;
-            if(i>=54)break;
-            h.entries.put(i,party.id);h.inv.setItem(i++,icon(invite?Material.PAPER:Material.PLAYER_HEAD,(invite?"Accept invitation: ":owner?"Owned: ":"Member: ")+party.name+" ["+(party.scope==Party.Scope.ALL?"all":party.networks.size()+" selected")+"]"));
+        h.inv=Bukkit.createInventory(h,54,Component.text(menuText("ChestFlow | Parties","ChestFlow | Gruppen")));
+        UUID me=p.getUniqueId();
+        List<Party> parties=catalog.parties.values().stream().filter(party->partyRole(party,me)!=PartyRole.NONE)
+                .sorted(java.util.Comparator.comparing((Party party)->partyRole(party,me)!=PartyRole.INVITED)
+                        .thenComparing(party->party.name,String.CASE_INSENSITIVE_ORDER).thenComparing(party->party.id)).toList();
+        int slot=0;
+        for(int i=pageStart(h,page,parties.size());i<Math.min(parties.size(),(h.page+1)*45);i++){
+            Party party=parties.get(i);PartyRole role=partyRole(party,me);h.entries.put(slot,party.id);h.partyRoles.put(party.id,role);
+            String label=switch(role){
+                case INVITED -> menuText("Accept invitation: ","Einladung annehmen: ");
+                case OWNER -> menuText("Manage: ","Verwalten: ");
+                default -> menuText("Member: ","Mitglied: ");
+            };
+            h.inv.setItem(slot++,icon(role==PartyRole.INVITED?Material.PAPER:Material.PLAYER_HEAD,label+localName(party.owner)+": "+party.name+" ["+scopeLabel(party)+"]"));
         }
-        p.openInventory(h.inv);
+        partyNavigation(h,parties.size(),menuText("Close","Schließen"));p.openInventory(h.inv);
+    }
+    private Editor partyEditor(Player p,Party party,MenuType type,int size,String title){
+        Editor h=new Editor(type,p,null,null);h.partyId=party.id;h.partyRole=partyRole(party,p.getUniqueId());h.partyScope=party.scope;
+        h.inv=Bukkit.createInventory(h,size,Component.text(title+party.name));return h;
+    }
+    private boolean partyOwner(Player p,Party party){
+        return partyPermitted(p)&&party!=null&&catalog.parties.get(party.id)==party&&party.owner.equals(p.getUniqueId());
+    }
+    private void partyDetail(Player p,Party party){
+        PartyRole role=partyRole(party,p.getUniqueId());
+        if(!partyPermitted(p)||party==null||catalog.parties.get(party.id)!=party||(role!=PartyRole.OWNER&&role!=PartyRole.MEMBER)){denied(p);return;}
+        Editor h=partyEditor(p,party,MenuType.PARTY_DETAIL,27,menuText("Party | ","Gruppe | "));
+        if(role==PartyRole.OWNER){
+            h.inv.setItem(10,icon(Material.PLAYER_HEAD,menuText("Members and invitations: ","Mitglieder und Einladungen: ")+party.members.size()+" / "+party.invites.size()));
+            h.inv.setItem(12,icon(party.scope==Party.Scope.ALL?Material.LIME_DYE:Material.GRAY_DYE,party.scope==Party.Scope.ALL?
+                    menuText("All networks - switch to selected","Alle Netzwerke - auf Auswahl wechseln"):
+                    menuText("Selected networks - switch to all","Ausgewählte Netzwerke - auf alle wechseln")));
+            if(party.scope==Party.Scope.SELECTED)h.inv.setItem(16,icon(Material.CHEST,menuText("Selected networks: ","Ausgewählte Netzwerke: ")+party.networks.size()));
+        }else{
+            h.inv.setItem(12,icon(Material.PAPER,menuText("Scope: ","Freigabe: ")+scopeLabel(party)));
+            h.inv.setItem(22,icon(Material.RED_DYE,menuText("Leave party","Gruppe verlassen")));
+        }
+        h.inv.setItem(26,icon(Material.BARRIER,menuText("Back","Zurück")));p.openInventory(h.inv);
+    }
+    private void partyMembers(Player p,Party party,int page){
+        if(!partyOwner(p,party)){denied(p);return;}
+        Editor h=partyEditor(p,party,MenuType.PARTY_MEMBERS,54,menuText("Party members | ","Gruppenmitglieder | "));
+        Set<UUID> candidates=new HashSet<>(party.members);candidates.addAll(party.invites);
+        for(Player candidate:Bukkit.getOnlinePlayers())candidates.add(candidate.getUniqueId());
+        candidates.remove(party.owner);
+        Map<UUID,String> names=new HashMap<>();for(UUID id:candidates)names.put(id,localName(id));
+        List<UUID> ids=candidates.stream().sorted(java.util.Comparator.comparing((UUID id)->partyRole(party,id)==PartyRole.NONE)
+                .thenComparing(id->names.get(id),String.CASE_INSENSITIVE_ORDER).thenComparing(UUID::toString)).toList();
+        int slot=0;
+        for(int i=pageStart(h,page,ids.size());i<Math.min(ids.size(),(h.page+1)*45);i++){
+            UUID id=ids.get(i);PartyRole role=partyRole(party,id);h.entries.put(slot,id);h.partyRoles.put(id,role);
+            String action=switch(role){
+                case MEMBER -> menuText("Remove member","Mitglied entfernen");
+                case INVITED -> menuText("Cancel invitation","Einladung zurückziehen");
+                default -> menuText("Invite player","Spieler einladen");
+            };
+            h.inv.setItem(slot++,icon(role==PartyRole.MEMBER?Material.LIME_DYE:role==PartyRole.INVITED?Material.PAPER:Material.GRAY_DYE,names.get(id)+" - "+action));
+        }
+        partyNavigation(h,ids.size(),menuText("Back","Zurück"));p.openInventory(h.inv);
+    }
+    private void partyNetworks(Player p,Party party,int page){
+        if(!partyOwner(p,party)||party.scope!=Party.Scope.SELECTED){denied(p);return;}
+        Editor h=partyEditor(p,party,MenuType.PARTY_NETWORKS,54,menuText("Party networks | ","Gruppennetzwerke | "));
+        h.selectedNetworks.addAll(party.networks);
+        List<Network> groups=catalog.groups.values().stream().filter(n->n.owner.equals(party.owner)&&allowed(p,n.kind,"members"))
+                .sorted(java.util.Comparator.comparing((Network n)->!party.networks.contains(n.id)).thenComparing(n->n.kind)
+                        .thenComparing(n->n.name,String.CASE_INSENSITIVE_ORDER).thenComparing(n->n.id)).toList();
+        int slot=0;
+        for(int i=pageStart(h,page,groups.size());i<Math.min(groups.size(),(h.page+1)*45);i++){
+            Network n=groups.get(i);boolean selected=h.selectedNetworks.contains(n.id);h.entries.put(slot,n.id);
+            String kind=n.kind==Network.Kind.CHEST?menuText("Chest: ","Truhe: "):menuText("Craft: ","Werkbank: ");
+            h.inv.setItem(slot++,icon(selected?Material.LIME_DYE:Material.GRAY_DYE,kind+n.name+" - "+(selected?menuText("Revoke","Entziehen"):menuText("Grant","Freigeben"))));
+        }
+        partyNavigation(h,groups.size(),menuText("Back","Zurück"));p.openInventory(h.inv);
+    }
+    private boolean partyMenu(MenuType type){
+        return type==MenuType.PARTY||type==MenuType.PARTY_DETAIL||type==MenuType.PARTY_MEMBERS||type==MenuType.PARTY_NETWORKS;
+    }
+    private void closeInvalidPartyEditors(){
+        for(Player p:Bukkit.getOnlinePlayers()){
+            Inventory top=p.getOpenInventory().getTopInventory();
+            if(top==null||!(top.getHolder() instanceof Editor ed)||!partyMenu(ed.type))continue;
+            Party party=catalog.parties.get(ed.partyId);
+            if(!partyPermitted(p)||(ed.type!=MenuType.PARTY&&partyRole(party,p.getUniqueId())!=ed.partyRole)
+                    ||(ed.type==MenuType.PARTY_NETWORKS&&(party==null||party.scope!=Party.Scope.SELECTED)))p.closeInventory();
+        }
+    }
+    private void partyChanged(Party party){
+        for(Network n:catalog.groups.values())if(n.owner.equals(party.owner))closeRevoked(n);
+        closeInvalidPartyEditors();structural();
+    }
+    private void partyClick(Player p,Editor ed,int slot,InventoryClickEvent e){
+        if(e.getClick()!=ClickType.LEFT)return;
+        laterView(p,()->{
+            if(p.getOpenInventory().getTopInventory()!=ed.inv)return;
+            if(!partyPermitted(p)){p.closeInventory();return;}
+            UUID me=p.getUniqueId();
+            try{
+                if(ed.type==MenuType.PARTY){
+                    if(slot==45&&ed.page>0){partyHub(p,ed.page-1);return;}
+                    if(slot==49){p.closeInventory();return;}
+                    if(slot==53&&!InventoryOps.empty(ed.inv.getItem(53))){partyHub(p,ed.page+1);return;}
+                    UUID id=ed.entries.get(slot);if(id==null)return;
+                    Party party=catalog.parties.get(id);PartyRole role=partyRole(party,me);
+                    if(role!=ed.partyRoles.get(id)){partyHub(p,ed.page);return;}
+                    if(role==PartyRole.INVITED){party.invites.remove(me);party.members.add(me);partyChanged(party);partyHub(p,ed.page);}
+                    else if(role==PartyRole.OWNER||role==PartyRole.MEMBER)partyDetail(p,party);
+                    return;
+                }
+                Party party=catalog.parties.get(ed.partyId);
+                PartyRole role=partyRole(party,me);
+                if(role!=ed.partyRole||party==null){p.closeInventory();return;}
+                if(ed.type==MenuType.PARTY_DETAIL){
+                    if(slot==26){partyHub(p);return;}
+                    if(role==PartyRole.MEMBER){
+                        if(slot==22){party.members.remove(me);partyChanged(party);partyHub(p);}
+                        return;
+                    }
+                    if(!partyOwner(p,party)){p.closeInventory();return;}
+                    if(slot==10)partyMembers(p,party,0);
+                    else if(slot==12){
+                        if(party.scope==ed.partyScope){
+                            party.scope=party.scope==Party.Scope.ALL?Party.Scope.SELECTED:Party.Scope.ALL;partyChanged(party);
+                        }
+                        partyDetail(p,party);
+                    }else if(slot==16&&ed.partyScope==Party.Scope.SELECTED){
+                        if(party.scope==Party.Scope.SELECTED)partyNetworks(p,party,0);else partyDetail(p,party);
+                    }
+                    return;
+                }
+                if(!partyOwner(p,party)){p.closeInventory();return;}
+                if(slot==49){partyDetail(p,party);return;}
+                int page=slot==45&&ed.page>0?ed.page-1:slot==53&&!InventoryOps.empty(ed.inv.getItem(53))?ed.page+1:-1;
+                if(ed.type==MenuType.PARTY_NETWORKS&&party.scope!=Party.Scope.SELECTED){partyDetail(p,party);return;}
+                if(page>=0){if(ed.type==MenuType.PARTY_MEMBERS)partyMembers(p,party,page);else partyNetworks(p,party,page);return;}
+                UUID id=ed.entries.get(slot);if(id==null)return;
+                if(ed.type==MenuType.PARTY_MEMBERS){
+                    PartyRole shown=ed.partyRoles.get(id),current=partyRole(party,id);
+                    if(shown==current&&current!=PartyRole.OWNER){
+                        if(current==PartyRole.MEMBER){party.members.remove(id);party.invites.remove(id);partyChanged(party);}
+                        else if(current==PartyRole.INVITED){party.invites.remove(id);partyChanged(party);}
+                        else if(Bukkit.getPlayer(id)!=null){party.invites.add(id);partyChanged(party);}
+                    }
+                    partyMembers(p,party,ed.page);
+                }else if(ed.type==MenuType.PARTY_NETWORKS){
+                    Network n=catalog.groups.get(id);boolean shown=ed.selectedNetworks.contains(id);
+                    if(n!=null&&n.owner.equals(party.owner)&&allowed(p,n.kind,"members")&&party.networks.contains(id)==shown){
+                        catalog.partyGrant(party,n,!shown);partyChanged(party);
+                    }
+                    partyNetworks(p,party,ed.page);
+                }
+            }catch(IllegalArgumentException ex){p.closeInventory();p.sendMessage("ChestFlow: "+ex.getMessage());}
+        });
     }
     private void partyCommand(Player p,String[] a){
         if(!p.hasPermission("chestflow.party")){denied(p);return;}
@@ -639,8 +810,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
                 Party party=catalog.party(me,CommandWords.join(a,2,a.length-1));
                 if(party==null)throw new IllegalArgumentException("Party not found");
                 party.scope=Party.Scope.valueOf(a[a.length-1].toUpperCase(Locale.ROOT));
-                for(Network n:catalog.groups.values())if(n.owner.equals(me))closeRevoked(n);
-                structural();tell(p,"Party scope updated.","Gruppenfreigabe aktualisiert.");return;
+                partyChanged(party);tell(p,"Party scope updated.","Gruppenfreigabe aktualisiert.");return;
             }
             if(sub.equals("grant")||sub.equals("revoke")){
                 int arrow=-1;for(int i=2;i<a.length;i++)if(a[i].equals("->")){if(arrow>=0)throw new IllegalArgumentException("Only one arrow allowed");arrow=i;}
@@ -649,7 +819,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
                 Network.Kind kind=Network.Kind.valueOf(a[arrow+1].toUpperCase(Locale.ROOT));
                 Network n=resolve(p,kind,CommandWords.join(a,arrow+2,a.length));
                 if(party==null||n==null||!n.owner.equals(me)||!allowed(p,n.kind,"members")){denied(p);return;}
-                catalog.partyGrant(party,n,sub.equals("grant"));closeRevoked(n);structural();tell(p,"Party network access updated.","Netzwerkfreigabe der Gruppe aktualisiert.");return;
+                catalog.partyGrant(party,n,sub.equals("grant"));partyChanged(party);tell(p,"Party network access updated.","Netzwerkfreigabe der Gruppe aktualisiert.");return;
             }
             if(sub.equals("show")){
                 Party party=catalog.party(me,CommandWords.join(a,2,a.length));
@@ -679,7 +849,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
                 if(party==null)throw new IllegalArgumentException("Party not found");
                 catalog.parties.remove(party.id);
             }else return;
-            for(Network n:catalog.groups.values())closeRevoked(n);structural();tell(p,"Party updated.","Gruppe aktualisiert.");
+            for(Network n:catalog.groups.values())closeRevoked(n);closeInvalidPartyEditors();structural();tell(p,"Party updated.","Gruppe aktualisiert.");
         }catch(IllegalArgumentException ex){p.sendMessage(ex.getMessage());}
     }
     private ItemStack icon(Material type,String name){ItemStack item=new ItemStack(type);ItemMeta meta=item.getItemMeta();meta.displayName(Component.text(name));item.setItemMeta(meta);return item;}
@@ -722,8 +892,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             Network n=catalog.groups.get(ed.entries.get(slot));if(n!=null&&access(p,n))laterView(p,()->{if(access(p,n))open(p,n);});
         }else if(ed.type==MenuType.PAGES){
             Network n=catalog.groups.get(ed.network);if(n!=null&&access(p,n)&&slot<n.pageCount())laterView(p,()->openPage(p,n,slot));
-        }else if(ed.type==MenuType.PARTY){
-            Party party=catalog.parties.get(ed.entries.get(slot));if(party!=null&&party.invites.remove(p.getUniqueId())){party.members.add(p.getUniqueId());structural();laterView(p,()->partyHub(p));}
+        }else if(partyMenu(ed.type)){partyClick(p,ed,slot,e);
         }else if(ed.type==MenuType.MANAGE||ed.type==MenuType.MEMBERS){manageClick(p,ed,slot,e);
         }else if(ed.type==MenuType.FILTER){editFilterClick(p,ed,slot,e);
         }else if(ed.type==MenuType.RECIPE){

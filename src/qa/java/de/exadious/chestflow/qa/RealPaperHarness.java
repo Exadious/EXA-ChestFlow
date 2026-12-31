@@ -1573,15 +1573,39 @@ public final class RealPaperHarness extends JavaPlugin {
         changed.addIngredient(new RecipeChoice.MaterialChoice(Material.COPPER_INGOT,Material.GOLD_INGOT,Material.AMETHYST_SHARD));changed.addIngredient(RecipeChoice.exactChoice(List.of(exact)));
         check(Bukkit.addRecipe(changed),"Same-key changed recipe registered on server");
         check(!directCraft(other,w,src,dest)&&count(src,Material.COPPER_INGOT)==1&&count(src,Material.GOLD_INGOT)==1&&count(dest,Material.LAPIS_LAZULI)==3,"Changed actual result cannot override bound exact result");
+        // Reference issue #20: exercise the exact built-in dried-kelp recipe
+        // through a genuinely linked workbench, normal scheduled production,
+        // insufficient ingredients and a full output hopper (no artificial event).
+        UUID kelpId=UUID.fromString("92200000-0000-0000-0000-000000000020");
+        Object kelp=make(kelpId,"CRAFT","QA Dried Kelp");
+        Block kelpTable=w.getBlockAt(12,100,2),kelpIn=w.getBlockAt(12,101,2),kelpOut=w.getBlockAt(12,99,2);
+        kelpTable.setType(Material.CRAFTING_TABLE);kelpIn.setType(Material.CHEST);kelpOut.setType(Material.HOPPER);w.getBlockAt(12,98,2).setType(Material.STONE);
+        inv(kelpIn).clear();inv(kelpOut).clear();
+        ItemStack[] kelpRecipe=new ItemStack[9];Arrays.setAll(kelpRecipe,i->new ItemStack(Material.DRIED_KELP));
+        Recipe realKelp=Bukkit.getCraftingRecipe(kelpRecipe,w);
+        check(realKelp instanceof ShapedRecipe&&realKelp.getResult().equals(new ItemStack(Material.DRIED_KELP_BLOCK)),"Paper resolves actual nine dried kelp block recipe");
+        set(kelp,"recipe",kelpRecipe);attach(kelp,kelpTable);grant(kelpIn,kelpId,true);grant(kelpOut,kelpId,true);
+        inv(kelpIn).setItem(0,new ItemStack(Material.DRIED_KELP,8));
         call(plugin,"structural",new Class<?>[0]);
-        final int[] time={0};final BukkitTask[] task={null};
+        final int[] time={0},stage={0};final boolean[] variantDone={false};final BukkitTask[] task={null};
         task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
             try{
                 time[0]+=2;
-                if(count(inv(out),Material.QUARTZ)==4){
-                    check(count(inv(in),Material.GOLD_INGOT)==0&&count(inv(in),Material.FEATHER)==0,"Live linked AutoCraft uses mirrored shifted material alternatives for complete four-item batch");
+                if(!variantDone[0]&&count(inv(out),Material.QUARTZ)==4){
+                    check(count(inv(in),Material.GOLD_INGOT)==0&&count(inv(in),Material.FEATHER)==0,"Live linked AutoCraft uses mirrored shifted material alternatives for complete four-item batch");variantDone[0]=true;
+                }
+                if(stage[0]==0&&time[0]>=24){
+                    check(count(inv(kelpIn),Material.DRIED_KELP)==8&&count(inv(kelpOut),Material.DRIED_KELP_BLOCK)==0,"Eight dried kelp do not produce a partial block or lose ingredients");
+                    inv(kelpIn).setItem(0,new ItemStack(Material.DRIED_KELP,9));
+                    for(int i=0;i<inv(kelpOut).getSize();i++)inv(kelpOut).setItem(i,new ItemStack(Material.DIRT,64));
+                    stage[0]++;time[0]=0;
+                }else if(stage[0]==1&&time[0]>=24){
+                    check(count(inv(kelpIn),Material.DRIED_KELP)==9&&count(inv(kelpOut),Material.DRIED_KELP_BLOCK)==0,"Full output hopper refuses dried kelp craft without consuming any of nine ingredients");
+                    inv(kelpOut).clear();stage[0]++;time[0]=0;
+                }else if(stage[0]==2&&count(inv(kelpOut),Material.DRIED_KELP_BLOCK)==1&&variantDone[0]){
+                    check(count(inv(kelpIn),Material.DRIED_KELP)==0&&count(inv(kelpOut),Material.DRIED_KELP_BLOCK)==1,"Actual scheduled AutoCraft consumes exactly nine dried kelp and emits one block");
                     task[0].cancel();call(plugin,"structural",new Class<?>[0]);getLogger().info("QA COMPLETE VARIANTS "+passes);Bukkit.shutdown();
-                }else if(time[0]>120)throw new IllegalStateException("Recipe variants native scheduler timeout");
+                }else if(time[0]>120)throw new IllegalStateException("Recipe variants or dried kelp native scheduler timeout");
             }catch(Throwable failure){task[0].cancel();fail(failure);}
         },2,2);
     }
