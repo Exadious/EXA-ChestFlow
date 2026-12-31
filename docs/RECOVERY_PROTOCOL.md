@@ -5,8 +5,7 @@ that item counts can diverge in either direction when exactly one participant
 is saved. Quarantine and the [offline audit](RECOVERY_AUDIT.md) help contain and
 inspect this problem, but do not repair it. This document and the separately
 packaged QA prototypes specify a candidate **narrow player-storage
-transaction**. They are not a production journal or an automatic recovery
-feature.
+transaction**. Alpha.31 adds the storage marker schema and a bounded immutable journal prerequisite, but no normal transfer writes an intent yet. There is no automatic recovery feature.
 
 ## Required invariants
 
@@ -96,9 +95,20 @@ a single immutable, versioned binary intent with bounded before/after
 snapshot bytes, a SHA-256 envelope checksum, exclusive CREATE_NEW, and
 strict file/directory forcing. A second intent cannot overwrite an existing
 one; corrupted, truncated, unknown-format or ambiguous intents are refused
-and preserved. Payloads are synthetic. This test-only executable spec has no
-replay, acknowledgement or delete operation; filesystem qualification must
-be repeated before supporting other host/storage configurations.
+and preserved. Payloads are synthetic. The test-only model has no replay, acknowledgement or delete operation.
+
+Alpha.31 implements a production envelope reader and writer prerequisite in
+`RecoveryIntentJournal`: stable transaction/player/group IDs, prior marker(s),
+page and direction, explicit codec ID, bounded before/after bytes for each
+participant, a checksum, exclusive CREATE_NEW with owner-only POSIX access,
+strict file and directory force and exact readback. A pending file, including
+truncated, unreadable or unsupported evidence, blocks normal startup even
+after a previously clean shutdown. Local console inspection reports envelope
+structure and identity only. The optional stopped-copy audit accepts the same
+format without interpreting the item payload. The writer is exercised by the
+separate disposable QA harness, not normal player transfers. No completion,
+replay or delete path is implemented. Filesystem qualification must be
+repeated before enabling a transaction on other hosts or storage.
 
 ## Native player marker prerequisite
 
@@ -109,8 +119,7 @@ deposit/withdrawal, and explicitly saves/forces the player's file or leaves
 it unsaved before process termination. The fixture checks actual on-disk
 NBT, exact file digest, exact item metadata and native reload. It leaves the
 ordinary virtual plugin snapshot independently saved; **it does not repair
-the divergent inventory**. The production plugin contains no transaction
-marker or journal from this experiment.
+the divergent inventory**. The Alpha.30 production plugin contained no transaction marker or journal from this experiment. Alpha.31 now carries the storage-side marker with inventory in one atomic catalog snapshot (format 2). Format 1 remains valid until a marker is recorded; older versions refuse format 2.
 
 The exact Alpha.30 production JAR and dedicated QA JAR passed 80 actual
 assertions across four fresh saved/unsaved native deposit/withdrawal cases.
@@ -121,8 +130,8 @@ the expected arrays after restart for this fixture. Do not generalize
 this to other metadata, runtime versions, crashes during the file write
 or power failure.
 
-A future proof must put the transaction UUID into the actual ChestFlow
-snapshot schema together with its participating inventory, implement strict
-durable intent, and test all failure boundaries in the controlled operation
-and in a separate recovery replay. Do not treat this prerequisite as a
-qualified transaction or enable automatic restoration.
+Next proof: wire a controlled transfer to the durable intent and paired
+markers, qualify exact player-save and storage readback for each supported
+host, and test all failure boundaries and separate recovery replay. Do not
+treat these prerequisites as a qualified transaction or enable automatic
+restoration.

@@ -83,7 +83,10 @@ motd=Isolated ChestFlow Furnace Sign QA
     log=work/'before.log';p=run_server(work,'furnace-sign-client',log);a=b=None
     try:
         a,b=start_clients(p,args.port,log)
-        cmd(p,'fill 5 78 -2 32 79 6 stone')
+        # The late-event QA teleport moves the owner +16 blocks from x20.5.
+        # Extend the disposable platform through x40 so the native client
+        # cannot be kicked for floating while the next deposits are verified.
+        cmd(p,'fill 5 78 -2 40 79 6 stone')
         facility(p,10)
         for x,y,z in [(10,81,2),(11,80,2),(10,79,2)]:cmd(p,f'setblock {x} {y} {z} barrel')
         link(p,log,a,'SignOre',10,81,2);link(p,log,a,'SignFuel',11,80,2);link(p,log,a,'SignOutput',10,79,2)

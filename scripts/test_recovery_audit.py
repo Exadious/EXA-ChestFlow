@@ -1,6 +1,7 @@
 """Small synthetic parser/refusal tests; native crash-copy QA is separate."""
 import argparse
 import gzip
+import hashlib
 import json
 from pathlib import Path
 import runpy
@@ -70,6 +71,14 @@ def plugin_stack(material=DIAMOND, count=16, details=None):
 def catalog(items=(), pages=1, name="Vault", owner=OWNER, kind="CHEST"):
     return {"format": 1, "networks": {GROUP: {"owner": owner, "kind": kind, "name": name,
             "pages": pages, "items": list(items) + [None] * (54 * pages - len(items))}}}
+
+
+TX = "e9ed110e-bf6c-4c3a-a9c2-62cc80fd7abe"
+def intent_frame(group=GROUP, player=OWNER, prior=None, page=0, version=1, direction=2, before=b"before", after=b"after"):
+    def participant(identity, marker, old, new):
+        return uuid.UUID(identity).bytes + bytes([marker is not None]) + (uuid.UUID(marker).bytes if marker else b"") + struct.pack(">I",len(old)) + old + struct.pack(">I",len(new)) + new
+    body = struct.pack(">II",0x45584154,version) + uuid.UUID(TX).bytes + pack_string("paper-26.3-item-bytes-v1") + bytes([direction,page]) + participant(player,None,before,after) + participant(group,prior,b"virtual-before",b"virtual-after")
+    return struct.pack(">I",len(body)) + body + hashlib.sha256(body).digest()
 
 
 class RecoveryAuditTests(unittest.TestCase):
@@ -172,6 +181,47 @@ class RecoveryAuditTests(unittest.TestCase):
         player = old / (OTHER + ".dat"); player.write_bytes(player_file(OTHER))
         with self.assertRaises(AuditError):
             audit(self.args(expected_total=None, baseline_state=state, baseline_player=[player]))
+
+    def test_format_two_with_canonical_storage_marker_counted_only(self):
+        c=catalog([plugin_stack()])
+        c["format"]=2;c["last-recovery-transaction"]="e9ed110e-bf6c-4c3a-a9c2-62cc80fd7abe"
+        self.state.write_text(yaml.safe_dump(c))
+        report=audit(self.args())
+        self.assertEqual(report["current"]["selected_total"],16)
+        self.assertEqual(report["comparison"]["result"],"equal_selected_total")
+        self.assertEqual(report["current"]["storage_transaction_id"],c["last-recovery-transaction"])
+
+    def test_missing_or_ambiguous_format_two_marker_refused(self):
+        c=catalog([plugin_stack()]);c["format"]=2
+        for changes in ({},{"last-recovery-transaction":"bad"},{"last-recovery-transaction":"E9ED110E-BF6C-4C3A-A9C2-62CC80FD7ABE"}):
+            self.state.write_text(yaml.safe_dump(c | changes))
+            with self.subTest(changes=changes),self.assertRaises(AuditError):
+                audit(self.args())
+        self.state.write_text(yaml.safe_dump(catalog([plugin_stack()]) | {"last-recovery-transaction":"e9ed110e-bf6c-4c3a-a9c2-62cc80fd7abe"}))
+        with self.assertRaises(AuditError):audit(self.args())
+
+    def test_pending_intent_envelope_only_and_no_writes(self):
+        journal = self.root / "transfer-intent.pending";journal.write_bytes(intent_frame())
+        before = {p.name:p.read_bytes() for p in self.root.iterdir()}
+        out = audit(self.args(intent=journal))["pending_intent"]
+        self.assertEqual(out["transaction_id"],TX)
+        self.assertEqual(out["page"],1)
+        self.assertEqual(out["direction"],"withdraw")
+        self.assertEqual(out["player"]["before_sha256"],hashlib.sha256(b"before").hexdigest())
+        self.assertIn("NOT verified",out["assessment"])
+        self.assertNotIn("before",out["player"])
+        self.assertEqual(before,{p.name:p.read_bytes() for p in self.root.iterdir()})
+
+    def test_pending_intent_corrupt_or_unselected_evidence_refused(self):
+        journal=self.root/"transfer-intent.pending"
+        valid=intent_frame()
+        for bad in (valid[:-1],valid[:-32]+b"x"*32,intent_frame(version=2),intent_frame(direction=3),
+                    intent_frame(page=1),intent_frame(group=OTHER),intent_frame(player=OTHER),intent_frame(prior=TX),
+                    intent_frame(before=b"x",after=b"x"),intent_frame(before=b"",after=b"x")):
+            journal.write_bytes(bad)
+            with self.subTest(length=len(bad)),self.assertRaises(AuditError):
+                audit(self.args(intent=journal))
+            self.assertEqual(journal.read_bytes(),bad)
 
     def test_unknown_player_version_rejected(self):
         self.player.write_bytes(player_file(version=5022))

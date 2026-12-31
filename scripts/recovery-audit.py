@@ -33,6 +33,8 @@ MAX_BYTES = 64 * 1024 * 1024
 MAX_NODES = 500_000
 MAX_DEPTH = 64
 MATERIAL = re.compile(r"minecraft:[a-z0-9_./-]+")
+INTENT_MAX_SNAPSHOT = 1 << 20
+INTENT_MAX_FRAME = 4 * INTENT_MAX_SNAPSHOT + 512
 
 
 class AuditError(ValueError):
@@ -196,7 +198,10 @@ def read_file(path: Path) -> tuple[bytes, tuple, str]:
 def canonical_uuid(value) -> str:
     if not isinstance(value, str):
         raise AuditError("Expected UUID string")
-    result = str(uuid.UUID(value))
+    try:
+        result = str(uuid.UUID(value))
+    except ValueError as error:
+        raise AuditError("Invalid UUID") from error
     if result != value.lower() or len(value) != 36:
         raise AuditError("Use a canonical UUID")
     return result
@@ -235,10 +240,17 @@ def stack_info(stack, location: str, material: str, *, plugin: bool):
     return matched, has_details
 
 
-def inspect_state(blob: bytes, groups: list[str], material: str) -> list[dict]:
+def inspect_state(blob: bytes, groups: list[str], material: str) -> tuple[list[dict], str | None]:
     state = yaml.load(blob, Loader=StrictYaml)
-    if not isinstance(state, dict) or type(state.get("format")) is not int or state["format"] != 1:
+    if not isinstance(state, dict) or type(state.get("format")) is not int or state["format"] not in (1, 2):
         raise AuditError("Unsupported ChestFlow state format")
+    marker = None
+    if state["format"] == 2:
+        marker = canonical_uuid(state.get("last-recovery-transaction"))
+        if marker != state["last-recovery-transaction"]:
+            raise AuditError("Non-canonical storage transaction ID")
+    elif "last-recovery-transaction" in state:
+        raise AuditError("Unexpected recovery transaction ID in format 1")
     networks = state.get("networks")
     if not isinstance(networks, dict):
         raise AuditError("Missing or invalid network catalog")
@@ -266,7 +278,7 @@ def inspect_state(blob: bytes, groups: list[str], material: str) -> list[dict]:
         result.append({"group_id": group, "owner_id": owner, "name": name, "pages": pages,
                        "material_count": sum(m["count"] for m in matches),
                        "occupied_stacks_with_components": detailed, "matching_slots": matches})
-    return result
+    return result, marker
 
 
 def inspect_player(blob: bytes, player_id: str, material: str) -> dict:
@@ -296,11 +308,62 @@ def inspect_player(blob: bytes, player_id: str, material: str) -> dict:
             "occupied_stacks_with_components": detailed, "matching_slots": result}
 
 
+def inspect_intent(blob: bytes) -> dict:
+    """Verify the immutable Alpha.31 binary envelope, NOT the embedded Paper item codec."""
+    if not 60 <= len(blob) <= INTENT_MAX_FRAME:
+        raise AuditError("Incomplete or oversized pending intent")
+    size = struct.unpack_from(">I", blob)[0]
+    body, digest = blob[4:-32], blob[-32:]
+    if size != len(body) or hashlib.sha256(body).digest() != digest:
+        raise AuditError("Pending intent size or checksum mismatch")
+    r = NbtReader(body)  # Bounded big-endian reads only; this is not NBT.
+    if r.number(">I") != 0x45584154 or r.number(">I") != 1:
+        raise AuditError("Unknown pending intent format")
+    ident = lambda: str(uuid.UUID(bytes=bytes(r.take(16))))
+    tx = ident()
+    # The Java codec field is explicitly bounded ASCII; no arbitrary modified UTF.
+    length = r.number(">H")
+    if not 1 <= length <= 128:
+        raise AuditError("Invalid pending intent codec size")
+    codec = bytes(r.take(length)).decode("ascii")
+    if not re.fullmatch(r"[A-Za-z0-9._+:-]{1,128}", codec):
+        raise AuditError("Invalid pending intent codec")
+    direction, page = r.number(">B"), r.number(">B")
+    if direction not in (1, 2) or not 0 <= page < 8:
+        raise AuditError("Invalid pending intent direction or page")
+
+    def snapshot_bytes():
+        n = r.number(">I")
+        if not 1 <= n <= INTENT_MAX_SNAPSHOT:
+            raise AuditError("Invalid pending intent snapshot size")
+        return r.take(n)
+
+    def participant():
+        pid, flag = ident(), r.number(">B")
+        if flag not in (0, 1):
+            raise AuditError("Invalid pending intent marker flag")
+        prior = ident() if flag else None
+        before, after = snapshot_bytes(), snapshot_bytes()
+        if prior == tx or before == after:
+            raise AuditError("Pending intent repeats marker or unchanged snapshot")
+        return {"id": pid, "prior_marker": prior,
+                "before_sha256": hashlib.sha256(before).hexdigest(),
+                "after_sha256": hashlib.sha256(after).hexdigest(),
+                "before_bytes": len(before), "after_bytes": len(after)}
+
+    player, storage = participant(), participant()
+    if player["id"] == storage["id"] or r.pos != len(body):
+        raise AuditError("Pending intent participant identity or trailing bytes invalid")
+    return {"transaction_id": tx, "codec": codec, "direction": "deposit" if direction == 1 else "withdraw",
+            "page": page + 1, "player": player, "storage": storage,
+            "assessment": "envelope_only; embedded item bytes and participant consistency NOT verified"}
+
+
 def snapshot(state: Path, players: list[Path], groups: list[str], material: str):
     inputs = []
     blob, stamp, digest = read_file(state)
     inputs.append((state, stamp, digest))
-    found_groups = inspect_state(blob, groups, material)
+    found_groups, storage_marker = inspect_state(blob, groups, material)
     found_players = []
     seen = set()
     for path in players:
@@ -315,7 +378,8 @@ def snapshot(state: Path, players: list[Path], groups: list[str], material: str)
         found_players.append(inspect_player(data, player, material) | {"sha256": value})
     virtual = sum(g["material_count"] for g in found_groups)
     personal = sum(p["material_count"] for p in found_players)
-    return {"state_sha256": digest, "groups": found_groups, "players": found_players,
+    return {"state_sha256": digest, "storage_transaction_id": storage_marker,
+            "groups": found_groups, "players": found_players,
             "virtual_count": virtual, "player_main_inventory_count": personal,
             "selected_total": virtual + personal}, inputs
 
@@ -335,9 +399,19 @@ def audit(args):
               "limitations": [
                   "Material ID is supplied by the operator and is not checked against the live registry; metadata variants are combined",
                   "Nested contents, cursor, equipment/offhand, ender chest, other players/groups and world inventories/entities are excluded",
-                  "A matching total does not prove a consistent backup or crash-safe transaction",
+                  "A matching total or recorded storage transaction ID does not prove a matching player save or a consistent backup",
                   "A difference only identifies the selected copies; no repair, blame, or missing-item location is inferred"
               ], "current": current}
+    intent_path = getattr(args, "intent", None)
+    if intent_path is not None:
+        blob, stamp, digest = read_file(intent_path)
+        intent = inspect_intent(blob)
+        selected = next((g for g in current["groups"] if g["group_id"] == intent["storage"]["id"]), None)
+        if selected is None or intent["page"] > selected["pages"] or not any(
+                p["player_id"] == intent["player"]["id"] for p in current["players"]):
+            raise AuditError("Pending intent participants/page not included in selected copies")
+        inputs.append((intent_path, stamp, digest))
+        result["pending_intent"] = intent | {"sha256": digest}
     expected = args.expected_total
     if args.baseline_state is not None:
         baseline, previous = snapshot(args.baseline_state, args.baseline_player, groups, material)
@@ -370,6 +444,7 @@ def main():
     parser.add_argument("--group", required=True, action="append", help="Exact stable storage group UUID; repeat")
     parser.add_argument("--player", required=True, action="append", type=Path, help="Explicit UUID.dat; repeat")
     parser.add_argument("--material", required=True)
+    parser.add_argument("--intent", type=Path, help="Optional explicitly selected pending intent copy; envelope only, no item verification or replay")
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--expected-total", type=int, help="Known independent selected material total")
     choice.add_argument("--baseline-state", type=Path, help="Previously captured state.yml copy")

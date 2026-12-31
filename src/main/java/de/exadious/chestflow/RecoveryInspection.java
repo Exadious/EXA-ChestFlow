@@ -52,10 +52,22 @@ final class RecoveryInspection {
         return block.getType()+" "+(raw.occupied()==0?"RAW_EMPTY":"RAW_ITEMS")+" slots="+raw.occupied()+" items="+raw.items()
                 +(container.isLocked()?" LOCKED":"")+pairing;
     }
+    static void reportIntent(CommandSender sender,java.nio.file.Path directory){
+        try{
+            RecoveryIntentJournal.Intent intent=RecoveryIntentJournal.load(directory);
+            sender.sendMessage("Pending intent envelope: valid checksum and structure; transaction="+intent.transaction()
+                    +" player="+intent.player().id()+" group="+intent.storage().id()+" page="+(intent.page()+1)
+                    +" direction="+intent.direction()+" codec="+intent.codec()+". Participant consistency NOT verified.");
+        }catch(java.io.IOException|RuntimeException ex){
+            sender.sendMessage("Pending intent envelope: unreadable, unsupported or corrupt; preserve it unchanged. No replay.");
+        }
+    }
     static void report(CommandSender sender,Catalog catalog,boolean startupSnapshot,String[] args){
         sender.sendMessage("ChestFlow recovery: READ ONLY; quarantine remains enabled. No items or files will be changed.");
         sender.sendMessage(startupSnapshot?"Source: catalog loaded at startup, NOT a reconciliation with world or player files."
                 :"Source: frozen in-memory catalog; may differ from the last durable state.yml.");
+        if(catalog.lastRecoveryTransaction()!=null)
+            sender.sendMessage("Recorded storage transaction ID: "+catalog.lastRecoveryTransaction()+"; not proof of a matching player save.");
         try{
             if(args.length>=2&&args[1].equalsIgnoreCase("list")&&args.length<=3){
                 List<Network> groups=catalog.groups.values().stream().sorted(java.util.Comparator.comparing(n->n.id)).toList();

@@ -171,9 +171,18 @@ While quarantined, the **local server console** can run `chestflow recovery list
 
 **Optional read-only offline material audit:** [recovery audit guide](docs/RECOVERY_AUDIT.md). On explicitly selected stopped-server copies, compare a known material count in exact storage group UUIDs and player main-inventory files against an independent baseline or expected count. It reports fingerprints and slot counts without modifying the files. Nested items, equipment, other groups/players and world data are excluded; equal selected counts are not proof of consistency. This is diagnostic only, never automatic restoration.
 
-**Do not simply delete `state.running`.** Shut down the server, back up the entire plugin data directory and all relevant world and player data, then reconcile the last complete snapshot with physical and player inventories. Restore a consistent backup or reconcile manually offline; only then remove the marker and start again. If data cannot be reconciled, keep the server offline. Never remove the lock file while another instance may be running.
+**Experimental transaction evidence (Alpha.31):** A pending or unreadable
+`transfer-intent.pending` file forces quarantine even if the previous stop
+was clean. The local console and optional offline audit can inspect its
+bounded checksum envelope without replaying it. Storage format 2 binds a
+recorded transaction UUID to the same snapshot as virtual stock; older
+releases refuse this format. Normal transfers still do not create intents
+or record these markers. Keep all evidence, including pending files, in an
+untouched stopped-server backup. See [protocol and limitations](docs/RECOVERY_PROTOCOL.md).
 
-This is a conservative safety guard, not a transactional journal across Paper's separate player, chunk and plugin saves. Acknowledged structural changes are now recorded immediately, reducing unknown newly linked nodes. An unacknowledged operation or a node absent from the last snapshot cannot be identified by a subsequent quarantine, and a crash after a normal plugin disable but before vanilla saves finish is not detected. The guard reduces the risk of continuing with uncertain state; it does not guarantee crash-proof item conservation.
+**Do not simply delete `state.running` or `transfer-intent.pending`.** Shut down the server, back up the entire plugin data directory and all relevant world and player data, then reconcile the last complete snapshot with physical and player inventories. Restore a consistent backup or reconcile manually offline; only then remove the marker and start again. If data cannot be reconciled, keep the server offline. Never remove the lock file while another instance may be running.
+
+This is a conservative safety guard and journal prerequisite, not a completed transaction across Paper's separate player, chunk and plugin saves. Acknowledged structural changes are now recorded immediately, reducing unknown newly linked nodes. An unacknowledged operation or a node absent from the last snapshot cannot be identified by a subsequent quarantine, and a crash after a normal plugin disable but before vanilla saves finish is not detected. The guard reduces the risk of continuing with uncertain state; it does not guarantee crash-proof item conservation.
 
 ## WorldGuard compatibility
 

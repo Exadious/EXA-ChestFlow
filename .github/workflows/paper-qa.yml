@@ -52,6 +52,8 @@ jobs:
           curl -fsSL --retry 2 https://cdn.modrinth.com/data/1u6JkXh5/versions/YFnqiUlL/worldedit-bukkit-7.4.6.jar -o worldedit.jar
           echo '63cd44720f57312dc23bdeddab8996c4a9453f977ed7fece546fedb916e42291 worldguard.jar' | sha256sum -c -
           echo 'e0ce67d870ad1fef8a40dd9d7926360caf3bb44722438545d6b20b55f82a0c91 worldedit.jar' | sha256sum -c -
+          curl -fsSL --retry 2 https://github.com/Exadious/EXA-ChestFlow/releases/download/v1.0.0-alpha.30/EXA-ChestFlow-1.0.0-alpha.30.jar -o "$RUNNER_TEMP/chestflow-protection/alpha30.jar"
+          echo "eefa9e20cf9e9214adfa5b73a9e830d2a9e370d9799783b68d5c67eb297888a8  $RUNNER_TEMP/chestflow-protection/alpha30.jar" | sha256sum -c -
       - name: Native multiplayer, protection and permission QA
         shell: bash
         env:
@@ -76,6 +78,7 @@ jobs:
           python3 scripts/migration-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
           python3 scripts/player-crash-qa.py "${args[@]}" --persistence-order matrix --audit-material-counts
           python3 scripts/player-marker-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
+          python3 scripts/recovery-storage-marker-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar --old-plugin "$RUNNER_TEMP/chestflow-protection/alpha30.jar"
           python3 scripts/lockdown-client-qa.py --paper-runtime "$RUNNER_TEMP/chestflow-paper" --plugin "${jars[0]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
       - name: Native recipe remainders, filter conveyor and blocked crafter profile
         shell: bash

@@ -12,7 +12,7 @@ automatisch wieder her. Dieses Werkzeug dient ausschließlich der Analyse.
 
 1. Den betroffenen Server vollständig stoppen. Das gesamte Plugin-Datenverzeichnis
    sowie alle zugehörigen Welt- und Spielerdaten unverändert sichern.
-   `state.running` keinesfalls einfach löschen und die Originaldateien nicht
+   `state.running` und `transfer-intent.pending` keinesfalls einfach löschen und die Originaldateien nicht
    verändern.
 2. Ausschließlich Kopien der zu untersuchenden Dateien verwenden. Das Werkzeug
    kann weder prüfen, ob der Server gestoppt ist, noch ob alle Dateien zum
@@ -23,7 +23,7 @@ automatisch wieder her. Dieses Werkzeug dient ausschließlich der Analyse.
    ermitteln. Keine fehlenden Spielerdateien oder Lagerbestände erraten.
 
 Unterstützt werden das getestete Paper 26.3-278 mit Spieler-NBT
-(`DataVersion: 5023`) und ChestFlow-Speicherformat 1 einschließlich seiner
+(`DataVersion: 5023`) und ChestFlow-Speicherformate 1 und 2 (Format 2 verlangt eine kanonische Speicher-Transaktions-UUID) einschließlich ihrer
 aktuellen Bukkit-Item-Serialisierung. Unbekannte Formate und unvollständige,
 beschädigte oder mehrdeutige ausgewählte Dateien werden abgelehnt. Das
 Serverplugin selbst benötigt keine zusätzliche Bibliothek.
@@ -70,6 +70,15 @@ Der Dateiname der Spielerdatei muss die UUID enthalten; unter Paper
 Ohne bekannten Ausgangswert liefert das Werkzeug nur die gezählten Bestände
 und keine Differenz.
 
+Falls eine Datei `transfer-intent.pending` existiert, diese unverändert sichern.
+Optional `--intent /kopien/absturz/transfer-intent.pending` hinzufügen. Alpha.31
+prüft die Struktur und Prüfsumme des Journals sowie die ausgewählten
+Spieler-/Gruppen-UUIDs und die Seite. Die Ausgabe enthält Transaktions-ID,
+Richtung, vorherige Marker und SHA-256-Prüfsummen der eingebetteten
+undekodierten Inventardaten. Sie prüft nicht die tatsächlichen Items oder
+den Zustand der Teilnehmer, führt kein Replay aus und verweigert beschädigte
+oder nicht zugeordnete Daten.
+
 ## Ergebnis verstehen
 
 - `virtual_count` zählt den Materialtyp in den ausgewählten virtuellen
@@ -79,7 +88,7 @@ und keine Differenz.
   Ausgangsbestand. `shortfall` bedeutet Fehlmenge, `excess` Übermenge.
   `equal_selected_total` bedeutet lediglich, dass die gezählte
   Materialstückzahl übereinstimmt.
-- Die Dateiprüfsummen (SHA-256) und betroffenen Slots gehören zu den
+- Eine gespeicherte Transaktionskennung belegt nur den Speicherstand, nicht den passenden Spieler-Speichervorgang. Die Dateiprüfsummen (SHA-256) und betroffenen Slots gehören zu den
   tatsächlich ausgewählten Dateien. Varianten desselben Materials werden
   zusammengezählt, auch wenn sie unterschiedliche Komponenten oder Daten
   besitzen. Es wird keine vollständige Item-Identität verglichen und keine

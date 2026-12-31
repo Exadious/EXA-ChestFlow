@@ -90,7 +90,17 @@ ChestFlow sperrt sein Datenverzeichnis exklusiv (`state.lock`) und erstellt vor 
 
 **Optionaler Offline-Bestandsabgleich (nur lesend):** [Anleitung](docs/RECOVERY_AUDIT_DE.md). Vergleicht auf ausdrücklich ausgewählten Kopien eines gestoppten Servers die Stückzahl eines Materials in exakt bezeichneten Lagergruppen und den Hauptinventaren konkreter Spieler mit einem bekannten Vergleichsstand. Prüfsummen und Slot-Zahlen werden ausgegeben, keine Dateien verändert. Verschachtelte Inhalte, Ausrüstung, andere Gruppen/Spieler und Weltdaten sind nicht enthalten; übereinstimmende Teilbestände beweisen keine Konsistenz. Keine automatische Wiederherstellung.
 
-**Die Datei `state.running` nicht einfach löschen.** Server stoppen, Plugin-, Welt- und Spielerdaten vollständig sichern und die Inventare offline abgleichen. Nur wenn ein konsistenter Datenstand wiederhergestellt wurde, die Markierung entfernen und neu starten. Besteht Unsicherheit, Server ausgeschaltet lassen. Die Lock-Datei niemals entfernen, solange eine andere Instanz laufen könnte.
+**Experimentelle Transaktionsnachweise (Alpha.31):** Eine vorhandene oder nicht
+lesbare Datei `transfer-intent.pending` erzwingt die Quarantäne auch nach
+einem zuvor regulären Stopp. Die lokale Konsole und der optionale
+Offline-Abgleich prüfen die strukturierte Journalhülle und deren Prüfsumme
+rein lesend, ohne automatische Wiederherstellung. Speicherformat 2 enthält
+eine Transaktions-UUID im selben Datenstand wie die virtuellen Bestände;
+ältere Versionen verweigern dieses Format. Normale Item-Transfers erzeugen
+noch keine solchen Journale oder Marker. Alle Nachweise bei gestopptem
+Server unverändert sichern. [Protokoll und Grenzen](docs/RECOVERY_PROTOCOL.md).
+
+**Die Dateien `state.running` und `transfer-intent.pending` nicht einfach löschen.** Server stoppen, Plugin-, Welt- und Spielerdaten vollständig sichern und die Inventare offline abgleichen. Nur wenn ein konsistenter Datenstand wiederhergestellt wurde, die Markierung entfernen und neu starten. Besteht Unsicherheit, Server ausgeschaltet lassen. Die Lock-Datei niemals entfernen, solange eine andere Instanz laufen könnte.
 
 Das ist eine konservative Schutzmaßnahme, keine gemeinsame Transaktion über Plugin-, Chunk- und Spielerdaten. Bestätigte Verknüpfungen werden nun sofort gespeichert, nicht bestätigte oder nicht im letzten Datenstand vorhandene Verknüpfungen können der Quarantäne weiterhin unbekannt sein; ein Abbruch nach regulärer Plugin-Deaktivierung, aber vor Abschluss der Vanilla-Speicherung wird nicht erkannt. Eine vollständige Garantie gegen Duplizierung oder Verlust besteht noch nicht.
 

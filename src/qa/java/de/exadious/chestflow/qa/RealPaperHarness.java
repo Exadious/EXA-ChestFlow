@@ -58,7 +58,7 @@ public final class RealPaperHarness extends JavaPlugin {
     @Override public boolean onCommand(org.bukkit.command.CommandSender sender,org.bukkit.command.Command command,String label,String[] args){
         String probePhase=System.getProperty("chestflow.qa.phase","");
         if(Set.of("player-marker-probe","player-marker-restart").contains(probePhase)&&sender==Bukkit.getConsoleSender()
-                &&Set.of("qa-marker-fixture","qa-marker-set","qa-marker-save","qa-marker-state").contains(command.getName())){
+                &&Set.of("qa-marker-fixture","qa-marker-set","qa-marker-save","qa-marker-state","qa-storage-marker","qa-intent-create").contains(command.getName())){
             try{
                 org.bukkit.entity.Player player=Bukkit.getPlayerExact("QAOwning");
                 if(player==null)return false;
@@ -90,6 +90,42 @@ public final class RealPaperHarness extends JavaPlugin {
                     String marker=UUID.fromString(args[0]).toString();
                     player.getPersistentDataContainer().set(key,PersistentDataType.STRING,marker);
                     getLogger().info("QA MARKER SET "+marker);return true;
+                }
+                if(operation.equals("qa-intent-create")&&args.length==1){
+                    // Actual immutable journal with actual Paper player/page codec bytes.
+                    // This QA-only path never applies the proposed transfer.
+                    UUID tx=UUID.fromString(args[0]);Object vault=qaOverflowGroup("CrashVault");
+                    if(vault==null||!player.getInventory().isEmpty()||!virtual(vault).getViewers().isEmpty())
+                        throw new IllegalStateException("Unexpected QA participants");
+                    ItemStack[] playerBefore=player.getInventory().getStorageContents();
+                    ItemStack[] storageBefore=virtual(vault).getStorageContents();
+                    if(storageBefore[0]==null||storageBefore[0].getType()!=Material.DIAMOND||storageBefore[0].getAmount()!=16)
+                        throw new IllegalStateException("Unexpected QA stock");
+                    ItemStack[] playerAfter=playerBefore.clone(),storageAfter=storageBefore.clone();
+                    playerAfter[0]=storageBefore[0].clone();storageAfter[0]=null;
+                    for(ItemStack[] a:List.of(playerBefore,playerAfter,storageBefore,storageAfter))qaInventoryFingerprint(a);
+                    ClassLoader loader=plugin.getClass().getClassLoader();
+                    Class<?> journal=loader.loadClass("de.exadious.chestflow.RecoveryIntentJournal");
+                    Class<?> participant=loader.loadClass(journal.getName()+"$Participant");
+                    Class<?> direction=loader.loadClass(journal.getName()+"$Direction");
+                    Class<?> intentType=loader.loadClass(journal.getName()+"$Intent");
+                    var part=participant.getDeclaredConstructor(UUID.class,UUID.class,byte[].class,byte[].class);part.setAccessible(true);
+                    var constructor=intentType.getDeclaredConstructor(UUID.class,String.class,direction,int.class,participant,participant);constructor.setAccessible(true);
+                    Object pe=part.newInstance(player.getUniqueId(),null,ItemStack.serializeItemsAsBytes(playerBefore),ItemStack.serializeItemsAsBytes(playerAfter));
+                    Object se=part.newInstance(field(vault,"id"),call(catalog,"lastRecoveryTransaction",new Class<?>[0]),ItemStack.serializeItemsAsBytes(storageBefore),ItemStack.serializeItemsAsBytes(storageAfter));
+                    Object withdraw=Arrays.stream(direction.getEnumConstants()).filter(d->d.toString().equals("WITHDRAW")).findFirst().orElseThrow();
+                    Object intent=constructor.newInstance(tx,"paper-26.3-item-bytes-v1",withdraw,0,pe,se);
+                    Method create=journal.getDeclaredMethod("create",Path.class,intentType);create.setAccessible(true);
+                    create.invoke(null,plugin.getDataFolder().toPath(),intent);
+                    // Immediately contain the test before any other mutation; no replay.
+                    call(plugin,"persistenceQuarantine",new Class<?>[]{Throwable.class},new IllegalStateException("QA planned transfer intentionally not applied"));
+                    if(!Arrays.equals(playerBefore,player.getInventory().getStorageContents())||!Arrays.equals(storageBefore,virtual(vault).getStorageContents()))
+                        throw new IllegalStateException("QA journal creation changed participant items");
+                    getLogger().info("QA INTENT CREATED "+tx);return true;
+                }
+                if(operation.equals("qa-storage-marker")&&args.length==1){
+                    UUID id=UUID.fromString(args[0]);call(catalog,"recordRecoveryTransaction",new Class<?>[]{UUID.class},id);
+                    call(plugin,"structural",new Class<?>[0]);getLogger().info("QA STORAGE MARKER "+id);return true;
                 }
                 if(operation.equals("qa-marker-save")&&args.length==0){
                     player.saveData();

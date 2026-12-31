@@ -9,6 +9,15 @@ import org.bukkit.inventory.ItemStack;
 
 final class Catalog {
     String legacyFingerprint;
+    // Format 2 binds the last storage-side transaction identity to the same
+    // snapshot as its contents. It does not assert that a player save committed.
+    private UUID lastRecoveryTransaction;
+    UUID lastRecoveryTransaction(){return lastRecoveryTransaction;}
+    void recordRecoveryTransaction(UUID id){
+        Objects.requireNonNull(id,"Recovery transaction ID");
+        if(id.equals(lastRecoveryTransaction))throw new IllegalArgumentException("Recovery transaction ID already recorded");
+        lastRecoveryTransaction=id;
+    }
     final Map<UUID,Party> parties=new LinkedHashMap<>();
     final Map<UUID,FilterGroup> filterGroups=new LinkedHashMap<>();
     final Map<UUID,Network> groups=new LinkedHashMap<>();
@@ -64,7 +73,19 @@ final class Catalog {
         YamlConfiguration y=new YamlConfiguration();y.loadFromString(snapshot);load(y);
     }
     private void load(YamlConfiguration y)throws Exception{
-        if(y.getInt("format",-1)!=1)throw new IllegalArgumentException("Unknown state format");
+        if(!y.isInt("format"))throw new IllegalArgumentException("Unknown state format");
+        int format=y.getInt("format");
+        if(format!=1&&format!=2)throw new IllegalArgumentException("Unknown state format");
+        if(format==1){
+            if(y.contains("last-recovery-transaction"))throw new IllegalArgumentException("Unexpected recovery marker in format 1");
+            lastRecoveryTransaction=null;
+        }else{
+            if(!y.isString("last-recovery-transaction"))throw new IllegalArgumentException("Missing format 2 recovery transaction ID");
+            String raw=y.getString("last-recovery-transaction");
+            UUID id=UUID.fromString(Objects.requireNonNull(raw));
+            if(!id.toString().equals(raw))throw new IllegalArgumentException("Non-canonical recovery transaction ID");
+            lastRecoveryTransaction=id;
+        }
         legacyFingerprint=y.getString("legacy-fingerprint");
         ConfigurationSection section=y.getConfigurationSection("networks");
         if(section!=null)for(String key:section.getKeys(false)){
@@ -122,7 +143,7 @@ final class Catalog {
     }
     /** Equality of all stored fields and actual item stacks, independent of YAML key order. */
     boolean sameState(Catalog other){
-        if(!Objects.equals(legacyFingerprint,other.legacyFingerprint)||!groups.keySet().equals(other.groups.keySet())
+        if(!Objects.equals(legacyFingerprint,other.legacyFingerprint)||!Objects.equals(lastRecoveryTransaction,other.lastRecoveryTransaction)||!groups.keySet().equals(other.groups.keySet())
                 ||!parties.keySet().equals(other.parties.keySet())||!filterGroups.keySet().equals(other.filterGroups.keySet())
                 ||!trust.equals(other.trust)||!blocks.keySet().equals(other.blocks.keySet()))return false;
         for(var entry:groups.entrySet()){
@@ -146,7 +167,7 @@ final class Catalog {
         return true;
     }
     String snapshot(){
-        YamlConfiguration y=new YamlConfiguration(); y.set("format",1);if(legacyFingerprint!=null)y.set("legacy-fingerprint",legacyFingerprint); y.createSection("networks"); y.createSection("trust"); y.createSection("parties");y.createSection("filter-groups");
+        YamlConfiguration y=new YamlConfiguration(); y.set("format",lastRecoveryTransaction==null?1:2);if(lastRecoveryTransaction!=null)y.set("last-recovery-transaction",lastRecoveryTransaction.toString());if(legacyFingerprint!=null)y.set("legacy-fingerprint",legacyFingerprint); y.createSection("networks"); y.createSection("trust"); y.createSection("parties");y.createSection("filter-groups");
         for(Network n:groups.values()){
             String at="networks."+n.id+".";
             y.set(at+"owner",n.owner.toString());y.set(at+"kind",n.kind.name());y.set(at+"name",n.name);

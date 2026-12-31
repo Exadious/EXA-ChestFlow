@@ -95,6 +95,10 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         configureLegacyAliases();
         try{quarantined=!runGuard.begin();}
         catch(Exception e){quarantined=true;getLogger().log(Level.SEVERE,"Unable to record active state session; entering quarantine.",e);}
+        if(RecoveryIntentGate.pending(data.getParent())){
+            quarantined=true;
+            getLogger().severe("ChestFlow recovery: pending or unreadable transfer intent; preserve it and both participant records. No automatic replay.");
+        }
         if(quarantined){
             getLogger().severe("ChestFlow quarantine: prior run was not confirmed clean or marker could not be written. Known linked inventories are blocked. Back up and reconcile plugin, world and player inventories offline before removing state.running.");
             activateQuarantineLoginLockdown();
@@ -124,7 +128,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         }
     }
     @Override public void onDisable(){
-        boolean clean=ready&&!quarantined;
+        boolean clean=ready&&!quarantined&&!RecoveryIntentGate.pending(getDataFolder().toPath());
         ready=false;
         try{
             closeChestFlowViews();
@@ -1836,6 +1840,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             if(sender!=Bukkit.getConsoleSender()){denied(sender);return true;}
             if(!quarantined){sender.sendMessage("Recovery inspection is available only in quarantine.");return true;}
             RecoveryInspection.report(sender,catalog,store==null,args);
+            if(RecoveryIntentGate.pending(data.getParent())) RecoveryInspection.reportIntent(sender,data.getParent());
             return true;
         }
         if(quarantined){
@@ -2095,7 +2100,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         MigrationPreview preview=migrationPreviews.remove(actor);
         if(confirm&&preview==null){sender.sendMessage("Run /chestflow migrate first; a dry-run for this sender is required.");return;}
         if(getServer().getPluginManager().isPluginEnabled("ChestsPlusPlus")){sender.sendMessage("Disable the original plugin before importing.");return;}
-        if(!catalog.groups.isEmpty()||!catalog.filterGroups.isEmpty()||!catalog.parties.isEmpty()||!catalog.trust.isEmpty()||catalog.legacyFingerprint!=null){sender.sendMessage("Import requires an empty, never-imported ChestFlow catalog.");return;}
+        if(!catalog.groups.isEmpty()||!catalog.filterGroups.isEmpty()||!catalog.parties.isEmpty()||!catalog.trust.isEmpty()||catalog.legacyFingerprint!=null||catalog.lastRecoveryTransaction()!=null){sender.sendMessage("Import requires an empty, never-imported ChestFlow catalog.");return;}
         Path source=getDataFolder().toPath().getParent().resolve("ChestsPlusPlus").resolve("data").resolve("storage.yml");
         try{
             LegacyImport.Plan plan=LegacyImport.read(source);

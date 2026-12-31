@@ -70,3 +70,9 @@ commands:
     usage: /qa-marker-save
   qa-marker-state:
     usage: /qa-marker-state
+
+  qa-storage-marker:
+    usage: /qa-storage-marker <UUID>
+
+  qa-intent-create:
+    usage: /qa-intent-create <UUID>

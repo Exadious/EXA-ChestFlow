@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.31 (2026-12-31)
+
+- Prepare versioned storage-side transaction identity in the exact plugin snapshot. Format 1 remains unchanged until a marker is recorded; format 2 requires a canonical UUID and cannot be loaded by prior releases. Pending or indeterminate transfer intent evidence forces quarantine even if an earlier run was clean. Neither the marker nor the gate attempts automatic recovery.
+- Add bounded immutable transfer-intent envelope with strict Linux POSIX file/directory force and readback, exclusive creation, checksum and owner-only permissions. Local console and optional offline audit inspect metadata without interpreting item payloads or replaying. No normal transfer writes an intent yet.
+
 ## 1.0.0-alpha.30 (2026-12-31)
 
 - Send overflow transfers as a standard cancellable inventory-move event between virtual pages. Recheck exact owned route, feature/settings generation, loaded source/destination witnesses, full source and unchanged detached transfer plan after listeners. Refuse vetoes, replacements or stale plans without physical item staging.

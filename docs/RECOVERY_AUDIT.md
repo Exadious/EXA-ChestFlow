@@ -3,7 +3,7 @@
 [Deutsche Anleitung](RECOVERY_AUDIT_DE.md)
 
 ChestFlow and vanilla Paper save different files. A clean plugin snapshot can
-belong to a different moment from a player or world snapshot. As of Alpha.30,
+belong to a different moment from a player or world snapshot. As of Alpha.31,
 quarantine prevents access to known linked storage after an unsafe stop; it
 does **not** reconcile lost or duplicated items. This tool is a forensic aid,
 not a recovery transaction.
@@ -12,7 +12,7 @@ not a recovery transaction.
 
 1. Stop the affected server. Preserve the entire plugin data directory and all
    relevant world and player data in an untouched backup. Do not remove
-   `state.running`, edit the original YAML/NBT files or start the affected
+   `state.running` or `transfer-intent.pending`, edit the original YAML/NBT files or start the affected
    server to "try a fix".
 2. Use **copies** of the exact snapshots to inspect. This tool cannot check
    whether a server is stopped or that several files were captured at the same
@@ -23,7 +23,7 @@ not a recovery transaction.
    data unnecessarily.
 
 The optional script supports the current Paper 26.3-278 player NBT
-(`DataVersion: 5023`) and ChestFlow state format 1 with matching current
+(`DataVersion: 5023`) and ChestFlow state formats 1 and 2 (format 2 requires a canonical storage-side transaction UUID) with matching current
 Bukkit stack serialization. It refuses unknown versions/types, duplicate or
 ambiguous selections, inconsistent list sizes, aliases and malformed files.
 There is no dependency added to the server plugin.
@@ -76,6 +76,15 @@ from independent records, substitute `--expected-total 16` (or your known
 number) for both baseline options. Without either, the tool reports counts
 without declaring a difference.
 
+If a `transfer-intent.pending` file exists, preserve it and optionally add
+`--intent /copies/crash/transfer-intent.pending`. This Alpha.31 option validates
+the versioned envelope checksum and structure, checks that the specified
+player, storage group and page are covered by the selected copies, and
+reports the transaction ID, direction, prior marker IDs and SHA-256 digests
+of the embedded opaque snapshot bytes. It neither interprets the Paper
+item payload nor classifies participants as before/after. A valid envelope
+does not authorize replay. Corrupt or mismatched evidence is refused.
+
 ## Interpret the JSON
 
 - `virtual_count` and `player_main_inventory_count` refer only to the
@@ -85,7 +94,7 @@ without declaring a difference.
   baseline selected count. Negative means `shortfall`, positive means
   `excess`. `equal_selected_total` means only that the counted material total
   matches; it does not establish a consistent backup.
-- SHA-256 fingerprints identify each selected exact input file. Metadata
+- SHA-256 fingerprints identify each selected exact input file. A recorded storage transaction ID is evidence from the storage snapshot alone, not evidence that a player save committed. Metadata
   components are flagged, but material variants are combined, not compared for
   full item identity. The offline tool does not verify material IDs against a
   running server registry.
