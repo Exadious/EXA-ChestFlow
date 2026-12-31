@@ -52,6 +52,8 @@ public final class RealPaperHarness extends JavaPlugin {
     private Object chest,craft;
     private Block hopper,input,output,incoming;
     private int passes;
+    private String overflowMode="veto";
+    private int overflowEvents;
     private final Map<UUID,org.bukkit.permissions.PermissionAttachment> qaPermissions=new HashMap<>();
     @Override public boolean onCommand(org.bukkit.command.CommandSender sender,org.bukkit.command.Command command,String label,String[] args){
         if("mixed-client".equals(System.getProperty("chestflow.qa.phase"))&&sender==Bukkit.getConsoleSender()&&args.length==0&&Set.of("qa-mixed-setup","qa-mixed-start","qa-mixed-state","qa-mixed-unblock","qa-mixed-finish","qa-mixed-sample").contains(command.getName())){
@@ -92,7 +94,23 @@ public final class RealPaperHarness extends JavaPlugin {
                 getLogger().info("QA RECOVERY STATE "+field(plugin,"quarantined")+" "+w.isChunkLoaded(2000,2000)+" "+(loot.getLootTable()!=null)+" "+count(inv(w.getBlockAt(2,90,2)),Material.DIAMOND)+" "+countAll(n,Material.EMERALD));
             }catch(Exception e){fail(e);}return true;
         }
-        if(!command.getName().equals("qa-perm")&&Set.of("double-client","sign-client","editor-client","furnace-client","furnace-sign-client","browse-client").contains(System.getProperty("chestflow.qa.phase",""))&&sender instanceof org.bukkit.command.ConsoleCommandSender){
+        if("overflow-client".equals(System.getProperty("chestflow.qa.phase"))&&sender==Bukkit.getConsoleSender()){
+            try{
+                if(command.getName().equals("qa-overflow-seed")&&args.length==0){
+                    Object source=qaOverflowGroup("OverflowSource");if(source==null||!virtual(source).isEmpty())return false;
+                    for(int i=0;i<54;i++)virtual(source).setItem(i,new ItemStack(Material.DIAMOND,i==0?63:64));
+                    call(plugin,"structural",new Class<?>[0]);getLogger().info("QA OVERFLOW SEEDED");return true;
+                }
+                if(command.getName().equals("qa-overflow-mode")&&args.length==1&&Set.of("veto","rewrite","target-change","raw-target","reload","resize","revoke","allow").contains(args[0])){
+                    overflowMode=args[0];getLogger().info("QA OVERFLOW MODE "+overflowMode);return true;
+                }
+                if(command.getName().equals("qa-overflow-state")&&args.length==0){
+                    Object source=qaOverflowGroup("OverflowSource"),target=source==null?null:((Map<?,?>)field(catalog,"groups")).get(field(source,"overflow"));
+                    getLogger().info("QA OVERFLOW STATE "+(target==null?"none":field(target,"name"))+" "+overflowEvents+" "+overflowMode);return true;
+                }
+            }catch(Exception e){fail(e);return true;}
+        }
+        if(!command.getName().equals("qa-perm")&&Set.of("double-client","sign-client","editor-client","furnace-client","furnace-sign-client","browse-client","overflow-client").contains(System.getProperty("chestflow.qa.phase",""))&&sender instanceof org.bukkit.command.ConsoleCommandSender){
             try{
                 World world=Bukkit.getWorlds().getFirst();
                 if("browse-client".equals(System.getProperty("chestflow.qa.phase"))&&command.getName().equals("qa-browse-seed")&&args.length==0){
@@ -332,6 +350,7 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("editor-client")){getLogger().info("QA READY EDITOR_CLIENT");return;}
             if(phase.equals("furnace-client")){getLogger().info("QA READY FURNACE_CLIENT");return;}
             if(phase.equals("browse-client")){getLogger().info("QA READY BROWSE_CLIENT");return;}
+            if(phase.equals("overflow-client")){overflowClientPhase(w);getLogger().info("QA READY OVERFLOW_CLIENT");return;}
             if(phase.equals("sign-client")||phase.equals("furnace-sign-client")){
                 // A late protection/plugin veto or rewrite must invalidate an already queued sign action.
                 // Registered after production listeners; no normal production data or events use this harness.
@@ -964,6 +983,36 @@ public final class RealPaperHarness extends JavaPlugin {
                 }
             }catch(Throwable ex){task[0].cancel();HandlerList.unregisterAll(veto);fail(ex);}
         },2,2);
+    }
+    private Object qaOverflowGroup(String name)throws Exception{
+        for(Object n:((Map<?,?>)field(catalog,"groups")).values())if(field(n,"name").equals(name))return n;
+        return null;
+    }
+    private void overflowClientPhase(World w){
+        Bukkit.getPluginManager().registerEvents(new Listener(){
+            @EventHandler(priority=EventPriority.NORMAL,ignoreCancelled=true)
+            public void moving(InventoryMoveItemEvent event){
+                try{
+                    Object source=qaOverflowGroup("OverflowSource");if(source==null||!((List<?>)call(source,"pages",new Class<?>[0])).contains(event.getSource()))return;
+                    Object target=((Map<?,?>)field(catalog,"groups")).get(field(source,"overflow"));
+                    if(target==null||!((List<?>)call(target,"pages",new Class<?>[0])).contains(event.getDestination()))return;
+                    overflowEvents++;String mode=overflowMode;
+                    getLogger().info("QA OVERFLOW CALLBACK "+mode+" "+event.getItem().getType()+" "+event.getItem().getAmount());
+                    if(mode.equals("veto")){event.setCancelled(true);return;}
+                    if(mode.equals("allow"))return;
+                    overflowMode="veto"; // one mutation, all subsequent attempts are deliberately vetoed
+                    switch(mode){
+                        case "rewrite" -> event.setItem(new ItemStack(Material.EMERALD,1));
+                        case "target-change" -> event.getDestination().setItem(0,new ItemStack(Material.DIRT,1));
+                        case "raw-target" -> inv(w.getBlockAt(12,80,2)).setItem(0,new ItemStack(Material.DIRT,1));
+                        case "reload" -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(),"chestflow reload");
+                        case "resize" -> Bukkit.dispatchCommand(Objects.requireNonNull(Bukkit.getPlayerExact("QAOwning")),"cl resize 2 OverflowSource");
+                        case "revoke" -> Bukkit.dispatchCommand(Objects.requireNonNull(Bukkit.getPlayerExact("QAOwning")),"cl overflow off OverflowSource");
+                        default -> throw new IllegalStateException("Unexpected overflow mode");
+                    }
+                }catch(Exception e){event.setCancelled(true);fail(e);}
+            }
+        },this);
     }
     private void filterOverflowPhase(World w)throws Exception{
         UUID first=UUID.fromString("4259f351-4d15-445b-bccc-666666666664"),second=UUID.fromString("4259f351-4d15-445b-bccc-666666666665");

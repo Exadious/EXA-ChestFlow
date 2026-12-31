@@ -133,7 +133,11 @@ motd=Isolated ChestFlow Furnace Sign QA
     try:
         a,b=start_clients(p,args.port,log)
         check(state(p,log,10,80,2)==(2,3,0,1,0) and network(p,log,'SignOutput','gold_ingot')==(1,2),'Exact sign and command grants, recipe records and stored ingots persist through restart')
-        tp(p,a,10.5,.5);a.right_click(10,80,2);wait(lambda:a.screen is not None,'native furnace did not open after restart')
+        # Native furnace XP spawns as ordinary world orbs. A second player must
+        # not stand within pickup range: in one run the visitor legitimately
+        # collected all three orbs despite the owner extracting the ingot.
+        tp(p,b,30.5,.5);tp(p,a,10.5,.5)
+        a.right_click(10,80,2);wait(lambda:a.screen is not None,'native furnace did not open after restart')
         a.shift_click(2);time.sleep(.5);a.close_screen()
         wait(lambda:xp(p,log,a)==(3,1),'native extraction did not award three accumulated XP',15)
         check(xp(p,log,b)==(0,0) and state(p,log,10,80,2)==(2,0,0,0,0) and network(p,log,'SignOutput','gold_ingot')==(1,2),'After restart real owner extraction pays exact XP once and conserves all three ingots')

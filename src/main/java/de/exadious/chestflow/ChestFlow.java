@@ -1712,15 +1712,36 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     private static boolean inChunk(Network.Node node,UUID world,int x,int z){
         return node.world().equals(world)&&(node.x()>>4)==x&&(node.z()>>4)==z;
     }
+    private boolean overflowAllowed(Network source,Network target,Block sourceBlock,Block targetBlock){
+        return ready&&!quarantined&&enabled(Network.Kind.CHEST)&&getConfig().getBoolean("features.overflow",true)
+                &&source!=null&&target!=null&&source!=target&&source.kind==Network.Kind.CHEST&&target.kind==Network.Kind.CHEST
+                &&catalog.groups.get(source.id)==source&&catalog.groups.get(target.id)==target&&target.id.equals(source.overflow)
+                &&source.owner.equals(target.owner)&&validLinkedNode(sourceBlock,source)&&validLinkedNode(targetBlock,target)&&source.full();
+    }
     private void overflow(Network source,Block sourceBlock){
-        if(!getConfig().getBoolean("features.overflow",true)||source.overflow==null||tick<overflowDue.getOrDefault(source.id,0L)||!validLinkedNode(sourceBlock,source))return;
+        if(!ready||quarantined||!getConfig().getBoolean("features.overflow",true)||source.overflow==null
+                ||tick<overflowDue.getOrDefault(source.id,0L)||!validLinkedNode(sourceBlock,source))return;
         overflowDue.put(source.id,tick+Math.max(1,getConfig().getLong("automation-interval-ticks",8)));
         Network target=catalog.groups.get(source.overflow);
         if(target==null||target==source||target.kind!=Network.Kind.CHEST||!source.owner.equals(target.owner)||!source.full())return;
-        // Never load chunks or transfer into an orphaned/blacklisted physical network.
-        boolean available=false;
-        for(Network.Node node:target.nodes){Block b=node.loadedBlock();if(b!=null&&worldAllowed(b.getWorld())&&validLinkedNode(b,target)){available=true;break;}}
-        if(available&&InventoryOps.transferPages(source.pages(),target.pages(),64,x->true,null)>0)changed();
+        // Bind a loaded physical destination witness, but never stage an item there
+        // or load a chunk. A third party may veto or change a binding during dispatch.
+        Network.Node targetNode=null;
+        for(Network.Node node:target.nodes){Block b=node.loadedBlock();if(b!=null&&validLinkedNode(b,target)){targetNode=node;break;}}
+        if(targetNode==null)return;
+        Network.Node sourceNode=Network.Node.of(sourceBlock);
+        if(!overflowAllowed(source,target,sourceBlock,targetNode.loadedBlock()))return;
+        InventoryOps.TransferPlan plan=InventoryOps.planPages(source.pages(),target.pages(),64,x->true);
+        if(plan==null)return;
+        long generation=settingsGeneration;
+        InventoryMoveItemEvent event=new InventoryMoveItemEvent(plan.source(),plan.item().clone(),plan.destination(),true);
+        stationEvents.add(event);try{Bukkit.getPluginManager().callEvent(event);}finally{stationEvents.remove(event);}
+        observePersistenceFault();
+        if(event.isCancelled()||!plan.item().equals(event.getItem())||generation!=settingsGeneration
+                ||!overflowAllowed(source,target,sourceNode.loadedBlock(),targetNode.loadedBlock())
+                ||!source.containsPage(plan.source())||!target.containsPage(plan.destination()))return;
+        // The detached plan verifies both exact inventory snapshots again before writing.
+        if(plan.commit())changed();
     }
     private int configuredHopperLimit(){return Math.max(1,Math.min(64,getConfig().getInt("limits.hopper-rate",64)));}
     private Inventory boostedPort(Block linked,Network n,Block hopper,boolean loading){

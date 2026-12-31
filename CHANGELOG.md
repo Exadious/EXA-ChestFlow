@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.30 (2026-12-31)
+
+- Send overflow transfers as a standard cancellable inventory-move event between virtual pages. Recheck exact owned route, feature/settings generation, loaded source/destination witnesses, full source and unchanged detached transfer plan after listeners. Refuse vetoes, replacements or stale plans without physical item staging.
+- Add native player overflow QA for reference issue #88, including cancellation, mutation, route revocation, source resize, shared destination, stable rename and clean restart.
+
 ## 1.0.0-alpha.29 (2026-12-31)
 
 - Add owner-authorized furnace configuration via attached wall signs (`[FurnaceLink]`, role, owned adjacent group, blank fourth line). Validate actual final text, exact group identity, current target/range, feature and protection rules; reuse existing persistent grants, revoke by command.

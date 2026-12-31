@@ -54,3 +54,10 @@ commands:
     usage: /qa-lockdown-seed
   qa-lockdown-fault:
     usage: /qa-lockdown-fault
+
+  qa-overflow-seed:
+    usage: /qa-overflow-seed
+  qa-overflow-mode:
+    usage: /qa-overflow-mode <mode>
+  qa-overflow-state:
+    usage: /qa-overflow-state
