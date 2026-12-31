@@ -90,6 +90,8 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             return;
         }
         store=new StateFile(data,getLogger());ready=true;
+        // Repair already-carried items from prior plugin versions on loaded entities.
+        for(World world:Bukkit.getWorlds())for(CopperGolem golem:world.getEntitiesByClass(CopperGolem.class))preserveGolemHand(golem);
         getServer().getScheduler().runTaskTimer(this,this::tick,1,1);
         long save=Math.max(20,getConfig().getLong("save-interval-ticks",100));
         getServer().getScheduler().runTaskTimer(this,this::save,save,save);
@@ -654,6 +656,17 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     private NamespacedKey golemKey(Network n){return new NamespacedKey(this,"golem-"+n.id);}
     private NamespacedKey golemSourceKey(){return new NamespacedKey(this,"golem-source");}
+    private void preserveGolemHand(CopperGolem golem){
+        if(!ready||quarantined||InventoryOps.empty(golem.getEquipment().getItemInMainHand())
+                ||!golem.getPersistentDataContainer().has(golemSourceKey(),PersistentDataType.STRING))return;
+        try{GolemTransfers.preserveCarriedItem(golem.getEquipment());}
+        catch(RuntimeException failure){getLogger().log(Level.WARNING,"Unable to preserve carried Copper Golem item",failure);}
+    }
+    @EventHandler(priority=EventPriority.MONITOR)
+    public void golemEntitiesLoaded(org.bukkit.event.world.EntitiesLoadEvent e){
+        observePersistenceFault();
+        for(Entity entity:e.getEntities())if(entity instanceof CopperGolem golem)preserveGolemHand(golem);
+    }
     private boolean golemAuthorized(Block block,Network n){
         if(!ready||quarantined||!enabled(Network.Kind.CHEST)||!getConfig().getBoolean("features.copper-golems",true)
                 ||n.kind!=Network.Kind.CHEST||catalog.blocks.get(Network.Node.of(block))!=n||!worldAllowed(block.getWorld()))return false;
@@ -679,6 +692,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         observePersistenceFault();
         Block b=e.getBlock();Network n=catalog.blocks.get(Network.Node.of(b));
         if(!(e.getEntity() instanceof CopperGolem golem)){if(n!=null)e.setAllowed(false);return;}
+        preserveGolemHand(golem);
         ItemStack held=golem.getEquipment().getItemInMainHand();
         var pdc=golem.getPersistentDataContainer();
         if(InventoryOps.empty(held)&&pdc.has(golemSourceKey(),PersistentDataType.STRING))pdc.remove(golemSourceKey());
@@ -704,7 +718,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(n==null||b==null||!golemAuthorized(b,n)||!golemTransfers.add(golem.getUniqueId()))return;
         UUID entityId=golem.getUniqueId();
         Bukkit.getScheduler().runTask(this,()->{
-            golemTransfers.remove(entityId);
+            golemTransfers.remove(entityId);observePersistenceFault();
             try{
                 Entity entity=Bukkit.getEntity(entityId);Block target=node.loadedBlock();
                 if(!(entity instanceof CopperGolem current)||!current.isValid()||current.isDead()||target==null
@@ -1283,7 +1297,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(!enabled(kind)){denied(p);return true;}
         String sub=args.length==0?"menu":args[0].toLowerCase(Locale.ROOT);
         if(sub.equals("party")){String[] list=new String[args.length];System.arraycopy(args,0,list,0,args.length);partyCommand(p,list);return true;}
-        if(sub.equals("help")){p.sendMessage("/"+label+" add <name> | open <name> | menu | list | port <name> | golem <name> | cart <load|unload|off> <name> | furnace <input|fuel|output|off> <name> | hopper-rate <1-64> <name> | resize <pages> <name> | pages <name> | page <number> <name> | unlink | remove <name> | rename <name> <new> | public <name> <true|false> | members <add|remove|list> <name> [player] | sort <name> <off|name|amount_asc|amount_desc> | batch <1-64> <name> | ingredients exact|choices <name> | overflow <source> -> <destination>");return true;}
+        if(sub.equals("help")){p.sendMessage("/"+label+" add <name> | open <name> | menu | list | port <name> | golem <name> | cart <load|unload|off> <name> | depot <collect|dispense|off> <name> | furnace <input|fuel|output|off> <name> | hopper-rate <1-64> <name> | resize <pages> <name> | pages <name> | page <number> <name> | unlink | remove <name> | rename <name> <new> | public <name> <true|false> | members <add|remove|list> <name> [player] | sort <name> <off|name|amount_asc|amount_desc> | batch <1-64> <name> | ingredients exact|choices <name> | overflow <source> -> <destination>");return true;}
         if(sub.equals("menu")||sub.equals("list")){
             if(!allowed(p,kind,"menu")){denied(p);return true;}
             if(sub.equals("menu"))hub(p,kind,0,args.length>1?String.join(" ",Arrays.copyOfRange(args,1,args.length)):"");else for(Network n:catalog.groups.values())if(n.kind==kind&&access(p,n))p.sendMessage(n.name+" ("+n.nodes.size()+")");return true;

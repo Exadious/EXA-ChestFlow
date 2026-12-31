@@ -35,6 +35,12 @@ final class GolemTransfers {
         // Follow vanilla-style sorting: empty network or a matching stack.
         return (empty || matches) && InventoryOps.insert(slots, held, held.getAmount(), max) == 0;
     }
+    /** Native transport preserves picked-up equipment on death, even for
+     * non-player kills. Paper 26.3 uses values above one for preserved gear.
+     * Use the API, not an additional manual entity-death drop. */
+    static void preserveCarriedItem(EntityEquipment equipment){
+        if(!(equipment.getItemInMainHandDropChance()>1.0f))equipment.setItemInMainHandDropChance(2.0f);
+    }
     static boolean transfer(Inventory network, EntityEquipment equipment, boolean pickup) {
         return transfer(network.getStorageContents(),network.getMaxStackSize(),network::setStorageContents,equipment,pickup);
     }
@@ -64,13 +70,17 @@ final class GolemTransfers {
             if (InventoryOps.insert(after, held, held.getAmount(), max) != 0) return false;
             next = null;
         }
+        float priorChance=pickup?equipment.getItemInMainHandDropChance():0f;
         try {
+            // Match vanilla's preserved equipment semantics before granting virtual items.
+            if(pickup)preserveCarriedItem(equipment);
             write.accept(after);
             equipment.setItemInMainHand(next == null ? new ItemStack(Material.AIR) : next, true);
             return true;
         } catch (RuntimeException error) {
             write.accept(before);
             equipment.setItemInMainHand(held == null ? new ItemStack(Material.AIR) : held, true);
+            if(pickup)equipment.setItemInMainHandDropChance(priorChance);
             throw error;
         }
     }

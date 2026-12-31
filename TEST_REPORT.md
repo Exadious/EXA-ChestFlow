@@ -1,3 +1,31 @@
+# Test report — 1.0.0-alpha.16
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `2a113bd579309fdde2944447b8e75b52ab4ffa90c47a8653cfe2412c0018fc27` (170,661 bytes).
+
+## Reproduced bug and fix
+
+An actual lifecycle probe on the exact published Alpha 15 JAR conserved items across genuine chunk unload, clean restart and native Golem delivery but reproduced a serious non-player death loss: a Golem carrying 16 emeralds drawn from virtual storage died and dropped zero emeralds. Native transport preserves carried equipment using the native drop chance flag. Virtual pickups now set that flag through Paper's equipment API before changing inventory, restoring the prior value if a pickup fails. Older marked Golem carriers are repaired on entity load, startup and validation. No additional manual death item drop is spawned.
+
+On the exact Alpha 16 distribution, actual death immediately after a native chest-open event did not consume virtual items. A real Golem carried 16 emeralds, its chunk was actually unloaded, and the original entity UUID, exact hand and source group identity were restored after clean restart; all 17 items were conserved. A test-only legacy chance-zero fixture was repaired when loaded. The source group could not receive its own items, and the restored Golem completed an actual native transfer to a separate group. A subsequent actual non-player death released exactly 16 carried emeralds; all 33 accounted-for items were conserved. Raw linked chest inventories stayed empty.
+
+## Actual tests
+
+- Clean Gradle build: **73 JUnit/MockBukkit tests passed**, no failures, errors or skips; 70 previous tests and three new preserved-equipment/rollback/legacy-repair tests.
+- **19 actual native Golem lifecycle assertions** (7 before unload/clean shutdown, 12 after restart). Script `scripts/golem-life-qa.sh` exited zero; clean marker removed on both clean shutdowns.
+- **41 depot/restart/scale assertions** (25/4/12). 128 parallel virtual networks, 256 hoppers, 16,384 items conserved; identical scenario and no starvation. 101 recent positive tick samples per window: baseline p50/95/99 1.270/4.284/10.409 ms, average 2.061 ms; loaded 1.121/9.927/13.973 ms, average 2.882 ms. This is not a production TPS guarantee.
+- **26 actual native protocol-777 client/WorldGuard assertions**, WorldGuard 7.0.22 and WorldEdit 7.4.6 verified against pinned hashes. All passed, including depot rail protection and concurrent extraction.
+- **161 normal actual Paper assertions** across thirteen starts (8/6/13/4/14/7/15/16/10/12/12/19/25), including prior loaded-chunk and competing Golem paths, abrupt-stop/quarantine checksums and 2,000 transfer micro-benchmark (54.04 ms including harness overhead).
+- **15 persistence-failure assertions** (8 structural, 7 periodic), prior state and dirty marker byte checks after shutdown; **27 migration/restart assertions** (16/11). Both scripts exited zero.
+- **289 actual Paper assertions** in all suites. Exact production and separate QA JARs had unchanged hashes after the complete suite; no production data. The opt-in Paper QA workflow includes the new separate scripts; hosted push CI will be checked.
+
+## Remaining release gates
+
+The corrected native equipment drop does not promise survival of dropped items in lava, fire, despawn or protection-plugin changes, and whole-world save atomicity/crash reconciliation is still unqualified. Full graphical clients and broad UI paths, arbitrary third-party integrations including direct CraftBook, all historical migration backups, dynamic/special recipes, very large mixed-player load/memory profiling, full original issue parity and Paper dependency advisories remain open. No stable release claim.
+
+**Decision:** alpha/pre-release only; use a backed-up isolated test world. Upgrade from Alpha 15 or earlier before Golem automation. Never install the QA JAR in production.
+
+---
+
 # Test report — 1.0.0-alpha.15
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `939f3842e3ea58fb04fba976fe450dda9dd3548c7c039f1a57f5c82662581c76` (170,062 bytes).

@@ -43,3 +43,14 @@ same 128-network/256-hopper workload, all 12 assertions passed,
 | Loaded | 1.012 | 6.073 | 7.677 | 2.310 |
 
 101 recent positive tick samples per window; same limitations as above.
+
+## Alpha 16 retest
+
+Exact production JAR SHA-256 `2a113bd579309fdde2944447b8e75b52ab4ffa90c47a8653cfe2412c0018fc27`. Same 128-network/256-hopper workload, 12 assertions passed, 16,384 items accounted for, no starvation, clean shutdown.
+
+| State | p50 ms | p95 ms | p99 ms | Paper average ms |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 1.270 | 4.284 | 10.409 | 2.061 |
+| Loaded | 1.121 | 9.927 | 13.973 | 2.882 |
+
+101 recent positive tick samples in each window; the same synthetic-test limitations apply.

@@ -7,6 +7,7 @@ import org.bukkit.*;
 import org.bukkit.block.*;
 import org.bukkit.inventory.*;
 import org.bukkit.entity.CopperGolem;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.minecart.StorageMinecart;
 import org.bukkit.entity.minecart.HopperMinecart;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
@@ -85,6 +86,8 @@ public final class RealPaperHarness extends JavaPlugin {
             World w=Bukkit.getWorlds().getFirst();w.setChunkForceLoaded(0,0,true);
             String phase=System.getProperty("chestflow.qa.phase","");
             if(phase.equals("golem")){golemPhase(w);return;}
+            if(phase.equals("golem-life")){golemLifePhase(w,false);return;}
+            if(phase.equals("golem-life-restart")){golemLifePhase(w,true);return;}
             if(phase.equals("cart")){cartPhase(w);return;}
             if(phase.equals("boosted")){boostedPhase(w);return;}
             if(phase.equals("scale")){scalePhase(w);return;}
@@ -696,6 +699,113 @@ public final class RealPaperHarness extends JavaPlugin {
         if(yes)tile.getPersistentDataContainer().set(k,PersistentDataType.BYTE,(byte)1);else tile.getPersistentDataContainer().remove(k);
         tile.update();
     }
+    private static final UUID LIFE_SRC=UUID.fromString("4259f351-4d15-445b-bccc-666666666680");
+    private static final UUID LIFE_DST=UUID.fromString("4259f351-4d15-445b-bccc-666666666681");
+    private Path lifeMarker(){return getDataFolder().toPath().resolve("golem-life-uuid");}
+    private int handEmeralds(CopperGolem golem){
+        if(golem==null)return 0;ItemStack held=golem.getEquipment().getItemInMainHand();
+        return held.getType()==Material.EMERALD?held.getAmount():0;
+    }
+    private CopperGolem lifeGolem(World w){
+        CopperGolem g=w.spawn(new Location(w,194.5,80,194.5),CopperGolem.class);
+        g.setRemoveWhenFarAway(false);return g;
+    }
+    @SuppressWarnings("unchecked")
+    private void golemLifePhase(World w,boolean restart)throws Exception{
+        int cx=12,cz=12;w.setChunkForceLoaded(cx,cz,true);
+        Block copper=w.getBlockAt(196,80,194),wood=w.getBlockAt(199,80,194),destination=w.getBlockAt(200,80,198);
+        final Object source,target;
+        final CopperGolem[] golem={null};final int[] ticks={0},stage={0};final BukkitTask[] task={null};
+        if(!restart){
+            for(int x=192;x<=205;x++)for(int z=192;z<=205;z++){
+                w.getBlockAt(x,79,z).setType(Material.STONE);
+                for(int y=80;y<=83;y++)w.getBlockAt(x,y,z).setType(Material.AIR);
+            }
+            copper.setType(Material.WAXED_COPPER_CHEST);wood.setType(Material.CHEST);destination.setType(Material.CHEST);
+            source=make(LIFE_SRC,"CHEST","Lifecycle Copper Source");target=make(LIFE_DST,"CHEST","Lifecycle Destination");
+            attach(source,copper);attach(source,wood);attach(target,destination);
+            virtual(source).setItem(0,new ItemStack(Material.EMERALD,16));virtual(target).setItem(0,new ItemStack(Material.EMERALD,1));
+            grantGolem(copper,LIFE_SRC,true);grantGolem(wood,LIFE_SRC,true);grantGolem(destination,LIFE_DST,false);
+            call(plugin,"structural",new Class<?>[0]);
+            golem[0]=lifeGolem(w);final CopperGolem doomed=golem[0];
+            Bukkit.getPluginManager().registerEvents(new Listener(){
+                @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+                public void opened(GenericGameEvent event){
+                    if(stage[0]!=0||event.getEvent()!=GameEvent.CONTAINER_OPEN||!doomed.equals(event.getEntity())||!event.getLocation().getBlock().equals(copper))return;
+                    stage[0]=1;doomed.setHealth(0);
+                    Bukkit.getScheduler().runTaskLater(RealPaperHarness.this,()->{
+                        try{
+                            check(countAll(source,Material.EMERALD)==16&&countAll(target,Material.EMERALD)==1&&handEmeralds(doomed)==0,"Death after actual chest-open before deferred pickup does not spend stock");
+                            golem[0]=lifeGolem(w);stage[0]=2;ticks[0]=0;
+                        }catch(Throwable failure){fail(failure);}
+                    },10);
+                }
+            },this);
+        }else{
+            source=((Map<UUID,Object>)field(catalog,"groups")).get(LIFE_SRC);target=((Map<UUID,Object>)field(catalog,"groups")).get(LIFE_DST);
+            check(source!=null&&target!=null&&countAll(source,Material.EMERALD)==0&&countAll(target,Material.EMERALD)==1,"Plugin item state restored after unload and clean restart");
+            UUID id=UUID.fromString(Files.readString(lifeMarker()).trim());
+            // Entity load is asynchronous relative to chunk access; wait for its exact UUID.
+            stage[0]=10;
+            Bukkit.getScheduler().runTaskLater(this,()->{
+                try{
+                    Entity loaded=Bukkit.getEntity(id);
+                    check(loaded instanceof CopperGolem,"Exact original Copper Golem restored from unloaded chunk");
+                    golem[0]=(CopperGolem)loaded;
+                    check(handEmeralds(golem[0])==16&&LIFE_SRC.toString().equals(golem[0].getPersistentDataContainer().get(new NamespacedKey(plugin,"golem-source"),PersistentDataType.STRING)),"Golem hand and source identity persisted exactly");
+                    check(golem[0].getEquipment().getItemInMainHandDropChance()>1,"Loaded legacy carrier repaired to guaranteed equipment drop");
+                    check(countAll(source,Material.EMERALD)+countAll(target,Material.EMERALD)+handEmeralds(golem[0])==17,"All 17 emeralds conserved through unload and restart");
+                    var probe=new io.papermc.paper.event.entity.ItemTransportingEntityValidateTargetEvent(golem[0],wood);
+                    Bukkit.getPluginManager().callEvent(probe);check(!probe.isAllowed(),"Restored source identity blocks return into the same virtual group");
+                    grantGolem(destination,LIFE_DST,true);golem[0].setMemory(org.bukkit.entity.memory.MemoryKey.TRANSPORT_ITEMS_COOLDOWN_TICKS,0);
+                    stage[0]=11;ticks[0]=0;
+                }catch(Throwable failure){fail(failure);}
+            },40);
+        }
+        task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                ticks[0]+=2;
+                int from=countAll(source,Material.EMERALD),to=countAll(target,Material.EMERALD);
+                CopperGolem current=golem[0];int hand=handEmeralds(current);
+                if(!restart&&stage[0]==2&&hand==16){
+                    check(from==0&&to==1,"Actual golem picks up 16 virtual emeralds before chunk unload");
+                    check(LIFE_SRC.toString().equals(current.getPersistentDataContainer().get(new NamespacedKey(plugin,"golem-source"),PersistentDataType.STRING)),"Source identity tagged before unload");
+                    check(current.getEquipment().getItemInMainHandDropChance()>1,"Virtual pickup uses native preserved-equipment drop chance");
+                    // Simulate the legacy bug in this test entity only before saving the chunk.
+                    current.getEquipment().setItemInMainHandDropChance(0f);
+                    Files.createDirectories(getDataFolder().toPath());Files.writeString(lifeMarker(),current.getUniqueId().toString());
+                    call(plugin,"structural",new Class<?>[0]);
+                    w.setChunkForceLoaded(cx,cz,false);
+                    stage[0]=3;ticks[0]=0;
+                    // Defer chunk unload outside the entity's tick, with no players in this isolated test world.
+                    Bukkit.getScheduler().runTaskLater(this,()->{
+                        try{w.unloadChunk(cx,cz,true);}catch(Throwable failure){fail(failure);}
+                    },1);
+                }else if(!restart&&stage[0]==3&&!w.isChunkLoaded(cx,cz)){
+                    check(from==0&&to==1,"Actual chunk unloaded without changing virtual stock");
+                    Entity found=Bukkit.getEntity(current.getUniqueId());
+                    check(found==null||!found.isValid(),"Golem no longer active in the unloaded chunk");
+                    task[0].cancel();getLogger().info("QA COMPLETE GOLEM_LIFE "+passes);Bukkit.shutdown();
+                }else if(restart&&stage[0]==11&&to==17&&hand==0){
+                    check(from==0,"Restored golem completes actual native delivery to independent group");
+                    check(inv(copper).isEmpty()&&inv(wood).isEmpty()&&inv(destination).isEmpty(),"No physical staging during lifecycle delivery");
+                    grantGolem(destination,LIFE_DST,false);virtual(source).setItem(0,new ItemStack(Material.EMERALD,16));
+                    current.remove();golem[0]=lifeGolem(w);stage[0]=12;ticks[0]=0;
+                }else if(restart&&stage[0]==12&&hand==16){
+                    check(from==0&&to==17&&current.getEquipment().getItemInMainHandDropChance()>1,"Second native pickup ready for death conservation test");
+                    stage[0]=13;ticks[0]=0;current.setHealth(0);
+                }else if(restart&&stage[0]==13&&ticks[0]>=20){
+                    int drops=w.getNearbyEntities(current.getLocation(),4,3,4).stream().filter(e->e instanceof org.bukkit.entity.Item)
+                        .map(e->((org.bukkit.entity.Item)e).getItemStack()).filter(item->item.getType()==Material.EMERALD).mapToInt(ItemStack::getAmount).sum();
+                    check(drops==16&&from==0&&to==17,"Vanilla death releases exactly the carried 16 emeralds: "+drops);
+                    check(from+to+drops==33,"No stock duplication or loss after actual golem death");
+                    task[0].cancel();getLogger().info("QA COMPLETE GOLEM_LIFE_RESTART "+passes);Bukkit.shutdown();
+                }
+                if(ticks[0]>2400)throw new IllegalStateException("Lifecycle timeout stage "+stage[0]+" source="+from+" target="+to+" hand="+hand+" loaded="+w.isChunkLoaded(cx,cz));
+            }catch(Throwable failure){task[0].cancel();fail(failure);}
+        },2,2);
+    }
+
     private void golemPhase(World w)throws Exception{
         UUID srcId=UUID.fromString("4259f351-4d15-445b-bccc-777777777777");
         UUID dstId=UUID.fromString("4259f351-4d15-445b-bccc-888888888888");

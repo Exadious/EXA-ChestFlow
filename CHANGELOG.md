@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.16 (2026-12-31)
+
+- Fix reproduced Copper Golem death loss: virtual pickups now use native preserved main-hand equipment drop chance. Repair older tagged carriers when loaded; no manually duplicated extra death drops. Restore the prior drop chance on a failed pickup.
+- Observe sticky persistence faults again before a deferred golem transfer; test actual death before the scheduled pickup, chunk unload, exact restart and native delivery/death conservation. Add depot to command help.
+
 ## 1.0.0-alpha.15 (2026-12-31)
 
 - Native whole-minecart depots: owner-authorized fixed straight rail, collect ordinary empty carts into virtual storage, dispense one plain minecart on a fresh observed rising redstone edge, no physical staging. Cancellable depot event and native vehicle creation veto; strict post-event validation. Direct CraftBook interoperability remains unqualified.
