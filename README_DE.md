@@ -4,7 +4,7 @@
 <hr>
 <p>Persistente Lagerung und Automatisierung für Minecraft-Paper-Server.</p>
 
-![Alpha 1](https://img.shields.io/badge/Release-1.0.0--alpha.1-E8212B?style=for-the-badge&labelColor=1B191A)
+![Latest pre-release](https://img.shields.io/github/v/release/Exadious/EXA-ChestFlow?include_prereleases&style=for-the-badge&color=E8212B&labelColor=1B191A)
 ![Paper 26.3](https://img.shields.io/badge/Paper-26.3-1B191A?style=for-the-badge&labelColor=B81721)
 ![Java 25](https://img.shields.io/badge/Java-25-E8212B?style=for-the-badge&labelColor=1B191A)
 
@@ -89,6 +89,8 @@ ChestFlow sperrt sein Datenverzeichnis exklusiv (`state.lock`) und erstellt vor 
 Das ist eine konservative Schutzmaßnahme, keine gemeinsame Transaktion über Plugin-, Chunk- und Spielerdaten. Bestätigte Verknüpfungen werden nun sofort gespeichert, nicht bestätigte oder nicht im letzten Datenstand vorhandene Verknüpfungen können der Quarantäne weiterhin unbekannt sein; ein Abbruch nach regulärer Plugin-Deaktivierung, aber vor Abschluss der Vanilla-Speicherung wird nicht erkannt. Eine vollständige Garantie gegen Duplizierung oder Verlust besteht noch nicht.
 
 ## Entwicklung
+
+Der nur manuell gestartete GitHub-Actions-Workflow **Paper blocked-crafter memory QA** misst 72.000 isolierte Paper-Ticks mit sechs blockierten Werkbänken, prüft alle 6.000 Ticks Lagerbestände und Heap nach expliziter Garbage Collection sowie die exakte Wiederaufnahme. Er erfordert die Minecraft-EULA-Bestätigung und den SHA-256-Wert der zuvor geprüften Release-JAR. Log und Prüfsummen werden gespeichert; kein Release wird erzeugt. Die Messung belegt weder Produktionslast noch allgemeine Speicherleckfreiheit.
 `./gradlew clean build` mit JDK 25 baut und testet. `./gradlew qaJar` erstellt eine zusätzliche, nicht produktiv installierbare QA-JAR. `RUN_PAPER_QA_EULA=true scripts/migration-qa.sh` wiederholt den synthetischen Migrationstest auf einer isolierten Testwelt. `RUN_PAPER_QA_EULA=true scripts/persistence-qa.sh` prüft simulierte Schreibfehler, Quarantäne und unveränderte letzte Sicherung. Dokumentation der tatsächlich durchgeführten Tests: [TEST_REPORT.md](TEST_REPORT.md). Bekannte Lücken: [docs/PARITY.md](docs/PARITY.md).
 
 ## Mitwirkende

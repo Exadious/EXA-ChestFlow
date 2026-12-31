@@ -1,0 +1,60 @@
+name: Paper blocked-crafter memory QA (opt-in)
+on:
+  workflow_dispatch:
+    inputs:
+      accept_minecraft_eula:
+        description: 'Agree to Minecraft EULA for isolated test server'
+        required: true
+        type: boolean
+        default: false
+      expected_sha256:
+        description: 'Exact SHA-256 of the previously qualified production JAR'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  profile:
+    if: inputs.accept_minecraft_eula
+    runs-on: ubuntu-latest
+    timeout-minutes: 145
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/wrapper-validation@v4
+      - run: ./gradlew --no-daemon clean build qaJar
+      - name: Check exact production distribution
+        shell: bash
+        env:
+          EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          jars=(build/libs/EXA-ChestFlow-1*.jar)
+          test "${#jars[@]}" = 1
+          printf '%s  %s\n' "$EXPECTED_SHA256" "${jars[0]}" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/chestflow-memory-logs"
+          sha256sum "${jars[0]}" build/libs/EXA-ChestFlow-QA.jar > "$RUNNER_TEMP/chestflow-memory-logs/before.sha256"
+      - name: Measure 72,000 real Paper ticks (six blocked crafters)
+        shell: bash
+        env:
+          RUN_PAPER_QA_EULA: 'true'
+          PAPER_QA_PROFILE_TICKS: '72000'
+          PAPER_QA_PROFILE_SAMPLE_TICKS: '6000'
+          PAPER_QA_LOG_DIR: ${{ runner.temp }}/chestflow-memory-logs
+        run: |
+          set -euo pipefail
+          bash scripts/supplemental-qa.sh craft-profile
+          sha256sum -c "$PAPER_QA_LOG_DIR/before.sha256"
+      - name: Retain QA log and checksums
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blocked-crafter-profile
+          path: ${{ runner.temp }}/chestflow-memory-logs/
+          retention-days: 7

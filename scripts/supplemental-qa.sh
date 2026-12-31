@@ -11,6 +11,11 @@ case "$mode" in
 esac
 root="$(cd "$(dirname "$0")/.." && pwd)"
 qa="$(mktemp -d)"
+if [[ -n "${PAPER_QA_LOG_DIR:-}" ]]; then
+  mkdir -p "$PAPER_QA_LOG_DIR"
+  log_dir="$(cd "$PAPER_QA_LOG_DIR" && pwd)"
+  trap 'cp -f "$qa"/qa-*.log "$log_dir/" 2>/dev/null || true' EXIT
+fi
 echo "Isolated $mode QA directory: $qa"
 mkdir -p "$qa/plugins"
 if [[ -n "${PAPER_QA_PLUGIN_JAR:-}" ]]; then
@@ -37,6 +42,8 @@ port="${PAPER_QA_PORT:-25590}"
 [[ "$port" =~ ^[0-9]{4,5}$ ]] && (( 10#$port >= 1024 && 10#$port <= 65535 )) || { echo "Invalid PAPER_QA_PORT"; exit 2; }
 ticks="${PAPER_QA_PROFILE_TICKS:-2400}"
 [[ "$ticks" =~ ^[0-9]{3,5}$ ]] && (( 10#$ticks >= 200 && 10#$ticks <= 72000 && 10#$ticks % 2 == 0 )) || { echo "Invalid PAPER_QA_PROFILE_TICKS"; exit 2; }
+sample_ticks="${PAPER_QA_PROFILE_SAMPLE_TICKS:-0}"
+[[ "$sample_ticks" =~ ^(0|[1-9][0-9]{2,4})$ ]] && (( sample_ticks == 0 || (sample_ticks >= 200 && sample_ticks < 10#$ticks && sample_ticks % 2 == 0 && 10#$ticks % sample_ticks == 0) )) || { echo "Invalid PAPER_QA_PROFILE_SAMPLE_TICKS"; exit 2; }
 limit=180
 if [[ "$mode" = craft-profile ]]; then limit=$((10#$ticks / 10 + 180)); fi
 printf 'eula=true\n' > eula.txt
@@ -55,7 +62,7 @@ simulation-distance=3
 PROPERTIES
 for i in "${!phases[@]}"; do
   phase="${phases[i]}"; marker="${markers[i]}"
-  timeout "$limit" java -Dchestflow.qa.phase="$phase" -Dchestflow.qa.profile-ticks="$ticks" -Dterminal.jline=false -Dterminal.ansi=false -Xms512M -Xmx1500M -jar paper.jar --nogui --noconsole > "qa-$phase.log" 2>&1 || { tail -100 "qa-$phase.log";exit 1; }
+  timeout "$limit" java -Dchestflow.qa.phase="$phase" -Dchestflow.qa.profile-ticks="$ticks" -Dchestflow.qa.profile-sample-ticks="$sample_ticks" -Dterminal.jline=false -Dterminal.ansi=false -Xms512M -Xmx1500M -jar paper.jar --nogui --noconsole > "qa-$phase.log" 2>&1 || { tail -100 "qa-$phase.log";exit 1; }
   grep -E 'QA (PASS|COMPLETE|PROFILE)' "qa-$phase.log"
   grep -q "QA COMPLETE $marker" "qa-$phase.log"
   ! grep -q 'QA FAIL' "qa-$phase.log"

@@ -935,6 +935,9 @@ public final class RealPaperHarness extends JavaPlugin {
     private void craftProfilePhase(World w)throws Exception{
         int duration=Integer.getInteger("chestflow.qa.profile-ticks",2400);
         if(duration<200||duration>72000||duration%2!=0)throw new IllegalArgumentException("Profile ticks must be even, 200–72000");
+        int sampleInterval=Integer.getInteger("chestflow.qa.profile-sample-ticks",0);
+        if(sampleInterval!=0&&(sampleInterval<200||sampleInterval>=duration||sampleInterval%2!=0||duration%sampleInterval!=0))
+            throw new IllegalArgumentException("Profile sample ticks must be zero or an even divisor of duration, 200 or greater");
         List<Object> sources=new ArrayList<>(),outputs=new ArrayList<>();
         List<Block> tables=new ArrayList<>();
         for(int i=0;i<6;i++){
@@ -961,7 +964,7 @@ public final class RealPaperHarness extends JavaPlugin {
             try{
                 time[0]+=2;
                 if(stage[0]==0&&time[0]>=100){
-                    for(int i=0;i<6;i++)if(countAll(sources.get(i),Material.OAK_LOG)!=64||countAll(outputs.get(i),Material.DIRT)!=108*64)throw new IllegalStateException("Blocked profile warmup changed inventory");
+                    for(int i=0;i<6;i++)if(countAll(sources.get(i),Material.OAK_LOG)!=64||countAll(sources.get(i),Material.DIRT)!=107*64||countAll(outputs.get(i),Material.DIRT)!=108*64)throw new IllegalStateException("Blocked profile warmup changed inventory");
                     check(true,"All six saturated crafters retain exact stock after warmup");
                     System.gc();heapStart[0]=java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
                     allocated[0]=bean!=null&&bean.isThreadAllocatedMemoryEnabled()?bean.getThreadAllocatedBytes(thread):-1;
@@ -972,12 +975,21 @@ public final class RealPaperHarness extends JavaPlugin {
                     long bytes=allocated[0]<0?-1:bean.getThreadAllocatedBytes(thread)-allocated[0];
                     System.gc();long heap=java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
                     getLogger().info("QA PROFILE END ticks="+duration+" elapsedMs="+(elapsed/1_000_000)+" serverThreadAllocatedBytes="+bytes+" heapBeforeBytes="+heapStart[0]+" heapAfterBytes="+heap);
-                    for(int i=0;i<6;i++)if(countAll(sources.get(i),Material.OAK_LOG)!=64||countAll(outputs.get(i),Material.DIRT)!=108*64)throw new IllegalStateException("Blocked profile consumed stock");
+                    for(int i=0;i<6;i++)if(countAll(sources.get(i),Material.OAK_LOG)!=64||countAll(sources.get(i),Material.DIRT)!=107*64||countAll(outputs.get(i),Material.DIRT)!=108*64)throw new IllegalStateException("Blocked profile consumed stock");
                     check(true,"All six saturated crafters retain exact stock throughout measured run");
                     for(Object out:outputs)page(out,0).setItem(0,new ItemStack(Material.OAK_PLANKS,60));
                     stage[0]++;time[0]=0;
+                }else if(stage[0]==1&&sampleInterval>0&&time[0]%sampleInterval==0){
+                    long elapsed=System.nanoTime()-startNs[0];
+                    long bytes=allocated[0]<0?-1:bean.getThreadAllocatedBytes(thread)-allocated[0];
+                    for(int i=0;i<6;i++)if(countAll(sources.get(i),Material.OAK_LOG)!=64||countAll(sources.get(i),Material.DIRT)!=107*64||countAll(outputs.get(i),Material.DIRT)!=108*64)
+                        throw new IllegalStateException("Blocked profile changed stock at tick "+time[0]);
+                    long before=java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
+                    System.gc();long after=java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
+                    getLogger().info("QA PROFILE SAMPLE ticks="+time[0]+" elapsedMs="+(elapsed/1_000_000)+" serverThreadAllocatedBytes="+bytes+" heapBeforeGCBytes="+before+" heapAfterGCBytes="+after);
+                    check(true,"All six saturated crafters retain exact stock at tick "+time[0]);
                 }else if(stage[0]==2&&time[0]>=40){
-                    for(int i=0;i<6;i++)if(countAll(sources.get(i),Material.OAK_LOG)!=63||countAll(outputs.get(i),Material.OAK_PLANKS)!=64)throw new IllegalStateException("Crafter did not resume exactly once when capacity returned");
+                    for(int i=0;i<6;i++)if(countAll(sources.get(i),Material.OAK_LOG)!=63||countAll(sources.get(i),Material.DIRT)!=107*64||countAll(outputs.get(i),Material.OAK_PLANKS)!=64||countAll(outputs.get(i),Material.DIRT)!=107*64)throw new IllegalStateException("Crafter did not resume exactly once when capacity returned");
                     check(true,"All six crafters resume exactly one recipe when output gains four slots of stack space");
                     task[0].cancel();call(plugin,"structural",new Class<?>[0]);getLogger().info("QA COMPLETE CRAFT_PROFILE "+passes);Bukkit.shutdown();
                 }
