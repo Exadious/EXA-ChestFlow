@@ -29,7 +29,14 @@ for phase in 1 2; do
   grep -q "QA COMPLETE PHASE$phase" "qa-phase$phase.log"
   ! grep -q 'QA FAIL' "qa-phase$phase.log"
 done
-# The first two normal shutdowns must remove the dirty marker.
+# The first two runs create spigot.yml. Always tick test mobs even with no logged-in player.
+# Only this isolated world is modified.
+sed -i '/    entity-activation-range:/,/      wake-up-inactive:/ s/^      \(animals\|monsters\|raiders\|misc\|water\|villagers\|flying-monsters\): [0-9][0-9]*$/      \1: 0/' spigot.yml
+timeout 180 java -Dchestflow.qa.phase=golem -Dterminal.jline=false -Dterminal.ansi=false -Xms512M -Xmx1500M -jar paper.jar --nogui --noconsole > qa-golem.log 2>&1 || { tail -100 qa-golem.log; exit 1; }
+grep -E 'QA (PASS|COMPLETE)' qa-golem.log
+grep -q 'QA COMPLETE GOLEM' qa-golem.log
+! grep -q 'QA FAIL' qa-golem.log
+# All normal shutdowns must remove the dirty marker.
 state=plugins/EXA-ChestFlow/state.yml
 marker=plugins/EXA-ChestFlow/state.running
 test -f "$state"

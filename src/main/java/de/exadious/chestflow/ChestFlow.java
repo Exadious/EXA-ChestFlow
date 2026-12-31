@@ -34,6 +34,8 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
     private record PendingLink(Network.Kind kind,String name,long expires){}
     private record PendingPort(UUID network,long expires){}
     private final Map<UUID,PendingPort> pendingPorts=new HashMap<>();
+    private final Map<UUID,PendingPort> pendingGolems=new HashMap<>();
+    private final Set<UUID> golemTransfers=new HashSet<>();
     private final Deque<Network.Node> work=new ArrayDeque<>();
     private final Map<Network.Node,UUID> displays=new HashMap<>();
     private final Map<Network.Node,Long> displayDue=new HashMap<>();
@@ -116,7 +118,7 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
     private boolean validLink(Block b,Network.Kind k){
         if(k==Network.Kind.CRAFT)return b.getType()==Material.CRAFTING_TABLE;
         if(b.getState() instanceof Chest c){
-            return b.getBlockData() instanceof org.bukkit.block.data.type.Chest d&&d.getType()==org.bukkit.block.data.type.Chest.Type.SINGLE&&c.getBlockInventory().isEmpty();
+            return b.getBlockData() instanceof org.bukkit.block.data.type.Chest d&&d.getType()==org.bukkit.block.data.type.Chest.Type.SINGLE&&c.getBlockInventory().isEmpty()&&!c.isLocked()&&c.getLootTable()==null;
         }
         return b.getState() instanceof Barrel barrel&&barrel.getInventory().isEmpty();
     }
@@ -148,6 +150,17 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
         }
         return p.hasPermission("chestflow.admin.bypass")?-1:perm>=0?perm:configured;
     }
+    private boolean linkDistanceAllowed(Network n,Block b){
+        return n.kind!=Network.Kind.CHEST||n.withinLinkDistance(Network.Node.of(b),getConfig().getDouble("limits.chestlink-distance",-1));
+    }
+    private boolean craftResultAllowed(ItemStack result){
+        if(InventoryOps.empty(result))return false;
+        for(String name:getConfig().getStringList("autocraft-result-blacklist")){
+            Material material=Material.matchMaterial(name);
+            if(material!=null&&result.getType()==material)return false;
+        }
+        return true;
+    }
     private boolean link(Player p,Block b,Network.Kind k,String label){
         if(!ready||!enabled(k)||!allowed(p,k,"create")||!worldAllowed(b.getWorld())){denied(p);return false;}
         if(catalog.blocks.containsKey(Network.Node.of(b))||!validLink(b,k)){tell(p,"Use an unlinked, empty single chest/barrel or crafting table.","Nutze eine unverknüpfte, leere Einzeltruhe/Tonne oder Werkbank.");return false;}
@@ -158,6 +171,7 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
             if(max>=0&&catalog.groups.values().stream().filter(g->g.owner.equals(p.getUniqueId())&&g.kind==k).count()>=max){tell(p,"Network limit reached.","Netzwerk-Limit erreicht.");return false;}
             n=new Network(UUID.randomUUID(),p.getUniqueId(),k,Network.validName(label));catalog.add(n);
         }else if(!n.own(p)){denied(p);return false;}
+        if(!linkDistanceAllowed(n,b)){tell(p,"Node exceeds the configured link distance or is in another world.","Knoten überschreitet die konfigurierte Verknüpfungsdistanz oder liegt in einer anderen Welt.");return false;}
         Inventory raw=b.getState() instanceof Container c?c.getInventory():null;
         if(raw!=null)for(var viewer:new ArrayList<>(raw.getViewers()))viewer.closeInventory();
         catalog.attach(n,Network.Node.of(b));structural();
@@ -175,6 +189,8 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
         Player p=e.getPlayer();Block b=e.getClickedBlock();Network n=catalog.blocks.get(Network.Node.of(b));
         PendingPort request=pendingPorts.remove(p.getUniqueId());
         if(request!=null&&request.expires()>System.currentTimeMillis()){e.setCancelled(true);Network g=catalog.groups.get(request.network());if(g!=null)togglePort(p,g,b);return;}
+        PendingPort golemRequest=pendingGolems.remove(p.getUniqueId());
+        if(golemRequest!=null&&golemRequest.expires()>System.currentTimeMillis()){e.setCancelled(true);Network g=catalog.groups.get(golemRequest.network());if(g!=null)toggleGolem(p,g,b);return;}
         PendingLink link=pending.remove(p.getUniqueId());
         if(link!=null&&link.expires()>System.currentTimeMillis()){
             e.setCancelled(true);try{link(p,b,link.kind(),link.name());}catch(IllegalArgumentException x){p.sendMessage(x.getMessage());}return;
@@ -215,7 +231,7 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
         Block b=e.getBlockPlaced();Player p=e.getPlayer();
         Bukkit.getScheduler().runTask(this,()->{try{
             Network n=catalog.groups.get(UUID.fromString(id));
-            if(n!=null&&n.own(p)&&allowed(p,n.kind,"create")&&enabled(n.kind)&&worldAllowed(b.getWorld())&&validLink(b,n.kind)&&!catalog.blocks.containsKey(Network.Node.of(b))){catalog.attach(n,Network.Node.of(b));structural();}
+            if(n!=null&&n.own(p)&&allowed(p,n.kind,"create")&&enabled(n.kind)&&worldAllowed(b.getWorld())&&validLink(b,n.kind)&&linkDistanceAllowed(n,b)&&!catalog.blocks.containsKey(Network.Node.of(b))){catalog.attach(n,Network.Node.of(b));structural();}
         }catch(IllegalArgumentException x){getLogger().warning("Invalid relink item ignored");}});
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
@@ -393,6 +409,7 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
                 ItemStack[] matrix=Arrays.copyOf(InventoryOps.copy(top.getContents()),9);
                 Recipe r=Bukkit.getCraftingRecipe(InventoryOps.copy(matrix),p.getWorld());
                 if(!(r instanceof ShapedRecipe||r instanceof ShapelessRecipe)){tell(p,"Set a valid shaped or shapeless recipe.","Gib ein gültiges Rezept an.");return;}
+                if(!craftResultAllowed(r.getResult())){tell(p,"This result is disabled for AutoCraft.","Dieses Ergebnis ist für AutoCraft gesperrt.");return;}
                 n.recipe=matrix;structural();Bukkit.getScheduler().runTask(this,()->p.closeInventory());
             }else if(slot==26)Bukkit.getScheduler().runTask(this,()->p.closeInventory());
         }
@@ -405,7 +422,7 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
         if(h instanceof Editor)e.setCancelled(true);
         if(h instanceof Network.Holder nh){Network n=catalog.groups.get(nh.id);if(!(e.getWhoClicked() instanceof Player p)||n==null||!access(p,n))e.setCancelled(true);else changed();}
     }
-    @EventHandler public void quit(PlayerQuitEvent e){pending.remove(e.getPlayer().getUniqueId());pendingPorts.remove(e.getPlayer().getUniqueId());}
+    @EventHandler public void quit(PlayerQuitEvent e){pending.remove(e.getPlayer().getUniqueId());pendingPorts.remove(e.getPlayer().getUniqueId());pendingGolems.remove(e.getPlayer().getUniqueId());}
     @EventHandler public void close(InventoryCloseEvent e){if(e.getInventory().getHolder() instanceof Network.Holder)changed();}
 
     private NamespacedKey portKey(Network n){return new NamespacedKey(this,"port-"+n.id);}
@@ -428,6 +445,76 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
             pdc.remove(portKey(n));tile.update();tell(p,"Automation port revoked.","Automatisierungs-Port entfernt.");
         }else {pdc.set(portKey(n),PersistentDataType.BYTE,(byte)1);tile.update();tell(p,"Automation port authorized.","Automatisierungs-Port freigegeben.");}
     }
+    private NamespacedKey golemKey(Network n){return new NamespacedKey(this,"golem-"+n.id);}
+    private NamespacedKey golemSourceKey(){return new NamespacedKey(this,"golem-source");}
+    private boolean golemAuthorized(Block block,Network n){
+        if(!ready||quarantined||!enabled(Network.Kind.CHEST)||!getConfig().getBoolean("features.copper-golems",true)
+                ||n.kind!=Network.Kind.CHEST||catalog.blocks.get(Network.Node.of(block))!=n||!worldAllowed(block.getWorld()))return false;
+        if(!(GolemTransfers.copperChest(block.getType())||GolemTransfers.receives(block.getType())))return false;
+        return block.getState() instanceof Chest chest && !chest.isLocked() && chest.getLootTable()==null && !chest.isBlocked()
+                && block.getBlockData() instanceof org.bukkit.block.data.type.Chest data && data.getType()==org.bukkit.block.data.type.Chest.Type.SINGLE
+                && chest.getBlockInventory().isEmpty()
+                && chest.getPersistentDataContainer().has(golemKey(n),PersistentDataType.BYTE);
+    }
+    private void toggleGolem(Player p,Network n,Block block){
+        if(!n.own(p)||!allowed(p,n.kind,"members")||n.kind!=Network.Kind.CHEST||catalog.blocks.get(Network.Node.of(block))!=n
+                ||!worldAllowed(block.getWorld())||!(block.getState() instanceof Chest chest)
+                ||!(GolemTransfers.copperChest(block.getType())||GolemTransfers.receives(block.getType()))){denied(p);return;}
+        var pdc=chest.getPersistentDataContainer();NamespacedKey key=golemKey(n);
+        boolean removing=pdc.has(key,PersistentDataType.BYTE);
+        if(removing)pdc.remove(key);else pdc.set(key,PersistentDataType.BYTE,(byte)1);
+        if(!chest.update()){tell(p,"Chest changed; retry.","Truhe wurde verändert; versuche es erneut.");return;}
+        tell(p,removing?"Copper golem access revoked.":"Copper golem access granted at this node (all nearby golems).",
+                removing?"Kupfergolem-Zugriff entfernt.":"Kupfergolem-Zugriff an diesem Knoten freigegeben (alle nahen Golems).");
+    }
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void validateGolem(io.papermc.paper.event.entity.ItemTransportingEntityValidateTargetEvent e){
+        Block b=e.getBlock();Network n=catalog.blocks.get(Network.Node.of(b));
+        if(!(e.getEntity() instanceof CopperGolem golem)){if(n!=null)e.setAllowed(false);return;}
+        ItemStack held=golem.getEquipment().getItemInMainHand();
+        var pdc=golem.getPersistentDataContainer();
+        if(InventoryOps.empty(held)&&pdc.has(golemSourceKey(),PersistentDataType.STRING))pdc.remove(golemSourceKey());
+        if(n==null)return;
+        if(!golemAuthorized(b,n)){e.setAllowed(false);return;}
+        // Never override a protection plugin's denial. Validation is not a transfer.
+        if(!e.isAllowed())return;
+        boolean fromCopper=GolemTransfers.copperChest(b.getType());
+        if(fromCopper?(!InventoryOps.empty(held)||n.inventory.isEmpty()):(!GolemTransfers.receives(b.getType())||n.id.toString().equals(pdc.get(golemSourceKey(),PersistentDataType.STRING))||!GolemTransfers.canDeposit(n.inventory,held)))e.setAllowed(false);
+    }
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void sortGolem(io.papermc.paper.event.entity.ItemTransportingEntitySortEvent e){
+        // Vanilla must never place a golem's items into a linked physical inventory.
+        // The authorized transfer happens only after the actual chest-open event.
+        if(linked(e.getContainerInventory()))e.setResult(Event.Result.DENY);
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+    public void golemOpen(org.bukkit.event.world.GenericGameEvent e){
+        if(!ready||e.getEvent()!=GameEvent.CONTAINER_OPEN||!(e.getEntity() instanceof CopperGolem golem))return;
+        Network.Node node=Network.Node.of(e.getLocation());Network n=catalog.blocks.get(node);
+        Block b=node==null?null:node.loadedBlock();
+        if(n==null||b==null||!golemAuthorized(b,n)||!golemTransfers.add(golem.getUniqueId()))return;
+        UUID entityId=golem.getUniqueId();
+        Bukkit.getScheduler().runTask(this,()->{
+            golemTransfers.remove(entityId);
+            try{
+                Entity entity=Bukkit.getEntity(entityId);Block target=node.loadedBlock();
+                if(!(entity instanceof CopperGolem current)||!current.isValid()||current.isDead()||target==null
+                        ||!current.getWorld().equals(target.getWorld())||current.getLocation().distanceSquared(target.getLocation().add(.5,.5,.5))>9
+                        ||!golemAuthorized(target,n))return;
+                boolean pickup=GolemTransfers.copperChest(target.getType());
+                CopperGolem.State state=current.getGolemState();
+                if(pickup?(state!=CopperGolem.State.GETTING_ITEM&&state!=CopperGolem.State.GETTING_NO_ITEM)
+                        :(state!=CopperGolem.State.DROPPING_ITEM&&state!=CopperGolem.State.DROPPING_NO_ITEM))return;
+                var pdc=current.getPersistentDataContainer();
+                if(!pickup&&n.id.toString().equals(pdc.get(golemSourceKey(),PersistentDataType.STRING)))return;
+                if(GolemTransfers.transfer(n.inventory,current.getEquipment(),pickup)){
+                    if(pickup)pdc.set(golemSourceKey(),PersistentDataType.STRING,n.id.toString());else pdc.remove(golemSourceKey());
+                    changed();
+                }
+            }catch(RuntimeException error){getLogger().log(Level.WARNING,"Copper golem transfer aborted",error);}
+        });
+    }
+
     @EventHandler(priority=EventPriority.HIGHEST)
     public void prepareHopper(io.papermc.paper.event.inventory.PrepareHopperTransferEvent e){
         if(!ready||!filters())return;
@@ -492,7 +579,7 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
         if(b!=null&&b.getType()==Material.HOPPER&&!Filters.accepts(Filters.read(b),e.getItem().getItemStack()))e.setCancelled(true);
     }
     private boolean powered(Block b){return b.isBlockPowered()||b.isBlockIndirectlyPowered();}
-    private boolean typeMatches(Block b,Network.Kind kind){return kind==Network.Kind.CRAFT?b.getType()==Material.CRAFTING_TABLE:b.getType()==Material.CHEST||b.getType()==Material.TRAPPED_CHEST||b.getType()==Material.BARREL;}
+    private boolean typeMatches(Block b,Network.Kind kind){return kind==Network.Kind.CRAFT?b.getType()==Material.CRAFTING_TABLE:b.getType()==Material.CHEST||b.getType()==Material.TRAPPED_CHEST||b.getType()==Material.BARREL||GolemTransfers.copperChest(b.getType());}
     private static BlockFace[] horizontal(){return new BlockFace[]{BlockFace.NORTH,BlockFace.SOUTH,BlockFace.EAST,BlockFace.WEST};}
     private Block loadedRelative(Block b,BlockFace face){
         int x=b.getX()+face.getModX(),y=b.getY()+face.getModY(),z=b.getZ()+face.getModZ();
@@ -562,7 +649,7 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
         for(BlockFace f:new BlockFace[]{BlockFace.UP,BlockFace.NORTH,BlockFace.SOUTH,BlockFace.EAST,BlockFace.WEST}){
             Block input=loadedRelative(b,f);if(!authorizedPort(input,n))continue;Inventory in=physical(input);if(in!=null)inputs.add(in);
         }
-        if(Crafting.craft(n,b.getWorld(),inputs,output))changed();
+        if(Crafting.craft(n,b.getWorld(),inputs,output,this::craftResultAllowed))changed();
     }
     private void closeRevoked(Network n){
         if(n.inventory==null)return;
@@ -600,7 +687,7 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
         if(!enabled(kind)){denied(p);return true;}
         String sub=args.length==0?"menu":args[0].toLowerCase(Locale.ROOT);
         if(sub.equals("party")){String[] list=new String[args.length];System.arraycopy(args,0,list,0,args.length);partyCommand(p,list);return true;}
-        if(sub.equals("help")){p.sendMessage("/"+label+" add <name> | open <name> | menu | list | port <name> | unlink | remove <name> | rename <name> <new> | public <name> <true|false> | members <add|remove|list> <name> [player] | sort <name> <off|name|amount_asc|amount_desc>");return true;}
+        if(sub.equals("help")){p.sendMessage("/"+label+" add <name> | open <name> | menu | list | port <name> | golem <name> | unlink | remove <name> | rename <name> <new> | public <name> <true|false> | members <add|remove|list> <name> [player] | sort <name> <off|name|amount_asc|amount_desc>");return true;}
         if(sub.equals("menu")||sub.equals("list")){
             if(!allowed(p,kind,"menu")){denied(p);return true;}
             if(sub.equals("menu"))hub(p,kind,0,args.length>1?String.join(" ",Arrays.copyOfRange(args,1,args.length)):"");else for(Network n:catalog.groups.values())if(n.kind==kind&&access(p,n))p.sendMessage(n.name+" ("+n.nodes.size()+")");return true;
@@ -618,9 +705,16 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
                 if(protectionPresent()&&!p.hasPermission("chestflow.admin.bypass")){pendingPorts.put(p.getUniqueId(),new PendingPort(n.id,System.currentTimeMillis()+30000));tell(p,"Right-click the allowed automation port.","Rechtsklick auf den erlaubten Automatisierungs-Port.");return true;}
                 Block target=p.getTargetBlockExact(6);if(target!=null)togglePort(p,n,target);return true;
             }
+            if(sub.equals("golem")){
+                Network n=args.length>=2?resolve(p,kind,String.join(" ",Arrays.copyOfRange(args,1,args.length))):null;
+                if(n==null||n.kind!=Network.Kind.CHEST||!n.own(p)||!allowed(p,n.kind,"members")){denied(p);return true;}
+                if(protectionPresent()&&!p.hasPermission("chestflow.admin.bypass")){pendingGolems.put(p.getUniqueId(),new PendingPort(n.id,System.currentTimeMillis()+30000));tell(p,"Right-click the allowed linked chest.","Rechtsklick auf die erlaubte verknüpfte Truhe.");return true;}
+                Block target=p.getTargetBlockExact(6);if(target!=null)toggleGolem(p,n,target);return true;
+            }
             if(sub.equals("unlink")){
                 Block b=p.getTargetBlockExact(6);Network n=b==null?null:catalog.blocks.get(Network.Node.of(b));
                 if(n==null||n.kind!=kind||!n.own(p)||!allowed(p,kind,"remove")){denied(p);return true;}
+                if(b.getState() instanceof Chest chest){chest.getPersistentDataContainer().remove(golemKey(n));if(!chest.update()){tell(p,"Chest changed; retry.","Truhe wurde verändert; versuche es erneut.");return true;}}
                 catalog.detach(Network.Node.of(b));structural();tell(p,"Node unlinked; group contents retained.","Verknüpfung entfernt; Gruppeninhalt bleibt erhalten.");return true;
             }
             if(sub.equals("member"))sub="members";
@@ -630,7 +724,9 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
                 Network n=resolve(p,kind,args[2]);if(n==null||!n.own(p)){denied(p);return true;}
                 if(args[1].equalsIgnoreCase("list")){p.sendMessage("Members: "+n.members);return true;}
                 UUID id=args.length==4?playerId(args[3]):null;if(id==null||id.equals(n.owner)){p.sendMessage("Unknown player or owner");return true;}
-                if(args[1].equalsIgnoreCase("add"))n.members.add(id);else if(args[1].equalsIgnoreCase("remove"))n.members.remove(id);else return true;
+                if(args[1].equalsIgnoreCase("add")){if(!n.members.add(id)){tell(p,"Player is already a member.","Spieler ist bereits Mitglied.");return true;}}
+                else if(args[1].equalsIgnoreCase("remove")){if(!n.members.remove(id)){tell(p,"Player is not a member.","Spieler ist kein Mitglied.");return true;}}
+                else return true;
                 closeRevoked(n);structural();p.sendMessage("Members updated.");return true;
             }
             if(args.length<2){p.sendMessage("/"+label+" help");return true;}
@@ -707,7 +803,7 @@ public final class ChestFlow extends JavaPlugin implements Listener,CommandExecu
     @Override public List<String> onTabComplete(CommandSender sender,Command cmd,String alias,String[] args){
         if(quarantined||!ready||args.length==0)return List.of();
         if(!(sender instanceof Player p))return List.of();List<String> candidates=new ArrayList<>();
-        if(args.length==1)candidates.addAll(cmd.getName().equals("chestflow")?List.of("version","reload","trust","party","migrate","help"):List.of("add","open","menu","list","party","port","unlink","remove","rename","public","members","sort","help"));
+        if(args.length==1)candidates.addAll(cmd.getName().equals("chestflow")?List.of("version","reload","trust","party","migrate","help"):List.of("add","open","menu","list","party","port","golem","unlink","remove","rename","public","members","sort","help"));
         else if(args.length==2){
             if(args[0].equalsIgnoreCase("members")||args[0].equalsIgnoreCase("trust"))candidates.addAll(List.of("add","remove","list"));
             else {Network.Kind kind=cmd.getName().equals("autocraft")?Network.Kind.CRAFT:Network.Kind.CHEST;for(Network n:catalog.groups.values())if(n.kind==kind&&access(p,n))candidates.add(n.name);}

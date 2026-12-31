@@ -29,10 +29,10 @@ Reference repository: https://github.com/ChestsPlusPlus/ChestsPlusPlus. Default 
 | [#25](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/25) | closed | 0 | Implemented in new architecture; live regression pending: Explosion protection and detached node state. |
 | [#27](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/27) | closed | 2 | Partially addressed or requiring dedicated test / feature: Conservation regressions available; original exploit not reproduced. |
 | [#28](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/28) | open | 2 | Implemented in new architecture; live regression pending: Numeric per-player permission limits. |
-| [#29](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/29) | closed | 1 | Partially addressed or requiring dedicated test / feature: Craft result blacklist not yet implemented. |
+| [#29](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/29) | closed | 1 | Implemented in alpha.3: material result blacklist checked both on recipe save and on actual craft before consuming input. |
 | [#30](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/30) | open | 3 | Partially addressed or requiring dedicated test / feature: Batch threshold not implemented. |
 | [#31](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/31) | closed | 1 | Implemented in new architecture; live regression pending: PrepareHopperTransferEvent and slot-by-slot transfer. |
-| [#32](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/32) | open | 1 | Partially addressed or requiring dedicated test / feature: Distance limit not yet implemented. |
+| [#32](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/32) | open | 1 | Implemented in alpha.3: optional maximum pairwise link distance enforced on new and Silk Touch-relinked nodes in the same world; prior links remain intact. |
 | [#33](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/33) | closed | 2 | Implemented in new architecture; live regression pending: Return crafting remainders only if all fit. |
 | [#34](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/34) | closed | 2 | Implemented in new architecture; live regression pending: Registered shaped and shapeless recipes. |
 | [#35](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/35) | closed | 1 | Partially addressed or requiring dedicated test / feature: Owner trust replaces legacy party creation; full party GUI pending. |
@@ -90,7 +90,7 @@ Reference repository: https://github.com/ChestsPlusPlus/ChestsPlusPlus. Default 
 | [#99](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/99) | open | 0 | Implemented in new architecture; live regression pending: No NMS dependency. |
 | [#100](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/100) | open | 0 | Implemented in new architecture; live regression pending: Public flag independent of member count. |
 | [#102](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/102) | open | 0 | Implemented in new architecture; live regression pending: Numeric permission override. |
-| [#103](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/103) | open | 0 | Partially addressed or requiring dedicated test / feature: Copper golem transfers not yet supported; pending Paper capability investigation. |
+| [#103](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/103) | open | 0 | Implemented in alpha.3: single linked copper chests and explicit owner-authorized native golem pickup and deposit, without using physical staging. Real Paper single-golem transfer and item conservation verified; multi-golem/chunk-border compatibility pending. |
 | [#151](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/151) | open | 0 | Outside selected scope or third-party dependency: Dependency Dashboard is upstream maintenance, not a feature issue. |
 
 ## Pull-request inventory

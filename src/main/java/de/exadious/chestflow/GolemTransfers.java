@@ -1,0 +1,66 @@
+package de.exadious.chestflow;
+
+import org.bukkit.Material;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.EntityEquipment;
+
+/** Server-thread transfers between a virtual network and a real golem hand.
+ * No staging items are placed in the physical chest. */
+final class GolemTransfers {
+    private GolemTransfers() {}
+    static boolean copperChest(Material material) {
+        return switch (material) {
+            case COPPER_CHEST, EXPOSED_COPPER_CHEST, WEATHERED_COPPER_CHEST, OXIDIZED_COPPER_CHEST,
+                 WAXED_COPPER_CHEST, WAXED_EXPOSED_COPPER_CHEST, WAXED_WEATHERED_COPPER_CHEST,
+                 WAXED_OXIDIZED_COPPER_CHEST -> true;
+            default -> false;
+        };
+    }
+    static boolean receives(Material material) { return material == Material.CHEST || material == Material.TRAPPED_CHEST; }
+    static boolean canDeposit(Inventory destination, ItemStack held) {
+        if (InventoryOps.empty(held)) return false;
+        ItemStack[] slots = InventoryOps.copy(destination.getStorageContents());
+        boolean empty = true, matches = false;
+        for (ItemStack item : slots) {
+            if (InventoryOps.empty(item)) continue;
+            empty = false;
+            if (item.isSimilar(held)) matches = true;
+        }
+        // Follow vanilla-style sorting: empty network or a matching stack.
+        return (empty || matches) && InventoryOps.insert(slots, held, held.getAmount(), destination.getMaxStackSize()) == 0;
+    }
+    static boolean transfer(Inventory network, EntityEquipment equipment, boolean pickup) {
+        ItemStack current = equipment.getItemInMainHand();
+        ItemStack held = InventoryOps.empty(current) ? null : current.clone();
+        ItemStack[] before = InventoryOps.copy(network.getStorageContents());
+        ItemStack[] after = InventoryOps.copy(before);
+        ItemStack next;
+        if (pickup) {
+            if (held != null) return false;
+            next = null;
+            for (int i = 0; i < after.length; i++) {
+                ItemStack stack = after[i];
+                if (InventoryOps.empty(stack)) continue;
+                int amount = Math.min(16, Math.min(stack.getAmount(), stack.getMaxStackSize()));
+                next = InventoryOps.withAmount(stack, amount);
+                after[i] = InventoryOps.withAmount(stack, stack.getAmount() - amount);
+                break;
+            }
+            if (next == null) return false;
+        } else {
+            if (!canDeposit(network, held)) return false;
+            if (InventoryOps.insert(after, held, held.getAmount(), network.getMaxStackSize()) != 0) return false;
+            next = null;
+        }
+        try {
+            network.setStorageContents(after);
+            equipment.setItemInMainHand(next == null ? new ItemStack(Material.AIR) : next, true);
+            return true;
+        } catch (RuntimeException error) {
+            network.setStorageContents(before);
+            equipment.setItemInMainHand(held == null ? new ItemStack(Material.AIR) : held, true);
+            throw error;
+        }
+    }
+}

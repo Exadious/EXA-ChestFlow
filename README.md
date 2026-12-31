@@ -31,6 +31,8 @@ EXA-ChestFlow lets Minecraft server operators organize a distributed storage roo
 - Linked crafting tables that share a ghost recipe and automate registered shaped/shapeless recipes.
 - Owner, member, public and trust access; named parties with invitation acceptance.
 - Original-style commands and aliases, signs, named tags, Silk Touch relinking, item displays, paginated/filterable group menus.
+- Copper golems can extract from an explicitly authorized linked copper chest and sort into another authorized linked wooden chest; no inventory staging.
+- Optional maximum distance between linked nodes and an AutoCraft result blacklist.
 - Hopper acceptance/rejection rules (exact item or material family), legacy frame rotation rules, a ghost-item editor and explicit owner-authorized automation ports.
 - Paper-native hopper inventory routing, configurable feature flags, numeric per-player group limits and bounded scheduling.
 - Conservative, opt-in v2 storage import with dry-run, SHA-256 source copy, and a one-time completion marker. Original data is never rewritten.
@@ -53,6 +55,10 @@ Create an empty single chest or barrel, look at it and run `/cl add "Iron Ore"`.
 
 Use a named tag while sneaking, or attach a wall sign with `[ChestLink]` / group name on lines 1 and 2. A protected server may require a right-click instead of a command-only link.
 
+**Copper golems (Paper 26.3):** link an empty single copper chest (waxed and oxidized variants supported) using `/cl add "Iron Ore"`. Link a wooden chest to the same network for player access, and look at the copper node and run `/cl golem "Iron Ore"` to allow extraction by nearby golems. For linked wooden destinations use the same command with the destination network name. Only empty networks or those containing a matching item with room for the entire held stack are accepted. A golem will not return its extracted stack to the same network. Authorize only chests you intend **all nearby golems** to access; run the command again to revoke. The physical node remains empty; Paper's real container opening identifies the golem and transfer target. Vanilla sorting handles unlinked chests. Disable integration via `features.copper-golems: false`. Protection plugins can refuse initial target selection; full coexistence testing remains pending.
+
+**Limits:** `limits.chestlink-distance: -1` means unlimited. Any nonnegative number limits all pairs of newly linked chest nodes to that distance in blocks, in the same world. Existing links remain intact. Silk Touch relinking is subject to the same rule. `autocraft-result-blacklist` lists item/material IDs (such as `minecraft:tnt`); a denied result cannot consume ingredients, including recipes created before a config reload.
+
 **Automation safety:** look at a hopper or crafting input/output container touching your network and run `/cl port "Iron Ore"` or `/ac port "Recipe"` to authorize it. Run again to revoke. Authorizations belong to the physical block entity, not just its coordinate. A linked chest cannot be drained by an unapproved hopper by default.
 
 Create a crafting table group with `/ac add Recipe`, open the table, and copy sample items from your cursor into the nine ghost slots; select Save. Add authorized input containers above/beside the table and an authorized hopper beneath. A non-hopper output requires redstone power. The current matcher is exact-item based; metadata and container remnants are preserved when the craft can fit completely.
@@ -67,6 +73,7 @@ Sneak-right-click a hopper with an empty hand to edit up to eight ghost rules. C
 | `/cl open <name>` / `/ac open <name>` | Open remotely (or `owner:name`) |
 | `/cl menu [search]` / `/ac list` | Browse or list groups |
 | `/cl port <name>` / `/ac port <name>` | Authorize/revoke an adjoining machine port |
+| `/cl golem <name>` | Authorize/revoke golem access at the linked chest you look at |
 | `/cl unlink` / `/ac unlink` | Unlink the targeted physical block; keep group and items |
 | `/cl remove <name>` | Delete only an **empty** group |
 | `/cl rename <name> <new-name>` | Rename; use quotes for spaces |
@@ -110,7 +117,7 @@ This is a conservative safety guard, not a transactional journal across Paper's 
 
 ## Current limitations
 
-This alpha is an independent implementation, not a fully qualified drop-in replacement. Not yet verified: interactive tests with multiple real clients, copper golem and minecart support, arbitrary third-party storage/protection plugins, comprehensive custom recipe alternatives, disabled-feature lifecycle, old-version compatibility, all original issue reproductions, full migration corpus, large-server TPS and full cross-file crash reconciliation. The safe import rejects double chests and unresolved/unloaded nodes. See the [test report](TEST_REPORT.md) and [parity checklist](docs/PARITY.md).
+This alpha is an independent implementation, not a fully qualified drop-in replacement. Not yet verified: interactive tests with multiple real clients, copper golem multi-entity/chunk-border behavior and minecart support, arbitrary third-party storage/protection plugins, comprehensive custom recipe alternatives, disabled-feature lifecycle, old-version compatibility, all original issue reproductions, full migration corpus, large-server TPS and full cross-file crash reconciliation. The safe import rejects double chests and unresolved/unloaded nodes. See the [test report](TEST_REPORT.md) and [parity checklist](docs/PARITY.md).
 
 ## License
 

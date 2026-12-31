@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-alpha.3 (2026-12-31)
+
+- Support linked copper chests and explicit per-node Copper Golem permissions (upstream #103).
+- Native chest-open driven, direct virtual inventory/hand transfers; no physical buffering, no return to the same virtual group, recheck access before commit.
+- Configurable maximum pairwise chest link distance (upstream #32).
+- Runtime and recipe editor AutoCraft result blacklist (upstream #29).
+- Refuse duplicate member-add and missing member-remove operations.
+- Expanded actual Paper harness and focused unit tests. Still an alpha; back up worlds and use isolated tests only.
+
 ## 1.0.0-alpha.2 (2026-12-31)
 
 - Exclusive lock prevents simultaneous ChestFlow writers targeting the same data directory.

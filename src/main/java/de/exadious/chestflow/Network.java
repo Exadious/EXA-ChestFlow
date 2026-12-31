@@ -52,6 +52,17 @@ final class Network {
             h.inventory=inventory;
         }else inventory=null;
     }
+    /** A positive distance limit applies to every pair of nodes, without loading chunks. */
+    boolean withinLinkDistance(Node candidate,double max){
+        if(max<0)return true;
+        double maxSquared=max*max;
+        for(Node other:nodes){
+            if(!other.world().equals(candidate.world()))return false;
+            double dx=(double)other.x()-candidate.x(),dy=(double)other.y()-candidate.y(),dz=(double)other.z()-candidate.z();
+            if(dx*dx+dy*dy+dz*dz>maxSquared)return false;
+        }
+        return true;
+    }
     static String validName(String s){
         String n=s.strip();
         if(n.length()<1||n.length()>32||!n.matches("[A-Za-z0-9_-]+(?: [A-Za-z0-9_-]+)*"))throw new IllegalArgumentException("Use 1–32 letters, digits, spaces, _ or -.");

@@ -1,3 +1,30 @@
+# Test report — 1.0.0-alpha.3
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `4bd6bdd075be2519229134d89ccbbd1449673a4e5f930ecd45a1cdb922f52195` (82,102 bytes).
+
+## Verified issue work
+
+- [#103](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/103): copper chest link accepted, real native copper golem picked up exactly 16 emeralds from a virtual network, then sorted them into a different linked wooden chest already containing one emerald. All 17 emeralds were conserved. The physical chests remained empty throughout; no buffering/staging. Explicit grant, refusal of an unapproved target, immediate revocation, and revocation after actual chest opening but before deferred transfer were verified. The golem subsequently resumed extraction after a new grant. Native Paper target selection, sorter decision, container-open notification and equipment APIs only; no NMS code in plugin.
+- [#29](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/29): real AutoCraft with oak planks forbidden consumed zero of three oak logs and produced zero planks. Removing the blacklist let all three logs become twelve planks. Recipe-editor refusal is implemented but live client GUI is unqualified.
+- [#32](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/32): optional pairwise limit refused a distant physical node and permitted a nearby node in the actual server. Unit test includes another world, extreme coordinates and unlimited mode. Existing nodes not retroactively removed.
+- Additional member-operation refusal implemented; live command test still pending.
+
+## Actual tests
+
+- Clean Gradle build, separate QA JAR, **23 JUnit/MockBukkit tests passed, zero failed, zero skipped**. All 20 previous tests repeated. Three additional focused tests: copper chest material variants, empty/matching/incompatible/full golem destinations, pairwise and cross-world distance semantics.
+- **39 actual Paper assertions passed over five isolated process starts**: first normal start 8, normal restart 6, golem phase 12, abrupt-stop preparation 4, quarantine 9. Native hopper in/out and grant checks, crafting, cross-world nodes, restart item conservation, the above golem/blacklist/distance tests, and unclean-session quarantine were verified.
+- Abrupt-stop process terminated intentionally with SIGKILL (exit 137). State file and dirty marker checksums remained identical through quarantined startup/shutdown. No production world was used.
+- 2,000 direct inventory moves in 40.93 ms including QA overhead; not a TPS or multi-client benchmark.
+- Build dependency downloads used a temporary loopback cache of official Maven repositories after the environment's direct Gradle HTTPS connection failed. No project dependency versions were changed. Java and Paper vendor checksums were verified. The final Gradle and complete actual Paper QA script both exited zero.
+
+## Remaining release gates
+
+The tested golem scenario used one real mob and force-loaded chunks with activation range disabled **in the isolated test server only**. More complex multi-golem competition, chunk boundary/unload, unexpected death and protection-plugin interactions need dedicated qualification. Golem access is disabled by default per linked node until the owner grants it; such a grant allows all nearby golems at that particular node. Whole-world crash reconciliation, dynamic custom recipe choices, minecart support, several legacy migration cases, multiple real clients, full original issue reproductions and resource load benchmarks remain outstanding. Prior dependency advisories still require review. No stable release or universal item-conservation guarantee is claimed.
+
+**Decision:** alpha/pre-release only. Hosted CI must be checked after publication. Never install the QA JAR on production.
+
+---
+
 # Test report — 1.0.0-alpha.2
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Build and tests passed with the pinned Paper API. Exact release candidate SHA-256: `7d52e898de2beda06b92d95ca3510b9522baab9953ea69cfde3debd0a6815cd4`.

@@ -4,10 +4,15 @@ features:
   autocraft: true
   hopper-filters: true
   item-displays: true
+  copper-golems: true
 limits:
   chestlink: -1
+  # -1 = unlimited; otherwise max Euclidean distance between every pair of newly linked nodes, same world only.
+  chestlink-distance: -1
   autocraft: -1
 world-blacklist: []
+# Material IDs that AutoCraft is forbidden to produce, e.g. minecraft:tnt.
+autocraft-result-blacklist: []
 consume-name-tags: true
 automation-interval-ticks: 8
 work-per-tick: 64

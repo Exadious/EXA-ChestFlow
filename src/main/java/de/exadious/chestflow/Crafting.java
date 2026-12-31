@@ -9,6 +9,9 @@ import org.bukkit.inventory.*;
 final class Crafting {
     private Crafting(){}
     static boolean craft(Network network,World world,List<Inventory> sources,Inventory output){
+        return craft(network,world,sources,output,item->true);
+    }
+    static boolean craft(Network network,World world,List<Inventory> sources,Inventory output,java.util.function.Predicate<ItemStack> allowedResult){
         if(network.kind!=Network.Kind.CRAFT||sources.isEmpty()||output==null)return false;
         ArrayList<Inventory> unique=new ArrayList<>();
         for(Inventory i:sources)if(!i.equals(output)&&unique.stream().noneMatch(i::equals))unique.add(i);
@@ -33,7 +36,7 @@ final class Crafting {
         if(!(recipe instanceof ShapedRecipe||recipe instanceof ShapelessRecipe))return false;
         ItemCraftResult craft=Bukkit.craftItemResult(InventoryOps.copy(matrix),world);
         ItemStack result=craft.getResult();
-        if(InventoryOps.empty(result))return false;
+        if(InventoryOps.empty(result)||!allowedResult.test(result))return false;
         ItemStack[] originalOutput=InventoryOps.copy(output.getStorageContents()), nextOutput=InventoryOps.copy(originalOutput);
         if(InventoryOps.insert(nextOutput,result,result.getAmount(),output.getMaxStackSize())!=0)return false;
         List<ItemStack> leftovers=new ArrayList<>(Arrays.asList(craft.getResultingMatrix()));leftovers.addAll(craft.getOverflowItems());

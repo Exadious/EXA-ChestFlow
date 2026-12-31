@@ -6,6 +6,10 @@ import java.util.*;
 import org.bukkit.*;
 import org.bukkit.block.*;
 import org.bukkit.inventory.*;
+import org.bukkit.entity.CopperGolem;
+import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.event.*;
+import org.bukkit.event.world.GenericGameEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -56,6 +60,7 @@ public final class RealPaperHarness extends JavaPlugin {
             network=cl.loadClass("de.exadious.chestflow.Network");kind=cl.loadClass("de.exadious.chestflow.Network$Kind");node=cl.loadClass("de.exadious.chestflow.Network$Node");
             World w=Bukkit.getWorlds().getFirst();w.setChunkForceLoaded(0,0,true);
             String phase=System.getProperty("chestflow.qa.phase","");
+            if(phase.equals("golem")){golemPhase(w);return;}
             if(phase.equals("abrupt-stop")||phase.equals("quarantine")){
                 Map<UUID,Object> groups=(Map<UUID,Object>)field(catalog,"groups");chest=groups.get(CHEST);
                 check(chest!=null,"Known network loaded");
@@ -105,6 +110,85 @@ public final class RealPaperHarness extends JavaPlugin {
             Bukkit.getScheduler().runTaskLater(this,this::phaseGrant,30);
         }catch(Throwable e){fail(e);}
     }
+    private void grantGolem(Block block,UUID id,boolean yes){
+        TileState tile=(TileState)block.getState();NamespacedKey k=new NamespacedKey(plugin,"golem-"+id);
+        if(yes)tile.getPersistentDataContainer().set(k,PersistentDataType.BYTE,(byte)1);else tile.getPersistentDataContainer().remove(k);
+        tile.update();
+    }
+    private void golemPhase(World w)throws Exception{
+        UUID srcId=UUID.fromString("4259f351-4d15-445b-bccc-777777777777");
+        UUID dstId=UUID.fromString("4259f351-4d15-445b-bccc-888888888888");
+        for(int x=78;x<=94;x++)for(int z=78;z<=88;z++){
+            w.setChunkForceLoaded(x>>4,z>>4,true);
+            w.getBlockAt(x,79,z).setType(Material.STONE);
+            for(int y=80;y<=83;y++)w.getBlockAt(x,y,z).setType(Material.AIR);
+        }
+        Block copper=w.getBlockAt(80,80,82),wood=w.getBlockAt(82,80,85),destination=w.getBlockAt(89,80,82);
+        copper.setType(Material.WAXED_COPPER_CHEST);wood.setType(Material.CHEST);destination.setType(Material.CHEST);
+        Object source=make(srcId,"CHEST","QA Golem Source"),target=make(dstId,"CHEST","QA Golem Destination");
+        Object chestKind=field(source,"kind");
+        check((boolean)call(plugin,"validLink",new Class<?>[]{Block.class,kind},copper,chestKind),"Copper chest is accepted as a linked node");
+        attach(source,copper);attach(source,wood);attach(target,destination);
+        plugin.getConfig().set("limits.chestlink-distance",5);
+        check(!(boolean)call(plugin,"linkDistanceAllowed",new Class<?>[]{network,Block.class},source,destination),"Configured distance refuses far linking");
+        check((boolean)call(plugin,"linkDistanceAllowed",new Class<?>[]{network,Block.class},source,wood),"Configured distance accepts nearby node");
+        plugin.getConfig().set("limits.chestlink-distance",-1);
+        virtual(source).setItem(0,new ItemStack(Material.EMERALD,16));
+        virtual(target).setItem(0,new ItemStack(Material.EMERALD,1));
+        grantGolem(wood,srcId,true);grantGolem(destination,dstId,true);
+        call(plugin,"structural",new Class<?>[0]);
+        CopperGolem first=w.spawn(new Location(w,81.5,80,82.5),CopperGolem.class);
+        first.setRemoveWhenFarAway(false);
+        var probe=new io.papermc.paper.event.entity.ItemTransportingEntityValidateTargetEvent(first,copper);
+        Bukkit.getPluginManager().callEvent(probe);
+        check(!probe.isAllowed(),"Unapproved private copper node is denied");
+        grantGolem(copper,srcId,true);
+        var allowed=new io.papermc.paper.event.entity.ItemTransportingEntityValidateTargetEvent(first,copper);
+        Bukkit.getPluginManager().callEvent(allowed);
+        check(allowed.isAllowed(),"Explicit node grant permits native lookup");
+        grantGolem(copper,srcId,false);
+        var revoked=new io.papermc.paper.event.entity.ItemTransportingEntityValidateTargetEvent(first,copper);
+        Bukkit.getPluginManager().callEvent(revoked);
+        check(!revoked.isAllowed(),"Revocation immediately denies target");
+        grantGolem(copper,srcId,true);
+        final boolean[] revokedOnOpen={false};
+        Bukkit.getPluginManager().registerEvents(new Listener(){
+            @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+            public void opened(GenericGameEvent event){
+                if(revokedOnOpen[0]||event.getEvent()!=GameEvent.CONTAINER_OPEN||!first.equals(event.getEntity())||!event.getLocation().getBlock().equals(copper))return;
+                revokedOnOpen[0]=true;
+                grantGolem(copper,srcId,false);
+                Bukkit.getScheduler().runTaskLater(RealPaperHarness.this,()->{
+                    try{
+                        check(count(virtual(source),Material.EMERALD)==16&&first.getEquipment().getItemInMainHand().isEmpty(),"Revocation after actual chest opening prevents deferred pickup");
+                        grantGolem(copper,srcId,true);
+                        first.setMemory(org.bukkit.entity.memory.MemoryKey.TRANSPORT_ITEMS_COOLDOWN_TICKS,0);
+                    }catch(Throwable ex){fail(ex);}
+                },10);
+            }
+        },this);
+        final int[] ticks={0};final boolean[] picked={false};
+        final BukkitTask[] task={null};
+        task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                ticks[0]+=2;
+                int from=count(virtual(source),Material.EMERALD),to=count(virtual(target),Material.EMERALD);
+                ItemStack held=first.getEquipment().getItemInMainHand();
+                int hand=held.getType()==Material.EMERALD?held.getAmount():0;
+                if(from+to+hand!=17)throw new IllegalStateException("Golem conservation: "+from+"/"+to+"/"+hand);
+                if(!inv(copper).isEmpty()||!inv(wood).isEmpty()||!inv(destination).isEmpty())throw new IllegalStateException("Linked physical inventory must stay empty");
+                if(!picked[0]&&hand==16){picked[0]=true;check(from==0&&to==1,"Actual golem takes 16 emeralds from virtual copper chest");}
+                if(picked[0]&&to==17&&hand==0){
+                    task[0].cancel();check(from==0,"Actual golem sorts into separate virtual wooden chest without returning to source");
+                    check(inv(copper).isEmpty()&&inv(destination).isEmpty()&&inv(wood).isEmpty(),"No physical staging or residual items");
+                    check(from+to+hand==17,"All 17 emeralds conserved");
+                    first.remove();call(plugin,"structural",new Class<?>[0]);
+                    getLogger().info("QA COMPLETE GOLEM "+passes);Bukkit.shutdown();
+                }else if(ticks[0]>=2400){throw new IllegalStateException("Golem timeout: source="+from+" destination="+to+" hand="+hand+" state="+first.getGolemState()+" loc="+first.getLocation());}
+            }catch(Throwable e){task[0].cancel();fail(e);}
+        },2,2);
+    }
+
     private void phaseGrant(){
         try{
             check(count(virtual(chest),Material.STONE)==10&&count(inv(hopper),Material.STONE)==0,"Unauthorized hopper cannot drain private network");
@@ -115,8 +199,15 @@ public final class RealPaperHarness extends JavaPlugin {
             input=w.getBlockAt(5,81,5);input.setType(Material.CHEST);inv(input).setItem(0,new ItemStack(Material.OAK_LOG,3));grant(input,CRAFT,true);
             output=w.getBlockAt(5,79,5);output.setType(Material.HOPPER);w.getBlockAt(5,78,5).setType(Material.STONE);grant(output,CRAFT,true);
             ItemStack[] recipe=new ItemStack[9];recipe[0]=new ItemStack(Material.OAK_LOG,1);set(craft,"recipe",recipe);
+            plugin.getConfig().set("autocraft-result-blacklist",List.of("minecraft:oak_planks"));
             call(plugin,"structural",new Class<?>[0]);
-            Bukkit.getScheduler().runTaskLater(this,this::phaseComplete,100);
+            Bukkit.getScheduler().runTaskLater(this,()->{
+                try{
+                    check(count(inv(input),Material.OAK_LOG)==3&&count(inv(output),Material.OAK_PLANKS)==0,"Blacklisted recipe consumes no ingredients and produces nothing");
+                    plugin.getConfig().set("autocraft-result-blacklist",List.of());
+                    Bukkit.getScheduler().runTaskLater(this,this::phaseComplete,100);
+                }catch(Throwable error){fail(error);}
+            },40);
         }catch(Throwable e){fail(e);}
     }
     private void phaseComplete(){
