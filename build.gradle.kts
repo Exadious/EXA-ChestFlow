@@ -1,6 +1,6 @@
 plugins { java }
 group = "de.exadious"
-version = "1.0.0-alpha.32"
+version = "1.0.0-alpha.33"
 repositories {
     mavenCentral()
     maven("https://repo.papermc.io/repository/maven-public/") {

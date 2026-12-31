@@ -128,7 +128,18 @@ Prüfsummen zum Abschlusszeitpunkt, nicht die Konsistenz späterer
 gewöhnlicher Speicherungen. Speicherformat 2 bindet die Transaktions-UUID
 an die virtuellen Bestände. Nach Nutzung des experimentellen Protokolls
 kein Downgrade durchführen. Normale GUI-, Hopper- und Welt-Transfers
-werden nicht damit abgesichert. [Protokoll und Grenzen](docs/RECOVERY_PROTOCOL.md).
+werden nicht damit abgesichert. **Alpha.33, exakte Nur-Lese-Diagnose:** Neue Journale (Format 2) enthalten
+zusätzlich den tatsächlich geprüften relativen Spielerdatenpfad, die
+SHA-256-Werte beider bestätigten Vorher-Dateien sowie den vorherigen
+Abschlussnachweis bzw. dessen nachgewiesene Abwesenheit. In einem
+quarantänebedingt gestarteten Server ohne Spieler kann die **lokale
+Konsole** `chestflow recovery classify` ausführen. Für ältere Journale
+(Format 1) muss mit `chestflow recovery classify <relative Spieler-UUID.dat>`
+ausdrücklich eine Datei ausgewählt werden; sie sind nicht pfadgebunden
+und nur diagnostisch nutzbar. Die vollständigen typisierten Item-Slots,
+Marker und gebundenen Dateiprüfsummen werden ausgewertet und die Dateien
+erneut gelesen. Ergebnis BEFORE, AFTER oder UNKNOWN. Keine Änderungen,
+keine Freigabe und keine automatische Wiederherstellung. [Protokoll und Grenzen](docs/RECOVERY_PROTOCOL.md).
 
 **`state.running`, `transfer-intent.pending` und `transfer-completion.last`
 nicht einfach löschen.** Server stoppen, Plugin-, Welt- und Spielerdaten samt

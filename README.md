@@ -207,7 +207,19 @@ hashes at completion, not the consistency of later ordinary saves. Storage
 format 2 binds a transaction UUID to the same snapshot as virtual stock;
 older releases may refuse it or may not enforce the new receipt gate. Do not
 downgrade after using the experimental protocol. Normal GUI/automation
-transfers remain outside it. See [protocol and limitations](docs/RECOVERY_PROTOCOL.md).
+transfers remain outside it. **Alpha.33 exact evidence review:** New immutable version-2 intents bind the
+relative player file path actually proved by the save nonce, the exact
+before-state/player SHA-256 values, and the previous completion witness hash
+or its verified absence. Earlier version-1 intents remain readable but have
+no bound path and are diagnostic only. At a quarantined startup with **no
+players online**, the local console can run `chestflow recovery classify`
+for V2, or explicitly select a relative UUID.dat copy using
+`chestflow recovery classify <relative player UUID.dat>` for legacy V1.
+It compares complete typed player-main and virtual-page slot evidence plus
+markers, checks the exact bound before hashes and receipt evidence, and
+re-reads selected files for changes. It reports BEFORE, AFTER or UNKNOWN
+without changing anything. Unknown evidence stays quarantined. No automatic
+repair or whole-world guarantee. See [protocol and limitations](docs/RECOVERY_PROTOCOL.md).
 
 **Do not simply delete `state.running`, `transfer-intent.pending` or
 `transfer-completion.last`.** Shut down the server, back up the entire plugin

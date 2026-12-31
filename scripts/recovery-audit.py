@@ -34,7 +34,7 @@ MAX_NODES = 500_000
 MAX_DEPTH = 64
 MATERIAL = re.compile(r"minecraft:[a-z0-9_./-]+")
 INTENT_MAX_SNAPSHOT = 1 << 20
-INTENT_MAX_FRAME = 4 * INTENT_MAX_SNAPSHOT + 512
+INTENT_MAX_FRAME = 4 * INTENT_MAX_SNAPSHOT + 1024
 
 
 class AuditError(ValueError):
@@ -317,8 +317,11 @@ def inspect_intent(blob: bytes) -> dict:
     if size != len(body) or hashlib.sha256(body).digest() != digest:
         raise AuditError("Pending intent size or checksum mismatch")
     r = NbtReader(body)  # Bounded big-endian reads only; this is not NBT.
-    if r.number(">I") != 0x45584154 or r.number(">I") != 1:
-        raise AuditError("Unknown pending intent format")
+    if r.number(">I") != 0x45584154:
+        raise AuditError("Unknown pending intent magic")
+    version=r.number(">I")
+    if version not in (1,2) or (version==1 and len(blob)>4*INTENT_MAX_SNAPSHOT+512):
+        raise AuditError("Unknown or oversized legacy pending intent format")
     ident = lambda: str(uuid.UUID(bytes=bytes(r.take(16))))
     tx = ident()
     # The Java codec field is explicitly bounded ASCII; no arbitrary modified UTF.
@@ -352,9 +355,23 @@ def inspect_intent(blob: bytes) -> dict:
                 "before_bytes": len(before), "after_bytes": len(after)}
 
     player, storage = participant(), participant()
+    binding=None
+    if version==2:
+        n=r.number(">H")
+        if not 1<=n<=256:raise AuditError("Invalid bound relative player path size")
+        path=bytes(r.take(n)).decode("ascii");parts=path.split("/")
+        if (not re.fullmatch(r"[A-Za-z0-9_. /-]+",path) or len(parts)<2
+                or any(not part.strip() or part in (".","..") for part in parts)
+                or parts[-1]!=player["id"]+".dat"):
+            raise AuditError("Invalid bound relative player path")
+        binding={"relative_player_file":path,"before_state_sha256":bytes(r.take(32)).hex(),
+                 "before_player_sha256":bytes(r.take(32)).hex()}
+        flag=r.number(">B")
+        if flag not in (0,1) or bool(flag)!=(storage["prior_marker"] is not None):raise AuditError("Invalid bound prior receipt flag")
+        binding["prior_receipt_sha256"]=bytes(r.take(32)).hex() if flag else None
     if player["id"] == storage["id"] or r.pos != len(body):
         raise AuditError("Pending intent participant identity or trailing bytes invalid")
-    return {"transaction_id": tx, "codec": codec, "direction": "deposit" if direction == 1 else "withdraw",
+    return {"format":version,"bound_before_files":binding,"transaction_id": tx, "codec": codec, "direction": "deposit" if direction == 1 else "withdraw",
             "page": page + 1, "player": player, "storage": storage,
             "assessment": "envelope_only; embedded item bytes and participant consistency NOT verified"}
 

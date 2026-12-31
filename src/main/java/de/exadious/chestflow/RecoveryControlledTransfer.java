@@ -35,8 +35,8 @@ final class RecoveryControlledTransfer {
     private final CatalogAck ack;
     private final NamespacedKey marker,probe;
     private final UUID tx,oldStorageMarker,oldPlayerMarker;
-    private final RecoveryIntentJournal.Intent intent;
-    private final byte[] exactIntent;
+    private final RecoveryIntentJournal.Participant pe,se;
+    private final String boundRelativePlayerPath,oldReceiptHash;
 
     /** Read-only preflight and detached plan; no files or inventories changed. */
     RecoveryControlledTransfer(Plugin plugin,Path state,Path playerFile,StateFile store,Catalog catalog,Network network,
@@ -52,21 +52,25 @@ final class RecoveryControlledTransfer {
         if(!this.playerFile.getFileName().toString().equals(player.getUniqueId()+".dat")
                 ||Files.exists(this.playerFile,LinkOption.NOFOLLOW_LINKS)&&!Files.isRegularFile(this.playerFile,LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Unexpected player data file");
+        Path serverRoot=Path.of("").toRealPath();
+        if(!this.playerFile.startsWith(serverRoot))throw new IOException("Player file escapes server root");
+        boundRelativePlayerPath=serverRoot.relativize(this.playerFile).toString().replace('\\','/');
+        if(!RecoveryIntentJournal.Binding.validRelativePlayerPath(boundRelativePlayerPath))
+            throw new IOException("Unqualified bounded canonical relative player-data path");
         guard.validate();
         if(store.failed()||RecoveryIntentGate.pending(directory)||player.getPersistentDataContainer().has(probe))
             throw new IOException("Existing uncertain state or save probe");
         oldStorageMarker=catalog.lastRecoveryTransaction();oldPlayerMarker=marker();
         RecoveryCompletionReceipt.requireMarker(directory,oldStorageMarker);
+        oldReceiptHash=receiptHash();
         if(!plan.stillBefore(player.getInventory().getStorageContents(),page.getStorageContents()))
             throw new IOException("Detached before state no longer matches");
         tx=UUID.randomUUID();
-        RecoveryIntentJournal.Participant pe=new RecoveryIntentJournal.Participant(player.getUniqueId(),oldPlayerMarker,
+        pe=new RecoveryIntentJournal.Participant(player.getUniqueId(),oldPlayerMarker,
                 RecoveryTransferPlan.encode(plan.playerBefore()),RecoveryTransferPlan.encode(plan.playerAfter()));
-        RecoveryIntentJournal.Participant se=new RecoveryIntentJournal.Participant(network.id,oldStorageMarker,
+        se=new RecoveryIntentJournal.Participant(network.id,oldStorageMarker,
                 RecoveryTransferPlan.encode(plan.storageBefore()),RecoveryTransferPlan.encode(plan.storageAfter()));
-        intent=new RecoveryIntentJournal.Intent(tx,"paper-26.3-item-bytes-v1",
-                plan.direction()==RecoveryTransferPlan.Direction.DEPOSIT?RecoveryIntentJournal.Direction.DEPOSIT:RecoveryIntentJournal.Direction.WITHDRAW,
-                pageIndex,pe,se);exactIntent=RecoveryIntentJournal.encode(intent);
+
     }
     private static void qualifyDirectory(Path dir)throws IOException{
         if(!Files.isDirectory(dir,LinkOption.NOFOLLOW_LINKS)||!dir.toRealPath().equals(dir.toAbsolutePath().normalize())
@@ -123,6 +127,10 @@ final class RecoveryControlledTransfer {
                 throw new IOException("Configured player file did not receive this exact save");
         }finally{player.getPersistentDataContainer().remove(probe);}
     }
+    private String receiptHash()throws IOException{
+        Path receipt=directory.resolve(RecoveryCompletionReceipt.NAME);
+        return Files.notExists(receipt,LinkOption.NOFOLLOW_LINKS)?null:RecoveryCompletionReceipt.sha256(read(receipt,512));
+    }
     private void verifyHashes(String stateHash,String playerHash)throws IOException{
         if(!stateHash.equals(RecoveryCompletionReceipt.sha256(read(state,RecoveryPlayerEvidence.MAX_NBT)))
                 ||!playerHash.equals(RecoveryCompletionReceipt.sha256(read(playerFile,RecoveryPlayerEvidence.MAX_NBT))))
@@ -150,6 +158,14 @@ final class RecoveryControlledTransfer {
         String beforePlayerHash=savePlayer(oldPlayerMarker,plan.playerBefore());
         String beforeStateHash=saveCatalog();
         verifyBefore(beforeStateHash,beforePlayerHash);
+        // Bind the previously proved relative save path and the exact durable
+        // before files only after both acknowledged baseline writes.
+        if(!Objects.equals(oldReceiptHash,receiptHash()))throw new IOException("Prior receipt changed before intent");
+        var binding=new RecoveryIntentJournal.Binding(boundRelativePlayerPath,beforeStateHash,beforePlayerHash,oldReceiptHash);
+        var intent=new RecoveryIntentJournal.Intent(tx,"paper-26.3-item-bytes-v1",
+                plan.direction()==RecoveryTransferPlan.Direction.DEPOSIT?RecoveryIntentJournal.Direction.DEPOSIT:RecoveryIntentJournal.Direction.WITHDRAW,
+                pageIndex,pe,se,binding);
+        byte[] exactIntent=RecoveryIntentJournal.encode(intent);
         RecoveryIntentJournal.create(directory,intent);
         verifyBefore(beforeStateHash,beforePlayerHash);
         page.setStorageContents(plan.storageAfter());

@@ -81,6 +81,15 @@ def intent_frame(group=GROUP, player=OWNER, prior=None, page=0, version=1, direc
     return struct.pack(">I",len(body)) + body + hashlib.sha256(body).digest()
 
 
+def bound_intent_frame(path=None, prior=None, receipt=None):
+    raw=intent_frame(prior=prior,version=2)
+    body=raw[4:-32]
+    path=path if path is not None else "world/players/data/"+OWNER+".dat"
+    body+=pack_string(path)+bytes.fromhex("1"*64)+bytes.fromhex("2"*64)+bytes([receipt is not None])
+    if receipt is not None:body+=bytes.fromhex(receipt)
+    return struct.pack(">I",len(body))+body+hashlib.sha256(body).digest()
+
+
 def receipt_frame(tx=TX,journal="0"*64,state="1"*64,player="2"*64):
     body=f"version=1\ntransaction={tx}\njournal-sha256={journal}\nstate-sha256={state}\nplayer-sha256={player}\n".encode("ascii")
     return body+b"receipt-sha256="+hashlib.sha256(body).hexdigest().encode("ascii")+b"\n"
@@ -102,6 +111,26 @@ class RecoveryAuditTests(unittest.TestCase):
         base = dict(state=self.state, player=[self.player], group=[GROUP], material=DIAMOND,
                     expected_total=16, baseline_state=None, baseline_player=None)
         return argparse.Namespace(**(base | kw))
+
+    def test_bound_v2_exact_path_and_prior_receipt_hash(self):
+        legacy=module["inspect_intent"](intent_frame())
+        self.assertEqual(legacy["format"],1);self.assertIsNone(legacy["bound_before_files"])
+        v2=module["inspect_intent"](bound_intent_frame())
+        self.assertEqual(v2["format"],2);self.assertEqual(v2["bound_before_files"]["relative_player_file"],"world/players/data/"+OWNER+".dat")
+        self.assertEqual(v2["bound_before_files"]["before_state_sha256"],"1"*64)
+        self.assertEqual(v2["bound_before_files"]["before_player_sha256"],"2"*64)
+        self.assertIsNone(v2["bound_before_files"]["prior_receipt_sha256"])
+        prior=str(uuid.uuid4())
+        again=module["inspect_intent"](bound_intent_frame(prior=prior,receipt="3"*64))
+        self.assertEqual(again["bound_before_files"]["prior_receipt_sha256"],"3"*64)
+
+    def test_bound_v2_relative_path_and_receipt_presence_refusals(self):
+        for bad in ["../"+OWNER+".dat","/world/"+OWNER+".dat","world/../"+OWNER+".dat","world//"+OWNER+".dat",
+                    "world/"+OTHER+".dat","C:/world/"+OWNER+".dat","world/./"+OWNER+".dat","x"*257]:
+            with self.subTest(path=bad),self.assertRaises(AuditError):module["inspect_intent"](bound_intent_frame(path=bad))
+        with self.assertRaises(AuditError):module["inspect_intent"](bound_intent_frame(prior=str(uuid.uuid4())))
+        with self.assertRaises(AuditError):module["inspect_intent"](bound_intent_frame(receipt="3"*64))
+        with self.assertRaises(AuditError):module["inspect_intent"](bound_intent_frame()[:-1])
 
     def test_receipt_structure_and_hash_matches_are_not_consistency_claim(self):
         rr=module["inspect_receipt"](receipt_frame())

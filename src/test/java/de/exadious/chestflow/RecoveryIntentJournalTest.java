@@ -32,6 +32,48 @@ class RecoveryIntentJournalTest {
         assertEquals(expected.direction(),actual.direction());assertEquals(expected.page(),actual.page());
         assertParticipant(expected.player(),actual.player());assertParticipant(expected.storage(),actual.storage());
     }
+    @Test void legacyOneRoundTripsWithoutInventingPathOrBeforeHashes()throws IOException {
+        byte[] frame=encode(intent(TX));
+        Intent decoded=decode(frame);
+        assertNull(decoded.binding());
+        assertArrayEquals(frame,encode(decoded));
+        assertEquals(1,ByteBuffer.wrap(frame).getInt(8));
+    }
+    @Test void boundV2RoundTripAndExactPriorReceiptBinding()throws IOException{
+        Intent old=intent(TX);
+        Binding binding=new Binding("world/players/data/"+PLAYER+".dat","1".repeat(64),"2".repeat(64),"3".repeat(64));
+        Intent bound=new Intent(old.transaction(),old.codec(),old.direction(),old.page(),old.player(),old.storage(),binding);
+        byte[] frame=encode(bound);Intent decoded=decode(frame);
+        assertEquals(2,ByteBuffer.wrap(frame).getInt(8));
+        assertEquals(binding,decoded.binding());assertArrayEquals(frame,encode(decoded));
+        assertParticipant(old.player(),decoded.player());assertParticipant(old.storage(),decoded.storage());
+    }
+    @Test void boundRelativePathRefusesEscapesAndWrongParticipant(){
+        Intent old=intent(TX);String path="world/players/data/"+PLAYER+".dat";
+        for(String invalid:List.of("../world/p.dat","/world/p.dat","world/../p.dat","world//p.dat","C:/world/p.dat","world\\p.dat","world/./p.dat","world/ ","x".repeat(257)))
+            assertThrows(IllegalArgumentException.class,()->new Binding(invalid,"1".repeat(64),"2".repeat(64),"3".repeat(64)),invalid);
+        assertThrows(IllegalArgumentException.class,()->new Binding(path,"A".repeat(64),"2".repeat(64),"3".repeat(64)));
+        assertThrows(IllegalArgumentException.class,()->new Intent(TX,old.codec(),old.direction(),0,old.player(),old.storage(),
+                new Binding("world/players/data/"+UUID.randomUUID()+".dat","1".repeat(64),"2".repeat(64),"3".repeat(64))));
+        assertThrows(IllegalArgumentException.class,()->new Intent(TX,old.codec(),old.direction(),0,old.player(),old.storage(),
+                new Binding(path,"1".repeat(64),"2".repeat(64),null)));
+    }
+    @Test void absentPriorReceiptMustMatchAbsentStorageMarker()throws IOException{
+        Intent old=intent(TX);Participant initial=new Participant(GROUP,null,new byte[]{5,6},new byte[]{7,8});
+        String path="world/players/data/"+PLAYER+".dat";
+        var binding=new Binding(path,"1".repeat(64),"2".repeat(64),null);
+        Intent b=new Intent(TX,old.codec(),old.direction(),0,old.player(),initial,binding);
+        assertEquals(binding,decode(encode(b)).binding());
+        assertThrows(IllegalArgumentException.class,()->new Intent(TX,old.codec(),old.direction(),0,old.player(),initial,
+                new Binding(path,"1".repeat(64),"2".repeat(64),"3".repeat(64))));
+    }
+    @Test @EnabledOnOs(OS.LINUX) void exactV2WritesAndReadbacksBoundFields()throws IOException{
+        Intent old=intent(TX);
+        var binding=new Binding("world/players/data/"+PLAYER+".dat","1".repeat(64),"2".repeat(64),"3".repeat(64));
+        var b=new Intent(TX,old.codec(),old.direction(),0,old.player(),old.storage(),binding);
+        create(directory,b);
+        assertArrayEquals(encode(b),Files.readAllBytes(pending()));assertEquals(binding,load(directory).binding());
+    }
     @Test void invalidPageCodecMarkerAndSnapshotRefused(){
         Intent i=intent(TX);
         assertThrows(IllegalArgumentException.class,()->new Intent(TX,i.codec(),i.direction(),8,i.player(),i.storage()));

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.33 (2027-01-01)
+
+- Bind the actually proved relative player-data path, exact before-file hashes and prior completion witness hash/absence in an immutable V2 intent; preserve V1 byte compatibility for diagnosis. Normal completion rechecks the exact bound previous witness.
+- Add local console-only read-only exact player/page BEFORE/AFTER/UNKNOWN classification from complete typed item slots, participant markers and bound evidence. Require quarantined startup and no online players, refuse nonconserving or uncertain intents, and re-read selected files. No recovery mutation, automatic replay or whole-world claim.
+
 ## 1.0.0-alpha.32 (2026-12-31)
 
 - Add a default-off, explicit controlled single-stack player/storage transaction for the pinned Linux ext4/Paper 26.3-278 scope. Require one survival owner, ordinary permissions and explicit empty destination; reject equipment, open views, overflow and pending automation. Verify actual player-save location with a unique save nonce, preserve full typed item evidence and durable participant markers.

@@ -1,4 +1,52 @@
-# Test report — 1.0.0-alpha.32
+# Test report — 1.0.0-alpha.33
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**, local Linux ext4. Exact distribution SHA-256: `6ddbbcb1b7da92c169afafb2f3a737077c9a1ed362a32d1ebfa56d93c07b0d32` (262,812 bytes); separate QA-only JAR SHA-256: `f433563cc2b82b8d366c1d54e660465cdfa1c1bfe7d7cb1a3a87c2c80d003165`.
+
+## Bound intent and read-only exact classification (reference issue #61)
+
+- **150 JUnit tests and 36 optional Python audit tests passed**, no nonpassing/skipped Java checks. V2 binds the relative actually proved player file, exact durable before-file SHA-256 hashes and prior receipt hash or absence. V1 envelopes retain exact byte compatibility; the actual participant path is not bound in V1 and legacy inspection remains diagnostic only.
+- **23 actual native Paper command checks passed** with the exact production JAR, including disabled/permission checks, exact normal deposit/withdrawal, occupied/invalid slots and equipment guards, clean restart, wrong data-file nonce refusal, and missing/corrupt receipt startup containment.
+- **18 additional actual native Paper checks passed** for V2 with a real prior receipt: two successful controlled commands, then actual SIGKILL at the storage-only barrier, exact prior player/storage markers, exact bound previous receipt and before player-file hash, read-only local BEFORE/AFTER classification before login, alternative path refusal, player-issued/online-console refusal, and preservation of plugin evidence. A copied prior receipt with a valid recalculated checksum but changed state hash refused, as did a copy of the exact prior player file with an unrelated NBT field changed. Actual legacy V1 envelope from a prior isolated run refused path inference and permitted read-only explicit diagnostic selection only. Both refusal cases preserved the selected bytes through normal stop.
+- **166 actual Paper checks passed** across twelve fresh isolated actual production-executor SIGKILL/restart cases (six deterministic barriers in both directions). In addition to the prior exact independent marker, typed contents, material counts, bounded receipt and quarantine checks, every pending V2 case was classified by the real local console command before player login. The recorded player path and before-file hashes were verified, receipt-vs-intent hashes checked, and every selected evidence byte remained unchanged by classification. Pre-login stopped evidence was copied immediately after the actual external kill for subsequent independent recovery research. Expected mixed storage-first divergent counts remain 32/0 for deposit/withdraw, deliberately observed incomplete states, not repaired stock. All dirty restarts remained quarantined, including when both participants were already after and the pending intent removed. An initial receipt-barrier test passed before the full matrix and is not double-counted.
+- No automatic replay, item restoration, application of recovery plans or whole-world guarantee.
+
+## Exact distribution regression qualification
+
+The exact production and QA JARs remained byte-identical across the full
+qualification. Passed: 168 normal/native Paper, 71 two-client WorldGuard,
+16 Silk Touch, 39 native permissions, 40 double chest, 22 sign/name-tag,
+33 recipe/filter editor, 29 furnace with XP, 35 furnace-sign/XP restart,
+34 overflow, 11 browse/search, 12 block protection, 27 feature/display
+lifecycle, 26 persistence fault, 14 recovery inspection, 19 Copper Golem
+lifecycle, 27 original migration, 34 paired migration, 16 native player
+migration, 144 native independent-save crash characterization and stopped-copy
+audit assertions (known mixed divergent outcomes deliberately reproduced),
+80 native player PDC/codec, 15 lockdown, 12 recipe remainders, 4 filter
+conveyor, 11 mixed two-client automation, 41 depot/restart/scale, 5 blocked
+crafter profile, 26 storage-marker schema/independent audit, 8 actual
+two-client controlled-transfer guard, and 166 actual V2 executor crash matrix
+assertions. **1,185 full-suite + 41 separate focused actual native
+command/prior-bound checks = 1,226 isolated Paper QA assertions**,
+including independent read-only audit and deliberate divergent crash
+characterization. Both exact JARs verified before and after the full run.
+
+- Mixed workload: 64 networks, 128 hoppers, six crafters, two native survival
+  clients. Exact 14,336 iron ingots, 192 player diamonds and recipe stocks
+  conserved; access revoke and blocked recipe resume verified. 101 tick
+  samples per window, baseline p50/95/99 2.352/3.886/4.026 ms (mean 2.493);
+  loaded 3.272/9.791/26.522 ms (mean 4.179); drained 1.971/5.171/9.460 ms (mean 2.438).
+- Serial scale: 128 networks and 256 hoppers; 16,384 items conserved.
+  101 recent positive tick samples, baseline p50/95/99 1.043/3.847/4.527 ms (mean 1.621);
+  loaded 0.836/5.561/8.304 ms (mean 1.885). Normal 2,000 transfer micro-benchmark
+  64.89 ms including harness, run alongside independent suites.
+  Bounded isolated synthetic workloads, not a production player/TPS guarantee.
+- Serial 2,400-tick saturated crafter profile: 119,863 ms; server-main-thread
+  allocations 110,962,704 B; explicit-GC whole-server heap 284,347,312 B
+  before and 285,930,640 B after. Six exact saturated stocks retained and
+  resumed once. The separate five-hour hosted exact Alpha.28 profile remained
+  in progress; not an Alpha.33 result.
+
+# Historical qualification — 1.0.0-alpha.32
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**, local Linux ext4. Exact distribution SHA-256: `876d94636982c244b83d2dd17b15134e3bf332e811d051f4b9fe6f5b4433c8e9` (244,737 bytes); separate QA-only JAR SHA-256: `f433563cc2b82b8d366c1d54e660465cdfa1c1bfe7d7cb1a3a87c2c80d003165`.
 

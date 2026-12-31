@@ -57,7 +57,7 @@ final class RecoveryInspection {
             RecoveryIntentJournal.Intent intent=RecoveryIntentJournal.load(directory);
             sender.sendMessage("Pending intent envelope: valid checksum and structure; transaction="+intent.transaction()
                     +" player="+intent.player().id()+" group="+intent.storage().id()+" page="+(intent.page()+1)
-                    +" direction="+intent.direction()+" codec="+intent.codec()+". Participant consistency NOT verified.");
+                    +" direction="+intent.direction()+" codec="+intent.codec()+" format="+(intent.binding()==null?1:2)+". Participant consistency NOT verified.");
         }catch(java.io.IOException|RuntimeException ex){
             sender.sendMessage("Pending intent envelope: unreadable, unsupported or corrupt; preserve it unchanged. No replay.");
         }
@@ -96,7 +96,7 @@ final class RecoveryInspection {
                     try{status=nodeStatus(node,n,catalog);}catch(RuntimeException ex){status="INSPECTION_FAILED "+ex.getClass().getSimpleName();}
                     sender.sendMessage(node.encode()+" "+status);
                 }
-            }else sender.sendMessage("Usage: chestflow recovery list [page] | chestflow recovery inspect <network UUID> [page]");
+            }else sender.sendMessage("Usage: chestflow recovery list [page] | chestflow recovery inspect <network UUID> [page] | chestflow recovery classify [relative player UUID.dat]");
         }catch(IllegalArgumentException ex){sender.sendMessage("Recovery inspection: "+ex.getMessage());}
         sender.sendMessage("Keep state.running. Back up plugin, world and player data with the server stopped; inspect unresolved nodes offline. A clean-looking report does not prove item conservation.");
     }

@@ -167,3 +167,37 @@ qualified, explicit reconciliation operation with new crash/idempotence
 tests, before considering ordinary GUI or world/automation paths. Even the
 controlled command must not be presented as a general crash-safe server or
 as qualified for Windows, other filesystems/versions or actual power loss.
+
+
+## Alpha.33 bound exact diagnostic evidence (no recovery mutation)
+
+The normal V2 journal adds the canonical relative UUID.dat path actually
+proved by the save nonce, exact durable before state/player SHA-256 values,
+and the exact previous completion witness hash or verified absence. It is
+created only after those before writes/checks have succeeded. The normal
+receipt completion step also refuses a changed previously bound receipt
+even if its transaction UUID still matches. V1 envelopes stay byte-for-byte
+readable for diagnosis, but lack path and raw before-file binding.
+
+The local-console `chestflow recovery classify [relative player UUID.dat]`
+path is read-only and requires quarantine after startup and no online
+players. V2 uses its bound path, with an explicit disagreeing path refused;
+V1 needs the explicit selected relative file and is labeled legacy. The
+parser checks that the journal represents exactly one conserved whole stack
+(two changed slots, originally empty destination, exact identical typed
+component/amount digest) rather than accepting a mere valid checksum.
+Independent catalog load, exact player typed NBT, complete virtual page
+slots, UUIDs and markers establish selected BEFORE/AFTER/UNKNOWN. V2
+additionally gates bound raw BEFORE hashes and exact prior/current receipt
+evidence; unchanged selected bytes are re-read. Missing, changed or
+unsupported evidence is UNKNOWN_RETAIN, never repair. For an AFTER page,
+the broader exact before-catalog reconstruction and resolution-specific
+idempotence remain separate release gates.
+
+A valid V1 or V2 diagnostic result does not authorize restoration. The
+future resolution operation must require an explicit operator-confirmed
+stopped-server backup, proven actual player path and no subsequent player
+activity, exact entire-catalog preservation, and an independent durable
+resolution intent before any state mutation. Ordinary GUI/hopper/world
+transfers, Windows, other Paper versions/filesystems and actual power
+loss remain unqualified.

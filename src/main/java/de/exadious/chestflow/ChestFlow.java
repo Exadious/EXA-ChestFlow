@@ -1908,6 +1908,14 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(cmd.getName().equals("chestflow")&&args.length>0&&args[0].equalsIgnoreCase("recovery")){
             if(sender!=Bukkit.getConsoleSender()){denied(sender);return true;}
             if(!quarantined){sender.sendMessage("Recovery inspection is available only in quarantine.");return true;}
+            if(args.length>=2&&args[1].equalsIgnoreCase("classify")){
+                try{
+                    String[] words=CommandWords.quoted(args);
+                    if(words.length>3)throw new IllegalArgumentException("Usage: chestflow recovery classify [relative UUID.dat]");
+                    RecoveryExactInspection.report(sender,catalog,data,store==null,words.length==3?words[2]:null);
+                }catch(IllegalArgumentException ex){sender.sendMessage(ex.getMessage());}
+                return true;
+            }
             RecoveryInspection.report(sender,catalog,store==null,args);
             if(RecoveryIntentGate.pending(data.getParent())) RecoveryInspection.reportIntent(sender,data.getParent());
             RecoveryInspection.reportCompletion(sender,data.getParent(),catalog.lastRecoveryTransaction());

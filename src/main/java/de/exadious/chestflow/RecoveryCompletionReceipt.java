@@ -78,6 +78,10 @@ final class RecoveryCompletionReceipt {
         if(!Objects.equals(intent.storage().priorMarker(),previousStorageMarker))
             throw new IOException("Previous completion and storage marker disagree");
         Path pending=dir.resolve(RecoveryIntentGate.PENDING_NAME),receipt=dir.resolve(NAME);
+        if(intent.binding()!=null){
+            String actual=Files.notExists(receipt,LinkOption.NOFOLLOW_LINKS)?null:sha256(read(receipt,MAX_BYTES));
+            if(!Objects.equals(intent.binding().priorReceiptSha256(),actual))throw new IOException("Bound prior receipt bytes changed");
+        }
         if(!MessageDigest.isEqual(exactIntent,RecoveryIntentJournal.encode(intent))
                 ||!MessageDigest.isEqual(exactIntent,read(pending,RecoveryIntentJournal.MAX_FRAME)))
             throw new IOException("Pending evidence differs from exact verified intent");

@@ -58,6 +58,21 @@ class RecoveryCompletionReceiptTest {
         assertThrows(IOException.class,()->RecoveryCompletionReceipt.requireMarker(dir,first.transaction()));
         try(var files=Files.list(dir)){assertEquals(1,files.count());}
     }
+    @Test @EnabledOnOs(OS.LINUX) void boundPriorReceiptHashCannotBeReplacedEvenWithSameTransactionMarker()throws Exception{
+        var first=intent(null);RecoveryIntentJournal.create(dir,first);complete(first,null,()->{});
+        byte[] exactFirst=Files.readAllBytes(receipt());
+        var next=intent(first.transaction());
+        var bound=new RecoveryIntentJournal.Intent(next.transaction(),next.codec(),next.direction(),next.page(),next.player(),next.storage(),
+                new RecoveryIntentJournal.Binding("world/players/data/"+PLAYER+".dat",STATE,PERSON,RecoveryCompletionReceipt.sha256(exactFirst)));
+        RecoveryIntentJournal.create(dir,bound);byte[] evidence=Files.readAllBytes(pending());
+        var changed=new RecoveryCompletionReceipt.Receipt(first.transaction(),"4".repeat(64),STATE,PERSON);
+        Files.write(receipt(),RecoveryCompletionReceipt.encode(changed));
+        RecoveryCompletionReceipt.requireMarker(dir,first.transaction());
+        assertThrows(IOException.class,()->complete(bound,first.transaction(),()->{}));
+        assertArrayEquals(evidence,Files.readAllBytes(pending()));assertEquals(changed,RecoveryCompletionReceipt.load(dir));
+        Files.write(receipt(),exactFirst);complete(bound,first.transaction(),()->{});
+        assertFalse(Files.exists(pending()));assertEquals(bound.transaction(),RecoveryCompletionReceipt.load(dir).transaction());
+    }
     @Test @EnabledOnOs(OS.LINUX) void priorMismatchPreservesBothWitnesses()throws Exception{
         var first=intent(null);RecoveryIntentJournal.create(dir,first);complete(first,null,()->{});
         var wrong=intent(null);RecoveryIntentJournal.create(dir,wrong);

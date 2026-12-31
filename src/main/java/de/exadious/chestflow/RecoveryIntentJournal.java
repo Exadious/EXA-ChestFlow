@@ -14,8 +14,8 @@ import java.util.*;
  * A failed create can leave partial evidence intentionally; never retry over an existing file.
  */
 final class RecoveryIntentJournal {
-    private static final int MAGIC=0x45584154, VERSION=1;
-    static final int MAX_SNAPSHOT=1<<20, MAX_FRAME=4*MAX_SNAPSHOT+512;
+    private static final int MAGIC=0x45584154, LEGACY_VERSION=1, BOUND_VERSION=2;
+    static final int MAX_SNAPSHOT=1<<20, MAX_FRAME=4*MAX_SNAPSHOT+1024;
     enum Direction { DEPOSIT, WITHDRAW }
     record Participant(UUID id,UUID priorMarker,byte[] before,byte[] after) {
         Participant {
@@ -27,12 +27,35 @@ final class RecoveryIntentJournal {
         @Override public byte[] before(){return before.clone();}
         @Override public byte[] after(){return after.clone();}
     }
-    record Intent(UUID transaction,String codec,Direction direction,int page,Participant player,Participant storage) {
+    /** Bound relative path and exact independent before-file bytes captured
+     * only after the actual player save-path nonce has passed. V1 is diagnostic. */
+    record Binding(String relativePlayerFile,String beforeStateSha256,String beforePlayerSha256,String priorReceiptSha256) {
+        Binding {
+            if(!validRelativePlayerPath(relativePlayerFile)
+                    ||!hash(beforeStateSha256)||!hash(beforePlayerSha256)||priorReceiptSha256!=null&&!hash(priorReceiptSha256))
+                throw new IllegalArgumentException("Invalid bounded player-path or before-file hash evidence");
+        }
+        private static boolean hash(String s){return s!=null&&s.matches("[0-9a-f]{64}");}
+        static boolean validRelativePlayerPath(String s){
+            if(s==null||s.length()>256||!s.matches("[A-Za-z0-9_. /-]+"))return false;
+            String[] parts=s.split("/",-1);
+            if(parts.length<2)return false;
+            for(String part:parts)if(part.isBlank()||part.equals(".")||part.equals(".."))return false;
+            return true;
+        }
+    }
+    record Intent(UUID transaction,String codec,Direction direction,int page,Participant player,Participant storage,Binding binding) {
+        Intent(UUID transaction,String codec,Direction direction,int page,Participant player,Participant storage){
+            this(transaction,codec,direction,page,player,storage,null);
+        }
         Intent {
             Objects.requireNonNull(transaction);Objects.requireNonNull(direction);Objects.requireNonNull(player);Objects.requireNonNull(storage);
             if(codec==null||!codec.matches("[A-Za-z0-9._+:-]{1,128}")||page<0||page>=Network.MAX_PAGES
                     ||player.id().equals(storage.id())||transaction.equals(player.priorMarker())||transaction.equals(storage.priorMarker()))
                 throw new IllegalArgumentException("Invalid codec, page or transaction identity");
+            if(binding!=null&&(!binding.relativePlayerFile().endsWith("/"+player.id()+".dat")
+                    ||(binding.priorReceiptSha256()==null)!=(storage.priorMarker()==null)))
+                throw new IllegalArgumentException("Bound file name and prior receipt must match exact participant/marker");
         }
     }
 
@@ -68,9 +91,16 @@ final class RecoveryIntentJournal {
     static byte[] encode(Intent intent)throws IOException{
         ByteArrayOutputStream body=new ByteArrayOutputStream();
         try(DataOutputStream out=new DataOutputStream(body)){
-            out.writeInt(MAGIC);out.writeInt(VERSION);writeId(out,intent.transaction());
+            out.writeInt(MAGIC);out.writeInt(intent.binding()==null?LEGACY_VERSION:BOUND_VERSION);writeId(out,intent.transaction());
             out.writeUTF(intent.codec());out.writeByte(intent.direction()==Direction.DEPOSIT?1:2);out.writeByte(intent.page());
             writeParticipant(out,intent.player());writeParticipant(out,intent.storage());
+            if(intent.binding()!=null){
+                out.writeUTF(intent.binding().relativePlayerFile());
+                out.write(HexFormat.of().parseHex(intent.binding().beforeStateSha256()));
+                out.write(HexFormat.of().parseHex(intent.binding().beforePlayerSha256()));
+                out.writeBoolean(intent.binding().priorReceiptSha256()!=null);
+                if(intent.binding().priorReceiptSha256()!=null)out.write(HexFormat.of().parseHex(intent.binding().priorReceiptSha256()));
+            }
         }
         byte[] data=body.toByteArray();
         return ByteBuffer.allocate(4+data.length+32).putInt(data.length).put(data).put(sha(data)).array();
@@ -82,10 +112,24 @@ final class RecoveryIntentJournal {
         byte[] data=new byte[size],digest=new byte[32];b.get(data);b.get(digest);
         if(!MessageDigest.isEqual(digest,sha(data)))throw new IOException("Intent checksum mismatch");
         try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(data))){
-            if(in.readInt()!=MAGIC||in.readInt()!=VERSION)throw new IOException("Unknown intent format");
+            if(in.readInt()!=MAGIC)throw new IOException("Unknown intent magic");
+            int version=in.readInt();
+            if(version!=LEGACY_VERSION&&version!=BOUND_VERSION)throw new IOException("Unknown intent format");
+            if(version==LEGACY_VERSION&&frame.length>4*MAX_SNAPSHOT+512)throw new IOException("Oversized legacy intent");
             UUID tx=readId(in);String codec=in.readUTF();int direction=in.readUnsignedByte(),page=in.readUnsignedByte();
             if(direction!=1&&direction!=2)throw new IOException("Invalid direction");
-            Intent intent=new Intent(tx,codec,direction==1?Direction.DEPOSIT:Direction.WITHDRAW,page,readParticipant(in),readParticipant(in));
+            Participant player=readParticipant(in),storage=readParticipant(in);
+            Binding binding=null;
+            if(version==BOUND_VERSION){
+                String path=in.readUTF();byte[] state=in.readNBytes(32),personal=in.readNBytes(32);
+                if(state.length!=32||personal.length!=32)throw new EOFException("Incomplete bound before hashes");
+                int prior=in.readUnsignedByte();if(prior>1)throw new IOException("Invalid prior receipt presence flag");
+                byte[] receipt=prior==0?null:in.readNBytes(32);
+                if(receipt!=null&&receipt.length!=32)throw new EOFException("Incomplete bound receipt hash");
+                binding=new Binding(path,HexFormat.of().formatHex(state),HexFormat.of().formatHex(personal),
+                        receipt==null?null:HexFormat.of().formatHex(receipt));
+            }
+            Intent intent=new Intent(tx,codec,direction==1?Direction.DEPOSIT:Direction.WITHDRAW,page,player,storage,binding);
             if(in.read()!=-1)throw new IOException("Trailing intent payload");
             return intent;
         }catch(IllegalArgumentException ex){throw new IOException("Invalid intent participant",ex);}

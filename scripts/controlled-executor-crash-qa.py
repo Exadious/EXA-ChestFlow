@@ -43,6 +43,11 @@ def scenario(args,direction,barrier):
     finally:
         if a:a.close()
         if p.poll() is None:stop(p)
+    # Preserve the exact stopped pre-login files for subsequent recovery QA.
+    evidence_dir=work/'pre-restart-evidence';evidence_dir.mkdir()
+    for path,sha in exact.items():
+        shutil.copy2(path,evidence_dir/path.name)
+        assert digest(evidence_dir/path.name)==sha
     # Independent stopped-copy evidence before any actual restart.
     snap=yaml.safe_load(state.read_text());group=next(iter(snap['networks']))
     nbt=audit['read_nbt'](player.read_bytes());maker=nbt.get('BukkitValues',{}).get('exa-chestflow:transfer-marker')
@@ -55,6 +60,12 @@ def scenario(args,direction,barrier):
     check(result['current']['selected_total']==expected_p+expected_s and stock(state)==expected_s,'Independent audit reports actual expected before/partial/after counts; mixed may diverge')
     if want_pending:
         check(result['pending_intent']['transaction_id']==tx and result['pending_intent']['direction']==direction,'Pending journal binds exact transaction and direction')
+        bound=result['pending_intent']['bound_before_files']
+        check(result['pending_intent']['format']==2 and bound['relative_player_file']=='world/players/data/'+f['OWNER_UUID']+'.dat'
+              and bound['prior_receipt_sha256'] is None,'Actual V2 journal binds proved relative path and absent prior receipt')
+        if not personal_after:check(bound['before_player_sha256']==digest(player),'Actual durable player BEFORE bytes exactly match V2 journal')
+        if not virtual_after:check(bound['before_state_sha256']==digest(state),'Actual entire catalog BEFORE bytes exactly match V2 journal')
+
     if want_receipt:
         witness=result['completion_receipt']
         check(witness['transaction_id']==tx and witness['storage_marker_matches'] and witness['selected_state_sha256_matches']
@@ -65,6 +76,16 @@ def scenario(args,direction,barrier):
     try:
         wait(lambda:'QA READY PLAYER_MARKER' in log.read_text(errors='replace') and 'Done (' in log.read_text(errors='replace'),'QA restart not ready',90)
         check('ChestFlow quarantine:' in log.read_text(errors='replace'),'Actual dirty restart quarantines every barrier including after pending removal')
+        # Local read-only actual classification before the native test player
+        # logs in. No recovery mutation or automatic replay.
+        if want_pending:
+            pe='AFTER' if personal_after else 'BEFORE';se='AFTER' if virtual_after else 'BEFORE'
+            assessment='BOTH_BEFORE' if pe==se=='BEFORE' else 'BOTH_AFTER' if pe==se=='AFTER' else 'MIXED_REVIEW'
+            evidence='Exact controlled intent '+tx+': player='+pe+' storage='+se+' assessment='+assessment
+            selected_now={x:digest(x) for x in (state,dirty,pending,receipt,player) if x.exists()}
+            check(evidence in completed(p,log,'chestflow recovery classify',evidence),'Actual local command classifies exact V2 selected participants before player login')
+            check(selected_now=={x:digest(x) for x in (state,dirty,pending,receipt,player) if x.exists()},'Exact classification leaves every selected evidence byte unchanged')
+
         a=client(args.port)
         evidence='QA EXECUTOR STATE '+f'{expected_p} {expected_p} {expected_s} {expected_s} '+(tx if personal_after else 'none')+' '+(tx if virtual_after else 'none')
         text=completed(p,log,'qa-controlled-state',evidence)

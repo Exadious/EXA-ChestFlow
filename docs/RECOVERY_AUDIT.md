@@ -83,7 +83,10 @@ player, storage group and page are covered by the selected copies, and
 reports the transaction ID, direction, prior marker IDs and SHA-256 digests
 of the embedded opaque snapshot bytes. It neither interprets the Paper
 item payload nor classifies participants as before/after. A valid envelope
-does not authorize replay. Corrupt or mismatched evidence is refused.
+does not authorize replay. Corrupt or mismatched evidence is refused. Alpha.33 V2 additionally exposes the explicitly bound relative
+player file, before-file hashes and prior-receipt hash/absence under
+`bound_before_files`; V1 reports null. These are inspection evidence, not
+item restoration or proof of a later save.
 
 If the bounded latest Alpha.32 completion witness exists, additionally supply
 `--receipt /copies/crash/transfer-completion.last`. The tool verifies its
