@@ -20,6 +20,7 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 | World protection | Respect cancellation; guarded registration where known protection plugins enabled; multi-plugin integration not qualified |
 | v2 migration | Conservative importer, backup, marker and synthetic tests; old config mapping and conversion of every legacy map/recipe still pending |
 | Copper golem integration | Implemented for explicitly authorized linked single copper and wooden chests; native single-golem transfer, permissions and conservation tested; loaded chunk-border and multi-golem regression path added; chunk-unload/death/restart and protection-plugin tests pending |
+| Direct furnace automation | Same-owner explicitly granted adjacent input, fuel and output roles; native furnace/blast/smoker cooking and direct results/bucket extraction; XP and protection compatibility pending |
 | Minecart integration | Native stopped storage/hopper minecart stations implemented; one-way grants, veto and conservation; actual CraftBook collector/dispensing entire entities and native moving-cart paths remain unqualified |
 | Configurable chest link distance and craft result blacklist | Implemented; existing links are not retroactively altered, prohibited outputs refuse crafting before input changes |
 | Dynamic recipe choices, custom plugin-specific recipes | Not fully implemented/qualified |

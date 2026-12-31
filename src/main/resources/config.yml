@@ -9,6 +9,7 @@ features:
   copper-golems: true
   minecart-stations: true
   overflow: true
+  furnace-links: true
 limits:
   chestlink: -1
   # -1 = unlimited; otherwise max Euclidean distance between every pair of newly linked nodes, same world only.

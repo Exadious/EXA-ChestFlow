@@ -43,6 +43,11 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     private final Set<UUID> golemTransfers=new HashSet<>();
     private record PendingCart(UUID network,CartTransfers.Mode mode,long expires){}
     private final Map<UUID,PendingCart> pendingCarts=new HashMap<>();
+    private record PendingFurnace(UUID network,FurnaceTransfers.Role role,boolean clear,long expires){}
+    private final Map<UUID,PendingFurnace> pendingFurnaces=new HashMap<>();
+    private final Set<Network.Node> furnaceInFlight=new HashSet<>();
+    private final Map<Material,List<CookingRecipe<?>>> furnaceRecipes=new EnumMap<>(Material.class);
+    private long furnaceRecipesDue;
     private final Set<InventoryMoveItemEvent> stationEvents=Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<UUID> stationInFlight=new HashSet<>();
     private record CartStation(Network.Node node,Network network,CartTransfers.Mode mode){}
@@ -210,6 +215,13 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(quarantined&&catalog.blocks.containsKey(Network.Node.of(e.getClickedBlock()))){e.setCancelled(true);quarantineMessage(e.getPlayer());return;}
         if(!ready||e.getHand()!=EquipmentSlot.HAND)return;
         Player p=e.getPlayer();Block b=e.getClickedBlock();Network n=catalog.blocks.get(Network.Node.of(b));
+        PendingFurnace furnaceRequest=pendingFurnaces.remove(p.getUniqueId());
+        if(furnaceRequest!=null&&furnaceRequest.expires()>System.currentTimeMillis()){
+            if(e.useInteractedBlock()==Event.Result.DENY)return;e.setCancelled(true);
+            Network network=furnaceRequest.network()==null?null:catalog.groups.get(furnaceRequest.network());
+            if(furnaceRequest.clear()||network!=null)configureFurnace(p,network,b,furnaceRequest.role(),furnaceRequest.clear());
+            return;
+        }
         PendingFilter filterRequest=pendingFilters.remove(p.getUniqueId());
         if(filterRequest!=null&&filterRequest.expires()>System.currentTimeMillis()){if(e.useInteractedBlock()==Event.Result.DENY)return;e.setCancelled(true);configureFilter(p,b,filterRequest.binding());return;}
         PendingPort request=pendingPorts.remove(p.getUniqueId());
@@ -531,7 +543,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(h instanceof Editor)e.setCancelled(true);
         if(h instanceof Network.Holder nh){Network n=catalog.groups.get(nh.id);if(!(e.getWhoClicked() instanceof Player p)||n==null||!access(p,n))e.setCancelled(true);else changed();}
     }
-    @EventHandler public void quit(PlayerQuitEvent e){pending.remove(e.getPlayer().getUniqueId());pendingPorts.remove(e.getPlayer().getUniqueId());pendingGolems.remove(e.getPlayer().getUniqueId());pendingCarts.remove(e.getPlayer().getUniqueId());pendingFilters.remove(e.getPlayer().getUniqueId());}
+    @EventHandler public void quit(PlayerQuitEvent e){pending.remove(e.getPlayer().getUniqueId());pendingPorts.remove(e.getPlayer().getUniqueId());pendingGolems.remove(e.getPlayer().getUniqueId());pendingCarts.remove(e.getPlayer().getUniqueId());pendingFilters.remove(e.getPlayer().getUniqueId());pendingFurnaces.remove(e.getPlayer().getUniqueId());}
     @EventHandler public void close(InventoryCloseEvent e){if(e.getInventory().getHolder() instanceof Network.Holder)changed();}
 
     private NamespacedKey portKey(Network n){return new NamespacedKey(this,"port-"+n.id);}
@@ -691,6 +703,94 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         finally{stationInFlight.remove(cart.getUniqueId());}
     }
 
+    private NamespacedKey furnaceKey(FurnaceTransfers.Role role){return new NamespacedKey(this,"furnace-"+role.name().toLowerCase(Locale.ROOT));}
+    private Map<FurnaceTransfers.Role,FurnaceTransfers.Binding> furnaceBindings(TileState tile){
+        Map<FurnaceTransfers.Role,FurnaceTransfers.Binding> bindings=new EnumMap<>(FurnaceTransfers.Role.class);
+        var pdc=tile.getPersistentDataContainer();
+        for(FurnaceTransfers.Role role:FurnaceTransfers.Role.values())if(pdc.has(furnaceKey(role))){
+            bindings.put(role,FurnaceTransfers.Binding.decode(Objects.requireNonNull(pdc.get(furnaceKey(role),PersistentDataType.STRING))));
+        }
+        return bindings;
+    }
+    private Block furnaceNode(Block furnace,Network n,FurnaceTransfers.Role role){
+        for(BlockFace face:role.faces){
+            Block candidate=loadedRelative(furnace,face);
+            if(candidate!=null&&catalog.blocks.get(Network.Node.of(candidate))==n&&worldAllowed(candidate.getWorld())&&validLink(candidate,n.kind))return candidate;
+        }
+        return null;
+    }
+    private void configureFurnace(Player p,Network n,Block block,FurnaceTransfers.Role role,boolean clear){
+        if(!allowed(p,Network.Kind.CHEST,"members")||!worldAllowed(block.getWorld())||!FurnaceTransfers.supported(block.getType())||!(block.getState() instanceof Furnace furnace)||furnace.isLocked()){denied(p);return;}
+        if(!clear&&(n==null||!n.owner.equals(p.getUniqueId())||n.kind!=Network.Kind.CHEST||catalog.groups.get(n.id)!=n)){denied(p);return;}
+        Map<FurnaceTransfers.Role,FurnaceTransfers.Binding> bindings;
+        try{bindings=furnaceBindings(furnace);}catch(RuntimeException invalid){
+            if(!clear||!p.hasPermission("chestflow.admin.bypass")){denied(p);return;}
+            bindings=new EnumMap<>(FurnaceTransfers.Role.class);
+        }
+        UUID owner=p.getUniqueId();
+        if(bindings.values().stream().anyMatch(binding->!binding.owner().equals(owner))&&!(clear&&p.hasPermission("chestflow.admin.bypass"))){denied(p);return;}
+        if(clear)bindings.clear();
+        else if(role==null)bindings.entrySet().removeIf(entry->entry.getValue().network().equals(n.id));
+        else {
+            if(!getConfig().getBoolean("features.furnace-links",true)||!enabled(n.kind)||furnaceNode(block,n,role)==null){tell(p,"Place your linked chest in the required adjacent position.","Platziere deine verknüpfte Truhe an der erforderlichen Nachbarposition.");return;}
+            bindings.put(role,new FurnaceTransfers.Binding(n.owner,n.id));
+            if(!FurnaceTransfers.compatible(bindings,owner)){tell(p,"Output must use a separate network from input/fuel.","Die Ausgabe benötigt ein separates Netzwerk von Zutaten/Brennstoff.");return;}
+        }
+        for(FurnaceTransfers.Role each:FurnaceTransfers.Role.values()){
+            FurnaceTransfers.Binding binding=bindings.get(each);
+            if(binding==null)furnace.getPersistentDataContainer().remove(furnaceKey(each));
+            else furnace.getPersistentDataContainer().set(furnaceKey(each),PersistentDataType.STRING,binding.encode());
+        }
+        if(!furnace.update()){tell(p,"Furnace changed; retry.","Ofen wurde verändert; versuche es erneut.");return;}
+        tell(p,"Furnace grant updated.","Ofenfreigabe aktualisiert.");
+    }
+    private Furnace furnaceStation(Block furnaceBlock,Network n,FurnaceTransfers.Role role,Block node){
+        if(!ready||quarantined||!getConfig().getBoolean("features.furnace-links",true)||!enabled(Network.Kind.CHEST)||!worldAllowed(furnaceBlock.getWorld())||catalog.groups.get(n.id)!=n||n.kind!=Network.Kind.CHEST||!FurnaceTransfers.supported(furnaceBlock.getType())||!(furnaceBlock.getState() instanceof Furnace furnace)||furnace.isLocked())return null;
+        Map<FurnaceTransfers.Role,FurnaceTransfers.Binding> bindings;
+        try{bindings=furnaceBindings(furnace);}catch(RuntimeException invalid){return null;}
+        if(!FurnaceTransfers.compatible(bindings,n.owner)||!new FurnaceTransfers.Binding(n.owner,n.id).equals(bindings.get(role)))return null;
+        for(var binding:bindings.values()){Network g=catalog.groups.get(binding.network());if(g!=null&&(g.kind!=Network.Kind.CHEST||!g.owner.equals(binding.owner())))return null;}
+        if(!node.equals(furnaceNode(furnaceBlock,n,role)))return null;
+        return furnace;
+    }
+    private boolean smeltable(Material type,ItemStack item){
+        if(tick>=furnaceRecipesDue||furnaceRecipes.isEmpty()){
+            furnaceRecipes.clear();
+            for(Material m:List.of(Material.FURNACE,Material.BLAST_FURNACE,Material.SMOKER))furnaceRecipes.put(m,new ArrayList<>());
+            var recipes=Bukkit.recipeIterator();
+            while(recipes.hasNext())if(recipes.next() instanceof CookingRecipe<?> cooking)
+                for(var entry:furnaceRecipes.entrySet())if(FurnaceTransfers.recipeType(entry.getKey(),cooking))entry.getValue().add(cooking);
+            furnaceRecipesDue=tick+200;
+        }
+        for(var recipe:furnaceRecipes.getOrDefault(type,List.of()))try{if(recipe.getInputChoice().test(item)&&Bukkit.getRecipe(recipe.getKey()) instanceof CookingRecipe<?> fresh&&FurnaceTransfers.recipeType(type,fresh)&&fresh.getInputChoice().test(item))return true;}catch(RuntimeException invalid){/* A broken custom ingredient is not transferable. */}
+        return false;
+    }
+    private void furnaceTransfer(Block node,Network n,Block furnaceBlock,FurnaceTransfers.Role role){
+        if(furnaceBlock==null||!FurnaceTransfers.supported(furnaceBlock.getType()))return;
+        Network.Node furnaceNode=Network.Node.of(furnaceBlock);
+        if(!furnaceInFlight.add(furnaceNode))return;
+        try{
+            Furnace furnace=furnaceStation(furnaceBlock,n,role,node);if(furnace==null)return;
+            Material type=furnaceBlock.getType();FurnaceInventory inv=furnace.getInventory();
+            FurnaceTransfers.Plan plan=FurnaceTransfers.plan(n.inventory,inv,role,item->smeltable(type,item));if(plan==null)return;
+            boolean loading=role!=FurnaceTransfers.Role.OUTPUT;
+            InventoryMoveItemEvent event=new InventoryMoveItemEvent(loading?n.inventory:inv,plan.item().clone(),loading?inv:n.inventory,loading);
+            stationEvents.add(event);try{Bukkit.getPluginManager().callEvent(event);}finally{stationEvents.remove(event);}
+            if(event.isCancelled()||!plan.item().equals(event.getItem()))return;
+            Block freshBlock=furnaceNode.loadedBlock();Block freshNode=Network.Node.of(node).loadedBlock();
+            if(freshBlock==null||freshNode==null||freshBlock.getType()!=type)return;
+            Furnace fresh=furnaceStation(freshBlock,n,role,freshNode);if(fresh==null)return;
+            FurnaceInventory freshInv=fresh.getInventory();
+            if(!freshInv.equals(inv))return;
+            if(role==FurnaceTransfers.Role.INPUT&&!smeltable(type,plan.item())||role==FurnaceTransfers.Role.FUEL&&!freshInv.isFuel(plan.item()))return;
+            if(plan.commit(n.inventory,freshInv))changed();
+        }finally{furnaceInFlight.remove(furnaceNode);}
+    }
+    private void furnaceLinks(Block node,Network n){
+        if(!getConfig().getBoolean("features.furnace-links",true))return;
+        for(FurnaceTransfers.Role role:FurnaceTransfers.Role.values())for(BlockFace face:role.faces)
+            furnaceTransfer(node,n,loadedRelative(node,face.getOppositeFace()),role);
+    }
     private boolean quarantinedNamed(Inventory inventory){
         if(!quarantined)return false;
         Network.Node node=Network.Node.of(inventory.getLocation());Block block=node==null?null:node.loadedBlock();
@@ -791,7 +891,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             }
             cooldown.put(node,tick+Math.max(1,getConfig().getLong("automation-interval-ticks",8)));
             try{
-                if(n.kind==Network.Kind.CHEST){if(!getConfig().getBoolean("native-hopper-search",true))pullDown(block,n);overflow(n,block);}
+                if(n.kind==Network.Kind.CHEST){if(!getConfig().getBoolean("native-hopper-search",true))pullDown(block,n);overflow(n,block);furnaceLinks(block,n);}
                 else craft(block,n);
             }catch(RuntimeException ex){cooldown.put(node,tick+200);getLogger().log(Level.WARNING,"Automation paused for "+node.encode(),ex);}
         }
@@ -879,7 +979,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             if(args.length>0&&args[0].equalsIgnoreCase("version")){sender.sendMessage(getPluginMeta().getName()+" "+getPluginMeta().getVersion());return true;}
             if(args.length>0&&args[0].equalsIgnoreCase("reload")){
                 if(!sender.hasPermission("chestflow.admin.reload")){denied(sender);return true;}
-                reloadConfig();for(Network n:catalog.groups.values())closeRevoked(n);tell(sender,"Settings reloaded.","Einstellungen neu geladen.");return true;
+                reloadConfig();furnaceRecipesDue=0;for(Network n:catalog.groups.values())closeRevoked(n);tell(sender,"Settings reloaded.","Einstellungen neu geladen.");return true;
             }
             if(sender instanceof Player filterPlayer&&args.length>0&&args[0].equalsIgnoreCase("filter")){filterCommand(filterPlayer,args);return true;}
             if(sender instanceof Player partyPlayer&&args.length>0&&args[0].equalsIgnoreCase("party")){partyCommand(partyPlayer,args);return true;}
@@ -899,7 +999,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(!enabled(kind)){denied(p);return true;}
         String sub=args.length==0?"menu":args[0].toLowerCase(Locale.ROOT);
         if(sub.equals("party")){String[] list=new String[args.length];System.arraycopy(args,0,list,0,args.length);partyCommand(p,list);return true;}
-        if(sub.equals("help")){p.sendMessage("/"+label+" add <name> | open <name> | menu | list | port <name> | golem <name> | cart <load|unload|off> <name> | unlink | remove <name> | rename <name> <new> | public <name> <true|false> | members <add|remove|list> <name> [player] | sort <name> <off|name|amount_asc|amount_desc> | batch <1-64> <name> | overflow <source> -> <destination>");return true;}
+        if(sub.equals("help")){p.sendMessage("/"+label+" add <name> | open <name> | menu | list | port <name> | golem <name> | cart <load|unload|off> <name> | furnace <input|fuel|output|off> <name> | unlink | remove <name> | rename <name> <new> | public <name> <true|false> | members <add|remove|list> <name> [player] | sort <name> <off|name|amount_asc|amount_desc> | batch <1-64> <name> | overflow <source> -> <destination>");return true;}
         if(sub.equals("menu")||sub.equals("list")){
             if(!allowed(p,kind,"menu")){denied(p);return true;}
             if(sub.equals("menu"))hub(p,kind,0,args.length>1?String.join(" ",Arrays.copyOfRange(args,1,args.length)):"");else for(Network n:catalog.groups.values())if(n.kind==kind&&access(p,n))p.sendMessage(n.name+" ("+n.nodes.size()+")");return true;
@@ -922,6 +1022,15 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
                 if(n==null||n.kind!=Network.Kind.CHEST||!n.own(p)||!allowed(p,n.kind,"members")){denied(p);return true;}
                 if(protectionPresent()&&!p.hasPermission("chestflow.admin.bypass")){pendingGolems.put(p.getUniqueId(),new PendingPort(n.id,System.currentTimeMillis()+30000));tell(p,"Right-click the allowed linked chest.","Rechtsklick auf die erlaubte verknüpfte Truhe.");return true;}
                 Block target=p.getTargetBlockExact(6);if(target!=null)toggleGolem(p,n,target);return true;
+            }
+            if(sub.equals("furnace")){
+                if(kind!=Network.Kind.CHEST||!allowed(p,kind,"members")||args.length<2){p.sendMessage("/cl furnace input|fuel|output|off <name> | clear");return true;}
+                boolean clear=args[1].equalsIgnoreCase("clear");
+                Network n=clear?null:args.length>=3?resolve(p,kind,CommandWords.join(args,2,args.length)):null;
+                if((clear&&args.length!=2)||(!clear&&(n==null||!n.owner.equals(p.getUniqueId())))){denied(p);return true;}
+                FurnaceTransfers.Role role=clear||args[1].equalsIgnoreCase("off")?null:FurnaceTransfers.Role.valueOf(args[1].toUpperCase(Locale.ROOT));
+                pendingFurnaces.put(p.getUniqueId(),new PendingFurnace(n==null?null:n.id,role,clear,System.currentTimeMillis()+30000));
+                tell(p,"Right-click the allowed furnace within 30 seconds.","Klicke den erlaubten Ofen innerhalb von 30 Sekunden an.");return true;
             }
             if(sub.equals("cart")){
                 CartTransfers.Mode mode=args.length>=2?CartTransfers.Mode.parse(args[1]):CartTransfers.Mode.OFF;
@@ -1045,11 +1154,12 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     @Override public List<String> onTabComplete(CommandSender sender,Command cmd,String alias,String[] args){
         if(quarantined||!ready||args.length==0)return List.of();
         if(!(sender instanceof Player p))return List.of();List<String> candidates=new ArrayList<>();
-        if(args.length==1)candidates.addAll(cmd.getName().equals("chestflow")?List.of("version","reload","trust","party","filter","migrate","help"):List.of("add","open","menu","list","party","port","golem","cart","unlink","remove","rename","public","members","sort","batch","overflow","help"));
+        if(args.length==1)candidates.addAll(cmd.getName().equals("chestflow")?List.of("version","reload","trust","party","filter","migrate","help"):List.of("add","open","menu","list","party","port","golem","cart","furnace","unlink","remove","rename","public","members","sort","batch","overflow","help"));
         else if(args.length==2){
             if(args[0].equalsIgnoreCase("members")||args[0].equalsIgnoreCase("trust"))candidates.addAll(List.of("add","remove","list"));
             else if(args[0].equalsIgnoreCase("party"))candidates.addAll(List.of("create","invite","accept","leave","kick","delete","list","scope","grant","revoke","show","menu"));
             else if(args[0].equalsIgnoreCase("filter"))candidates.addAll(List.of("create","add","remove","show","list","delete","apply","clear"));
+            else if(args[0].equalsIgnoreCase("furnace"))candidates.addAll(List.of("input","fuel","output","off","clear"));
             else if(args[0].equalsIgnoreCase("cart"))candidates.addAll(List.of("load","unload","off"));
             else if(args[0].equalsIgnoreCase("batch"))candidates.addAll(List.of("1","4","16","32","64"));
             else {Network.Kind kind=cmd.getName().equals("autocraft")?Network.Kind.CRAFT:Network.Kind.CHEST;for(Network n:catalog.groups.values())if(n.kind==kind&&access(p,n))candidates.add(n.name);}

@@ -1,3 +1,28 @@
+# Test report — 1.0.0-alpha.8
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `41e6ed780fe4b9917ed290507554d484079e91854760d51f8292cb411f04156d` (122,913 bytes).
+
+## Verified issue work
+
+- [#42](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/42): direct linked network roles for physical furnace ingredients above, fuel beside and output below. Explicit owner bindings, stable UUIDs, separate output network and right-click configuration. Actual Paper confirmed ungranted/foreign-owner refusal, transfer-event veto, revocation during callback, appropriate real fuel and ingredient slots, full target refusal, enabled/disabled behavior, direct output and empty fuel bucket, no physical chest staging. Real vanilla furnace, blast furnace and smoker performed their registered recipes, while materials for another furnace type remained untouched. Normal restart and quarantine restored the furnace binding and exact smelted item/bucket output.
+- Transfer plans check real contents again before commit and use Paper's native cooking, fuel and recipe times; no manual smelt item production or experience payout. Actual client right-click configuration, XP bookkeeping, third-party protection plugins, custom recipe corpus and high-load farms are not completely qualified.
+
+## Actual tests
+
+- Clean Gradle build: **44 JUnit/MockBukkit tests passed**, no failures/errors/skips. All 40 previous tests repeated. Four additional role binding, transfer-plan conservation and revalidation, output capacity and command authorization tests.
+- **115 actual Paper assertions across ten isolated starts**: first normal start 8, normal restart 6, single golem 13, two golems 4, cart stations 14, batch 7, filter/overflow/party/aliases 15, furnace 16, abrupt-stop preparation 13, quarantine 19. Entire exact script exited zero; every earlier regression repeated.
+- Isolated SIGKILL exit 137, snapshot and dirty marker checksums unchanged after subsequent quarantine; persistent furnace role and output/bucket verified. No production data.
+- 2,000 transfer operations in 20.83 ms including harness overhead. Not a TPS/multi-client benchmark.
+- Preliminary exact production JAR probe passed 12 furnace assertions; final full QA added blast furnace, smoker and restart coverage. Only the exact production JAR above is qualified.
+
+## Remaining release gates
+
+Capacity/throughput scaling, CraftBook collector compatibility, dynamic custom recipe choices, fuller filter family documentation and GUI paths, actual client and protection-plugin tests, full legacy migration corpus, multi-golem unload/death cases, full world/plugin crash reconciliation, and load tests remain incomplete. Prior dependency advisories still require review. No claim is made that every upstream issue is fixed.
+
+**Decision:** alpha/pre-release only. Hosted CI must be checked after publication. Do not install the QA JAR in production.
+
+---
+
 # Test report — 1.0.0-alpha.7
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `156ee9f0cc5f9008176c257d7da850e3bea80854bd7af5b8d933cf2d6fd2b2f2` (110,093 bytes).

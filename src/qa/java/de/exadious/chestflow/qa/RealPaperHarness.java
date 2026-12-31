@@ -27,6 +27,9 @@ public final class RealPaperHarness extends JavaPlugin {
     private static final UUID OVERFLOW_DST=UUID.fromString("4259f351-4d15-445b-bccc-666666666663");
     private static final UUID PARTY=UUID.fromString("4259f351-4d15-445b-bccc-666666666666");
     private static final UUID PARTY_MEMBER=UUID.fromString("4259f351-4d15-445b-bccc-666666666667");
+    private static final UUID FURNACE_INPUT=UUID.fromString("4259f351-4d15-445b-bccc-666666666668");
+    private static final UUID FURNACE_FUEL=UUID.fromString("4259f351-4d15-445b-bccc-666666666669");
+    private static final UUID FURNACE_OUTPUT=UUID.fromString("4259f351-4d15-445b-bccc-666666666670");
     private static final UUID OWNER=UUID.fromString("4259f351-4d15-445b-bccc-111111111111");
     private Plugin plugin;
     private Object catalog;
@@ -71,6 +74,7 @@ public final class RealPaperHarness extends JavaPlugin {
             String phase=System.getProperty("chestflow.qa.phase","");
             if(phase.equals("golem")){golemPhase(w);return;}
             if(phase.equals("cart")){cartPhase(w);return;}
+            if(phase.equals("furnace")){furnacePhase(w);return;}
             if(phase.equals("filter-overflow")){filterOverflowPhase(w);return;}
             if(phase.equals("batch")){batchPhase(w);return;}
             if(phase.equals("golem-multi")){multiGolemPhase(w);return;}
@@ -79,6 +83,10 @@ public final class RealPaperHarness extends JavaPlugin {
                 check(chest!=null,"Known network loaded");
                 Object persistedBatch=groups.get(BATCH);check(persistedBatch!=null&&(int)field(persistedBatch,"minimumCraftOutput")==5,"Craft batch output threshold restored on restart");
                 Object source=groups.get(OVERFLOW_SRC);
+                w.setChunkForceLoaded(1,1,true);
+                Block persistedFurnace=w.getBlockAt(20,85,20);
+                check(persistedFurnace.getState() instanceof Furnace && (OWNER+":"+FURNACE_INPUT).equals(((TileState)persistedFurnace.getState()).getPersistentDataContainer().get(new NamespacedKey(plugin,"furnace-input"),PersistentDataType.STRING)),"Furnace input grant restored from persistent block data");
+                check(groups.containsKey(FURNACE_OUTPUT)&&count(virtual(groups.get(FURNACE_OUTPUT)),Material.IRON_INGOT)==1&&count(virtual(groups.get(FURNACE_OUTPUT)),Material.BUCKET)==1,"Smelted output and fuel bucket restored exactly");
                 check((boolean)call(catalog,"partyAccess",new Class<?>[]{network,UUID.class},source,PARTY_MEMBER)&&!(boolean)call(catalog,"partyAccess",new Class<?>[]{network,UUID.class},groups.get(OVERFLOW_DST),PARTY_MEMBER),"Persisted scoped party grants only the selected network");
                 var known=Bukkit.getServer().getCommandMap().getKnownCommands();
                 check(known.get("ac")!=plugin.getServer().getPluginCommand("autocraft")&&!known.containsKey(plugin.getName().toLowerCase(Locale.ROOT)+":ac"),"Disabled /ac alias and its namespaced form are absent after restart");
@@ -138,6 +146,102 @@ public final class RealPaperHarness extends JavaPlugin {
             call(plugin,"structural",new Class<?>[0]);
             Bukkit.getScheduler().runTaskLater(this,this::phaseGrant,30);
         }catch(Throwable e){fail(e);}
+    }
+    private void furnaceGrant(Block furnace,String role,UUID owner,UUID id){
+        TileState tile=(TileState)furnace.getState();NamespacedKey key=new NamespacedKey(plugin,"furnace-"+role);
+        if(id==null)tile.getPersistentDataContainer().remove(key);else tile.getPersistentDataContainer().set(key,PersistentDataType.STRING,owner+":"+id);
+        tile.update();
+    }
+    private record FurnaceVariant(Block machine,Block inputNode,Block fuelNode,Block outputNode,Inventory input,Inventory output,Material rejected,Material cooked){}
+    private FurnaceVariant furnaceVariant(World w,int x,Material machine,Material rejected,Material ingredient,Material cooked)throws Exception{
+        Block block=w.getBlockAt(x,85,20),ore=w.getBlockAt(x,86,20),fuel=w.getBlockAt(x-1,85,20),result=w.getBlockAt(x,84,20);
+        block.setType(machine);ore.setType(Material.BARREL);fuel.setType(Material.BARREL);result.setType(Material.BARREL);
+        UUID a=UUID.randomUUID(),b=UUID.randomUUID(),c=UUID.randomUUID();
+        Object input=make(a,"CHEST","QA "+machine+" Input"),fuelGroup=make(b,"CHEST","QA "+machine+" Fuel"),output=make(c,"CHEST","QA "+machine+" Output");
+        attach(input,ore);attach(fuelGroup,fuel);attach(output,result);
+        virtual(input).setItem(0,new ItemStack(rejected,2));virtual(input).setItem(1,new ItemStack(ingredient));
+        virtual(fuelGroup).setItem(0,new ItemStack(Material.COAL));
+        furnaceGrant(block,"input",OWNER,a);furnaceGrant(block,"fuel",OWNER,b);furnaceGrant(block,"output",OWNER,c);
+        return new FurnaceVariant(block,ore,fuel,result,virtual(input),virtual(output),rejected,cooked);
+    }
+    private void furnacePhase(World w)throws Exception{
+        w.setChunkForceLoaded(1,1,true);
+        Block furnace=w.getBlockAt(20,85,20),ore=w.getBlockAt(20,86,20),fuel=w.getBlockAt(19,85,20),result=w.getBlockAt(20,84,20);
+        furnace.setType(Material.FURNACE);ore.setType(Material.BARREL);fuel.setType(Material.BARREL);result.setType(Material.BARREL);
+        Object input=make(FURNACE_INPUT,"CHEST","QA Furnace Input"),fuelGroup=make(FURNACE_FUEL,"CHEST","QA Furnace Fuel"),output=make(FURNACE_OUTPUT,"CHEST","QA Furnace Output");
+        attach(input,ore);attach(fuelGroup,fuel);attach(output,result);
+        Inventory inputInv=virtual(input),fuelInv=virtual(fuelGroup),outputInv=virtual(output);
+        inputInv.setItem(0,new ItemStack(Material.DIRT,2));inputInv.setItem(1,new ItemStack(Material.RAW_IRON));
+        fuelInv.setItem(0,new ItemStack(Material.DIRT,2));fuelInv.setItem(1,new ItemStack(Material.COAL));
+        for(int i=0;i<54;i++)outputInv.setItem(i,new ItemStack(Material.DIRT,64));
+        call(plugin,"structural",new Class<?>[0]);
+        final int[] stage={0},time={0},mode={0};final BukkitTask[] task={null};final FurnaceVariant[] variants=new FurnaceVariant[2];
+        Listener veto=new Listener(){
+            @EventHandler(priority=EventPriority.NORMAL,ignoreCancelled=true)
+            public void moving(InventoryMoveItemEvent event){
+                if(!event.getSource().equals(inputInv))return;
+                if(mode[0]==1)event.setCancelled(true);
+                if(mode[0]==2)furnaceGrant(furnace,"input",OWNER,null);
+            }
+        };
+        Bukkit.getPluginManager().registerEvents(veto,this);
+        task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                time[0]+=2;FurnaceInventory real=((Furnace)furnace.getState()).getInventory();
+                int raw=count(inputInv,Material.RAW_IRON),coal=count(fuelInv,Material.COAL),smelted=count(real,Material.IRON_INGOT),stored=count(outputInv,Material.IRON_INGOT);
+                switch(stage[0]){
+                    case 0 -> {if(time[0]>=24){
+                        check(raw==1&&coal==1&&real.getSmelting()==null&&real.getFuel()==null,"Ungranted furnace cannot access linked inputs or fuel");
+                        furnaceGrant(furnace,"input",OWNER,FURNACE_INPUT);furnaceGrant(furnace,"fuel",OWNER,FURNACE_FUEL);furnaceGrant(furnace,"output",UUID.randomUUID(),FURNACE_OUTPUT);stage[0]++;time[0]=0;
+                    }}
+                    case 1 -> {if(time[0]>=24){
+                        check(raw==1&&coal==1,"Foreign-owner binding blocks all direct furnace transfers");
+                        furnaceGrant(furnace,"output",OWNER,FURNACE_OUTPUT);mode[0]=1;stage[0]++;time[0]=0;
+                    }}
+                    case 2 -> {if(time[0]>=24){
+                        check(raw==1&&real.getSmelting()==null,"Inventory transfer event veto leaves ingredients unchanged");
+                        check(coal==0&&count(real,Material.COAL)==1,"Only valid fuel is fed into the real fuel slot");
+                        mode[0]=2;stage[0]++;time[0]=0;
+                    }}
+                    case 3 -> {if(time[0]>=24){
+                        check(raw==1&&real.getSmelting()==null,"Revocation during transfer event rechecked without consuming ingredients");
+                        mode[0]=0;furnaceGrant(furnace,"input",OWNER,FURNACE_INPUT);stage[0]++;time[0]=0;
+                    }}
+                    case 4 -> {
+                        if(smelted==1){
+                            check(raw==0&&stored==0,"Actual vanilla furnace smelts the transferred raw iron and full target refuses result");
+                            check(count(inputInv,Material.DIRT)==2&&count(fuelInv,Material.DIRT)==2,"Invalid input and fuel materials remain in their virtual inventories");
+                            outputInv.setItem(0,null);plugin.getConfig().set("features.furnace-links",false);stage[0]++;time[0]=0;
+                        }else if(time[0]>360)throw new IllegalStateException("Furnace smelt timeout "+raw+"/"+coal+"/"+real.getSmelting()+"/"+real.getFuel());
+                    }
+                    case 5 -> {if(time[0]>=24){
+                        check(smelted==1&&stored==0,"Disabled furnace automation leaves result in the physical result slot");
+                        plugin.getConfig().set("features.furnace-links",true);stage[0]++;time[0]=0;
+                    }}
+                    case 6 -> {if(time[0]>=24){
+                        check(stored==1&&smelted==0&&raw==0,"Smelted iron moves directly into the selected output network; conserved");
+                        check(inv(ore).isEmpty()&&inv(fuel).isEmpty()&&inv(result).isEmpty(),"Linked physical barrels remain empty without hopper staging");
+                        real.setFuel(new ItemStack(Material.BUCKET));outputInv.setItem(1,null);stage[0]++;time[0]=0;
+                    }}
+                    case 7 -> {if(time[0]>=24){
+                        check(count(outputInv,Material.BUCKET)==1&&count(real,Material.BUCKET)==0,"Empty fuel bucket extracted through authorized output");
+                        variants[0]=furnaceVariant(w,24,Material.BLAST_FURNACE,Material.SAND,Material.RAW_IRON,Material.IRON_INGOT);
+                        variants[1]=furnaceVariant(w,28,Material.SMOKER,Material.RAW_IRON,Material.BEEF,Material.COOKED_BEEF);
+                        call(plugin,"structural",new Class<?>[0]);stage[0]++;time[0]=0;
+                    }}
+                    case 8 -> {
+                        if(count(variants[0].output(),variants[0].cooked())==1&&count(variants[1].output(),variants[1].cooked())==1){
+                            for(FurnaceVariant variant:variants){
+                                check(count(variant.input(),variant.rejected())==2,variant.machine().getType()+" refuses recipes for another furnace type");
+                                check(inv(variant.inputNode()).isEmpty()&&inv(variant.fuelNode()).isEmpty()&&inv(variant.outputNode()).isEmpty(),variant.machine().getType()+" performs real native cooking with no physical chest staging");
+                            }
+                            task[0].cancel();HandlerList.unregisterAll(veto);call(plugin,"structural",new Class<?>[0]);getLogger().info("QA COMPLETE FURNACE "+passes);Bukkit.shutdown();
+                        }else if(time[0]>240)throw new IllegalStateException("Furnace variant timeout");
+                    }
+                    default -> throw new IllegalStateException("Unexpected furnace stage");
+                }
+            }catch(Throwable ex){task[0].cancel();HandlerList.unregisterAll(veto);fail(ex);}
+        },2,2);
     }
     private void filterOverflowPhase(World w)throws Exception{
         UUID first=UUID.fromString("4259f351-4d15-445b-bccc-666666666664"),second=UUID.fromString("4259f351-4d15-445b-bccc-666666666665");

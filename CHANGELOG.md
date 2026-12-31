@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.8 (2026-12-31)
+
+- Direct linked input, fuel and output roles for real furnaces, blast furnaces and smokers (upstream #42).
+- Owner-specific stable furnace bindings, adjacent roles, recipe/fuel checks, event veto and revalidation, empty bucket extraction, disabled/full-target refusal and direct conservation.
+- No extra XP payout or production readiness claim; actual client/protection/load/migration QA still pending.
+
 ## 1.0.0-alpha.7 (2026-12-31)
 
 - Per-network selected party scopes, invitation and owner-wide compatibility, stable network IDs and revocation (upstream #24).
