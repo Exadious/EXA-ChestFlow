@@ -1,3 +1,30 @@
+# Test report — 1.0.0-alpha.4
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `023ec76a898b8547e9fe4efd75ed7c1360b518cb978663b220d46fab68eb8673` (89,761 bytes).
+
+## Verified issue work and regression tests
+
+- Native one-way stations for **storage minecarts and hopper minecarts** on adjacent flat rails. Real native carts loaded and unloaded four stone through a linked chest and barrel, in both directions. All four stone were conserved. Physical node inventories remained empty. An unauthorized cart, a full cart, conflicting station grants, an explicitly disabled feature/hopper cart, a canceled inventory-move event, and revocation during that event all refused transfer without loss. All transfers use direct virtual inventories and native cart inventory holders, not physical staging. The security model is an explicit owner-authorized per-node station accessible to eligible stationary carts; no automatic machine grants.
+- Upstream [#23](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/23) specifically concerns CraftBook collecting/dispensing entire minecart entities. Native payload transport is a useful alternative, not a reproduction or claim that the separate CraftBook integration is fixed.
+- Upstream [#103](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/103) and [PR #114](https://github.com/ChestsPlusPlus/ChestsPlusPlus/pull/114): actual golem walked across a loaded chunk boundary between linked single copper and wooden chests, transported 16 emeralds into a target containing one, and conserved all 17. Authorization and revocation after actual chest opening repeated successfully.
+- [PR #133](https://github.com/ChestsPlusPlus/ChestsPlusPlus/pull/133) regression scenario: two real golems used two linked copper nodes sharing a virtual source; both acquired items only after their own observed chest opening, and all 33 diamonds were conserved in the target network. No physical staging. This verifies the specific concurrent scenario, not every possible chunk unload or entity death sequence.
+
+## Actual tests
+
+- Clean Gradle build, separate QA JAR, **26 JUnit/MockBukkit tests passed, zero failed/errors/skipped**. All 23 previous tests repeated. Three new unit tests verify explicit station-mode parsing, candidate selection beyond a full/rejected item, and no mutation during planning or self-transfer.
+- **58 real Paper assertions passed across seven isolated process starts**: first normal start 8, normal restart 6, single golem 13, two golems 4, cart stations 14, abrupt-stop preparation 4, quarantine 9. Native hoppers, crafting including result blacklist, cross-world nodes, restart and prior crash quarantine all repeated.
+- Deliberate SIGKILL of the isolated process only (exit 137). Both state.yml and state.running remained byte-for-byte unchanged after the subsequent quarantined startup/shutdown. No production files or worlds were used.
+- 2,000 direct inventory moves in 29.66 ms including test harness overhead. Not a TPS/multi-client benchmark.
+- Both clean Gradle and complete actual Paper QA script exited zero. Java/Gradle/Paper vendor hashes checked; temporary loopback dependency download cache via official Maven endpoints. No project dependency version changes. Mob activation range changed only in isolated QA. Native cart relocation between station tests used the test harness; movement through a real multi-station rail layout remains unqualified.
+
+## Remaining release gates
+
+CraftBook whole-cart collector/dispenser, normal rail movement and combined native hopper/cart throughput, complex multi-golem unload/death/restart and competition beyond the tested fixture, multiple real clients, protection plugin integrations, complete migration corpus, full dynamic recipe support and broader original issue parity, full cross-file crash reconciliation, and load tests remain incomplete. The station event veto was verified with the QA listener, not every protection plugin. Prior dependency advisories still require review. Existing authorizations are per node and opt-in; disabled station features cannot transfer. This is not a guarantee of universal crash conservation.
+
+**Decision:** alpha/pre-release only. Hosted CI must be checked after publication. Do not install the QA JAR in production.
+
+---
+
 # Test report — 1.0.0-alpha.3
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `4bd6bdd075be2519229134d89ccbbd1449673a4e5f930ecd45a1cdb922f52195` (82,102 bytes).

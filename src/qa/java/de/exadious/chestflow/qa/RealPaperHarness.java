@@ -7,6 +7,9 @@ import org.bukkit.*;
 import org.bukkit.block.*;
 import org.bukkit.inventory.*;
 import org.bukkit.entity.CopperGolem;
+import org.bukkit.entity.minecart.StorageMinecart;
+import org.bukkit.entity.minecart.HopperMinecart;
+import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.event.*;
 import org.bukkit.event.world.GenericGameEvent;
@@ -61,6 +64,8 @@ public final class RealPaperHarness extends JavaPlugin {
             World w=Bukkit.getWorlds().getFirst();w.setChunkForceLoaded(0,0,true);
             String phase=System.getProperty("chestflow.qa.phase","");
             if(phase.equals("golem")){golemPhase(w);return;}
+            if(phase.equals("cart")){cartPhase(w);return;}
+            if(phase.equals("golem-multi")){multiGolemPhase(w);return;}
             if(phase.equals("abrupt-stop")||phase.equals("quarantine")){
                 Map<UUID,Object> groups=(Map<UUID,Object>)field(catalog,"groups");chest=groups.get(CHEST);
                 check(chest!=null,"Known network loaded");
@@ -118,12 +123,12 @@ public final class RealPaperHarness extends JavaPlugin {
     private void golemPhase(World w)throws Exception{
         UUID srcId=UUID.fromString("4259f351-4d15-445b-bccc-777777777777");
         UUID dstId=UUID.fromString("4259f351-4d15-445b-bccc-888888888888");
-        for(int x=78;x<=94;x++)for(int z=78;z<=88;z++){
+        for(int x=90;x<=110;x++)for(int z=78;z<=88;z++){
             w.setChunkForceLoaded(x>>4,z>>4,true);
             w.getBlockAt(x,79,z).setType(Material.STONE);
             for(int y=80;y<=83;y++)w.getBlockAt(x,y,z).setType(Material.AIR);
         }
-        Block copper=w.getBlockAt(80,80,82),wood=w.getBlockAt(82,80,85),destination=w.getBlockAt(89,80,82);
+        Block copper=w.getBlockAt(95,80,82),wood=w.getBlockAt(97,80,85),destination=w.getBlockAt(104,80,82);
         copper.setType(Material.WAXED_COPPER_CHEST);wood.setType(Material.CHEST);destination.setType(Material.CHEST);
         Object source=make(srcId,"CHEST","QA Golem Source"),target=make(dstId,"CHEST","QA Golem Destination");
         Object chestKind=field(source,"kind");
@@ -137,7 +142,7 @@ public final class RealPaperHarness extends JavaPlugin {
         virtual(target).setItem(0,new ItemStack(Material.EMERALD,1));
         grantGolem(wood,srcId,true);grantGolem(destination,dstId,true);
         call(plugin,"structural",new Class<?>[0]);
-        CopperGolem first=w.spawn(new Location(w,81.5,80,82.5),CopperGolem.class);
+        CopperGolem first=w.spawn(new Location(w,94.5,80,82.5),CopperGolem.class);
         first.setRemoveWhenFarAway(false);
         var probe=new io.papermc.paper.event.entity.ItemTransportingEntityValidateTargetEvent(first,copper);
         Bukkit.getPluginManager().callEvent(probe);
@@ -179,13 +184,187 @@ public final class RealPaperHarness extends JavaPlugin {
                 if(!inv(copper).isEmpty()||!inv(wood).isEmpty()||!inv(destination).isEmpty())throw new IllegalStateException("Linked physical inventory must stay empty");
                 if(!picked[0]&&hand==16){picked[0]=true;check(from==0&&to==1,"Actual golem takes 16 emeralds from virtual copper chest");}
                 if(picked[0]&&to==17&&hand==0){
-                    task[0].cancel();check(from==0,"Actual golem sorts into separate virtual wooden chest without returning to source");
+                    task[0].cancel();check(from==0,"Actual golem sorts across the loaded chunk boundary without returning to source");
+                    check(copper.getChunk().getX()!=destination.getChunk().getX(),"Source and destination are in different loaded chunks");
                     check(inv(copper).isEmpty()&&inv(destination).isEmpty()&&inv(wood).isEmpty(),"No physical staging or residual items");
                     check(from+to+hand==17,"All 17 emeralds conserved");
                     first.remove();call(plugin,"structural",new Class<?>[0]);
                     getLogger().info("QA COMPLETE GOLEM "+passes);Bukkit.shutdown();
                 }else if(ticks[0]>=2400){throw new IllegalStateException("Golem timeout: source="+from+" destination="+to+" hand="+hand+" state="+first.getGolemState()+" loc="+first.getLocation());}
             }catch(Throwable e){task[0].cancel();fail(e);}
+        },2,2);
+    }
+
+    private void multiGolemPhase(World w)throws Exception{
+        UUID srcId=UUID.fromString("4259f351-4d15-445b-bccc-777777777771");
+        UUID dstId=UUID.fromString("4259f351-4d15-445b-bccc-888888888882");
+        for(int x=140;x<=164;x++)for(int z=140;z<=154;z++){
+            w.setChunkForceLoaded(x>>4,z>>4,true);
+            w.getBlockAt(x,79,z).setType(Material.STONE);
+            for(int y=80;y<=83;y++)w.getBlockAt(x,y,z).setType(Material.AIR);
+        }
+        Block copperA=w.getBlockAt(143,80,144),copperB=w.getBlockAt(160,80,150),
+              destA=w.getBlockAt(145,80,144),destB=w.getBlockAt(158,80,150);
+        copperA.setType(Material.WAXED_COPPER_CHEST);copperB.setType(Material.WAXED_OXIDIZED_COPPER_CHEST);
+        destA.setType(Material.CHEST);destB.setType(Material.CHEST);
+        Object source=make(srcId,"CHEST","QA Competing Golem Source"),target=make(dstId,"CHEST","QA Competing Golem Target");
+        attach(source,copperA);attach(source,copperB);attach(target,destA);attach(target,destB);
+        virtual(source).setItem(0,new ItemStack(Material.DIAMOND,32));virtual(target).setItem(0,new ItemStack(Material.DIAMOND,1));
+        grantGolem(copperA,srcId,true);grantGolem(copperB,srcId,true);grantGolem(destA,dstId,true);grantGolem(destB,dstId,true);
+        call(plugin,"structural",new Class<?>[0]);
+        CopperGolem first=w.spawn(new Location(w,143.5,80,145.5),CopperGolem.class);
+        CopperGolem second=w.spawn(new Location(w,160.5,80,149.5),CopperGolem.class);
+        first.setRemoveWhenFarAway(false);second.setRemoveWhenFarAway(false);
+        Set<UUID> opened=new HashSet<>(),carriedBy=new HashSet<>();
+        Bukkit.getPluginManager().registerEvents(new Listener(){
+            @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
+            public void opened(GenericGameEvent e){
+                if(e.getEvent()!=GameEvent.CONTAINER_OPEN||!(e.getEntity() instanceof CopperGolem golem))return;
+                if((golem.equals(first)||golem.equals(second))&&(e.getLocation().getBlock().equals(copperA)||e.getLocation().getBlock().equals(copperB)))opened.add(golem.getUniqueId());
+            }
+        },this);
+        final int[] time={0};final BukkitTask[] task={null};
+        task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                time[0]+=2;
+                int from=count(virtual(source),Material.DIAMOND),to=count(virtual(target),Material.DIAMOND),held=0;
+                for(CopperGolem golem:List.of(first,second)){
+                    ItemStack item=golem.getEquipment().getItemInMainHand();
+                    if(item.getType()==Material.DIAMOND){
+                        held+=item.getAmount();carriedBy.add(golem.getUniqueId());
+                        if(!opened.contains(golem.getUniqueId()))throw new IllegalStateException("Item assigned to a golem that did not actually open a linked copper chest");
+                    }
+                }
+                if(from+to+held!=33)throw new IllegalStateException("Multi-golem conservation: "+from+"/"+to+"/"+held);
+                for(Block b:List.of(copperA,copperB,destA,destB))if(!inv(b).isEmpty())throw new IllegalStateException("Raw buffer detected");
+                if(from==0&&to==33&&held==0){
+                    task[0].cancel();check(carriedBy.size()==2,"Both actual golems obtained items only after their own copper chest opening");
+                    check(from+to+held==33,"Two golems sharing one virtual source preserve every item");
+                    check(List.of(copperA,copperB,destA,destB).stream().allMatch(b->inv(b).isEmpty()),"Concurrent golems leave all physical nodes empty");
+                    first.remove();second.remove();call(plugin,"structural",new Class<?>[0]);
+                    getLogger().info("QA COMPLETE GOLEM_MULTI "+passes);Bukkit.shutdown();
+                }else if(time[0]>2400)throw new IllegalStateException("Multi-golem timeout: "+from+"/"+to+"/"+held+" carriedBy="+carriedBy.size());
+            }catch(Throwable error){task[0].cancel();fail(error);}
+        },2,2);
+    }
+
+    private void grantCart(Block block,UUID id,String mode){
+        TileState tile=(TileState)block.getState();NamespacedKey k=new NamespacedKey(plugin,"cart-"+id);
+        if(mode.equals("OFF"))tile.getPersistentDataContainer().remove(k);else tile.getPersistentDataContainer().set(k,PersistentDataType.STRING,mode);
+        if(!tile.update())throw new IllegalStateException("Cannot configure QA cart station");
+    }
+    private void rail(Block b){
+        b.getRelative(BlockFace.DOWN).setType(Material.STONE);
+        b.setType(Material.RAIL);
+        var data=(org.bukkit.block.data.Rail)b.getBlockData();data.setShape(org.bukkit.block.data.Rail.Shape.NORTH_SOUTH);b.setBlockData(data);
+    }
+    private void cartPhase(World w)throws Exception{
+        UUID srcId=UUID.fromString("4259f351-4d15-445b-bccc-999999999991");
+        UUID dstId=UUID.fromString("4259f351-4d15-445b-bccc-999999999992");
+        for(int x=116;x<=132;x++)for(int z=116;z<=125;z++){
+            w.setChunkForceLoaded(x>>4,z>>4,true);
+            w.getBlockAt(x,79,z).setType(Material.STONE);
+            for(int y=80;y<=83;y++)w.getBlockAt(x,y,z).setType(Material.AIR);
+        }
+        Block src=w.getBlockAt(120,80,120),srcRail=w.getBlockAt(121,80,120),conflict=w.getBlockAt(122,80,120),
+              dst=w.getBlockAt(126,80,120),dstRail=w.getBlockAt(127,80,120);
+        src.setType(Material.CHEST);conflict.setType(Material.CHEST);dst.setType(Material.BARREL);
+        rail(srcRail);rail(dstRail);
+        Object source=make(srcId,"CHEST","QA Rail Source"),target=make(dstId,"CHEST","QA Rail Destination");
+        attach(source,src);attach(source,conflict);attach(target,dst);
+        virtual(source).setItem(0,new ItemStack(Material.STONE,4));
+        call(plugin,"structural",new Class<?>[0]);
+        StorageMinecart cart=w.spawn(srcRail.getLocation().add(.5,.1,.5),StorageMinecart.class);
+        cart.setVelocity(new org.bukkit.util.Vector());
+        final int[] stage={0},time={0},events={0};final boolean[] veto={false},revokeDuringEvent={false};
+        Bukkit.getPluginManager().registerEvents(new Listener(){
+            @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
+            public void stationMove(InventoryMoveItemEvent event){
+                if(!event.getInitiator().equals(cart.getInventory()))return;
+                events[0]++;
+                if(veto[0])event.setCancelled(true);
+                if(revokeDuringEvent[0]){revokeDuringEvent[0]=false;grantCart(src,srcId,"OFF");}
+            }
+        },this);
+        HopperMinecart hopperCart=w.spawn(dstRail.getLocation().add(.5,.1,.5),HopperMinecart.class);
+        hopperCart.setVelocity(new org.bukkit.util.Vector());
+        // The destination is inactive until its own stage.
+        final BukkitTask[] task={null};
+        task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                time[0]+=2;
+                int from=count(virtual(source),Material.STONE),to=count(virtual(target),Material.STONE),
+                    carried=count(cart.getInventory(),Material.STONE),other=count(hopperCart.getInventory(),Material.STONE);
+                if(from+to+carried+other!=4)throw new IllegalStateException("Rail conservation: "+from+"/"+to+"/"+carried+"/"+other);
+                if(!inv(src).isEmpty()||!inv(conflict).isEmpty()||!inv(dst).isEmpty())throw new IllegalStateException("Physical station inventories must remain empty");
+                switch(stage[0]){
+                    case 0 -> {if(time[0]>=24){
+                        check(from==4&&carried==0,"Unauthorized cart cannot extract from private storage");
+                        for(int i=0;i<cart.getInventory().getSize();i++)cart.getInventory().setItem(i,new ItemStack(Material.DIRT,64));
+                        grantCart(src,srcId,"LOAD");stage[0]++;time[0]=0;
+                    }}
+                    case 1 -> {if(time[0]>=24){
+                        check(from==4&&carried==0,"Full storage cart refuses transfer without removing source");
+                        cart.getInventory().clear();grantCart(conflict,srcId,"LOAD");stage[0]++;time[0]=0;
+                    }}
+                    case 2 -> {if(time[0]>=24){
+                        check(from==4&&carried==0,"Two adjacent grants are ambiguous and fail closed");
+                        grantCart(conflict,srcId,"OFF");veto[0]=true;stage[0]++;time[0]=0;
+                    }}
+                    case 3 -> {if(time[0]>=32){
+                        check(from==4&&carried==0&&events[0]>0,"Other plugin's InventoryMoveItemEvent veto respected");
+                        veto[0]=false;revokeDuringEvent[0]=true;stage[0]=31;time[0]=0;
+                    }}
+                    case 31 -> {if(time[0]>=24){
+                        check(!revokeDuringEvent[0]&&from==4&&carried==0,"Revocation during transfer event rechecked before inventory commit");
+                        grantCart(src,srcId,"LOAD");
+                        plugin.getConfig().set("features.minecart-stations",false);stage[0]=32;time[0]=0;
+                    }}
+                    case 32 -> {if(time[0]>=24){
+                        check(from==4&&carried==0,"Disabled station feature permits no transfer despite grant");
+                        plugin.getConfig().set("features.minecart-stations",true);stage[0]=4;time[0]=0;
+                    }}
+                    case 4 -> {
+                        if(carried==4){
+                            check(from==0,"Actual native storage cart loads 4 items from a virtual node");
+                            grantCart(src,srcId,"OFF");cart.teleport(dstRail.getLocation().add(.5,.1,.5));cart.setVelocity(new org.bukkit.util.Vector());
+                            // Avoid two carts physically colliding while testing unloading.
+                            hopperCart.teleport(srcRail.getLocation().add(.5,.1,.5));hopperCart.setVelocity(new org.bukkit.util.Vector());
+                            grantCart(dst,dstId,"UNLOAD");stage[0]++;time[0]=0;
+                        }else if(time[0]>120)throw new IllegalStateException("Storage cart load timeout at "+cart.getLocation()+" speed="+cart.getVelocity()+" from="+from+" held="+carried);
+                    }
+                    case 5 -> {
+                        if(to==4){
+                            check(carried==0,"Actual storage cart unloads all 4 items into a virtual barrel");
+                            grantCart(dst,dstId,"OFF");cart.teleport(new Location(w,129.5,80,121.5));cart.setVelocity(new org.bukkit.util.Vector());
+                            // Use the same virtual items for the hopper-cart cycle; no new stone.
+                            grantCart(dst,dstId,"LOAD");hopperCart.teleport(dstRail.getLocation().add(.5,.1,.5));hopperCart.setVelocity(new org.bukkit.util.Vector());
+                            hopperCart.setEnabled(false);stage[0]++;time[0]=0;
+                        }else if(time[0]>120)throw new IllegalStateException("Storage cart unload timeout: "+to+"/"+carried);
+                    }
+                    case 6 -> {if(time[0]>=24){
+                        check(to==4&&other==0,"Disabled hopper cart cannot load from station");
+                        hopperCart.setEnabled(true);stage[0]++;time[0]=0;
+                    }}
+                    case 7 -> {
+                        if(other==4){
+                            check(to==0,"Actual hopper cart loads from virtual barrel");
+                            grantCart(dst,dstId,"OFF");hopperCart.teleport(srcRail.getLocation().add(.5,.1,.5));hopperCart.setVelocity(new org.bukkit.util.Vector());
+                            grantCart(src,srcId,"UNLOAD");stage[0]++;time[0]=0;
+                        }else if(time[0]>120)throw new IllegalStateException("Hopper cart load timeout: "+to+"/"+other+" enabled="+hopperCart.isEnabled());
+                    }
+                    case 8 -> {
+                        if(from==4){
+                            check(other==0,"Actual hopper cart unloads to virtual chest");
+                            check(from+to+carried+other==4,"All four stone conserved across storage and hopper cart cycles");
+                            check(inv(src).isEmpty()&&inv(dst).isEmpty(),"No physical staging during cart station transfers");
+                            grantCart(src,srcId,"OFF");task[0].cancel();cart.remove();hopperCart.remove();call(plugin,"structural",new Class<?>[0]);
+                            getLogger().info("QA COMPLETE CART "+passes);Bukkit.shutdown();
+                        }else if(time[0]>120)throw new IllegalStateException("Hopper cart unload timeout: "+from+"/"+other);
+                    }
+                    default -> throw new IllegalStateException("Unexpected QA stage");
+                }
+            }catch(Throwable error){task[0].cancel();fail(error);}
         },2,2);
     }
 

@@ -36,6 +36,14 @@ timeout 180 java -Dchestflow.qa.phase=golem -Dterminal.jline=false -Dterminal.an
 grep -E 'QA (PASS|COMPLETE)' qa-golem.log
 grep -q 'QA COMPLETE GOLEM' qa-golem.log
 ! grep -q 'QA FAIL' qa-golem.log
+timeout 180 java -Dchestflow.qa.phase=golem-multi -Dterminal.jline=false -Dterminal.ansi=false -Xms512M -Xmx1500M -jar paper.jar --nogui --noconsole > qa-golem-multi.log 2>&1 || { tail -100 qa-golem-multi.log; exit 1; }
+grep -E 'QA (PASS|COMPLETE)' qa-golem-multi.log
+grep -q 'QA COMPLETE GOLEM_MULTI' qa-golem-multi.log
+! grep -q 'QA FAIL' qa-golem-multi.log
+timeout 180 java -Dchestflow.qa.phase=cart -Dterminal.jline=false -Dterminal.ansi=false -Xms512M -Xmx1500M -jar paper.jar --nogui --noconsole > qa-cart.log 2>&1 || { tail -100 qa-cart.log; exit 1; }
+grep -E 'QA (PASS|COMPLETE)' qa-cart.log
+grep -q 'QA COMPLETE CART' qa-cart.log
+! grep -q 'QA FAIL' qa-cart.log
 # All normal shutdowns must remove the dirty marker.
 state=plugins/EXA-ChestFlow/state.yml
 marker=plugins/EXA-ChestFlow/state.running

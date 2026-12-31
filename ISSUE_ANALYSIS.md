@@ -24,7 +24,7 @@ Reference repository: https://github.com/ChestsPlusPlus/ChestsPlusPlus. Default 
 | [#19](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/19) | open | 1 | Implemented in new architecture; live regression pending: Alphabetical hub ordering. |
 | [#20](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/20) | closed | 4 | Partially addressed or requiring dedicated test / feature: Use current Paper recipes; dried kelp regression pending. |
 | [#21](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/21) | closed | 7 | Partially addressed or requiring dedicated test / feature: Item-specific stack limits and metadata-aware transfer; other stacking plugins not tested. |
-| [#23](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/23) | open | 2 | Outside selected scope or third-party dependency: CraftBook minecart bridge needs separate integration. |
+| [#23](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/23) | open | 2 | Partial alternative in alpha.4: native explicit storage/hopper minecart load/unload stations. CraftBook entity collector/dispenser behavior remains separately unqualified; #23 not claimed fixed. |
 | [#24](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/24) | open | 1 | Partially addressed or requiring dedicated test / feature: Per-group membership and owner-wide trust; full invitation UI not implemented. |
 | [#25](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/25) | closed | 0 | Implemented in new architecture; live regression pending: Explosion protection and detached node state. |
 | [#27](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/27) | closed | 2 | Partially addressed or requiring dedicated test / feature: Conservation regressions available; original exploit not reproduced. |
@@ -90,7 +90,7 @@ Reference repository: https://github.com/ChestsPlusPlus/ChestsPlusPlus. Default 
 | [#99](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/99) | open | 0 | Implemented in new architecture; live regression pending: No NMS dependency. |
 | [#100](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/100) | open | 0 | Implemented in new architecture; live regression pending: Public flag independent of member count. |
 | [#102](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/102) | open | 0 | Implemented in new architecture; live regression pending: Numeric permission override. |
-| [#103](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/103) | open | 0 | Implemented in alpha.3: single linked copper chests and explicit owner-authorized native golem pickup and deposit, without using physical staging. Real Paper single-golem transfer and item conservation verified; multi-golem/chunk-border compatibility pending. |
+| [#103](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/103) | open | 0 | Implemented in alpha.3: single linked copper chests and explicit owner-authorized native golem pickup and deposit, without using physical staging. Real Paper single-golem transfer and item conservation verified in alpha.3; alpha.4 extends regression coverage across loaded chunks and for shared virtual sources, with unload/death/protection compatibility still pending. |
 | [#151](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/151) | open | 0 | Outside selected scope or third-party dependency: Dependency Dashboard is upstream maintenance, not a feature issue. |
 
 ## Pull-request inventory

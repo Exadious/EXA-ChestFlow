@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-alpha.4 (2026-12-31)
+
+- Explicit one-way load/unload station nodes for native storage minecarts and hopper minecarts on adjacent flat rails.
+- Inventory transfer veto, post-event revalidation, full/ambiguous/disabled station checks; no physical staging.
+- Station grants removed on unlink; configurable transfer interval and feature toggle.
+- Expanded native copper-golem QA for loaded chunk boundaries and concurrent golems sharing a virtual source.
+- CraftBook collector compatibility remains separate; no claim of a stable release.
+
 ## 1.0.0-alpha.3 (2026-12-31)
 
 - Support linked copper chests and explicit per-node Copper Golem permissions (upstream #103).
