@@ -3,6 +3,8 @@ language: en
 disabled-legacy-aliases: []
 features:
   chestlinks: true
+  # Experimental: explicitly link both halves of a preformed empty double chest.
+  double-chests: false
   autocraft: true
   hopper-filters: true
   item-displays: true

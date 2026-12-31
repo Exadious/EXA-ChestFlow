@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.23 (2026-12-31)
+
+- Experimental opt-in physical double-chest linking (reference #84): explicit preformed reciprocal ordinary/trapped pairs, both-half permission and raw-inventory guards, atomic same-group registration, authorized local and hopper access, paired unlink and retained single-half storage after break. Automatic merge and paired machine stations remain unsupported.
+- Fail closed on missing/unloaded/invalid pair half and on feature disable; preserve authorized virtual recovery. Native and deferred hopper routes validate the exact linked target.
+
 ## 1.0.0-alpha.22 (2026-12-31)
 
 - Add persistent per-crafter input-first or direct-output policy for native recipe remainders, including milk buckets (reference #33); all-or-none capacity and output-filter checks.

@@ -6,3 +6,9 @@ depend: [EXA-ChestFlow]
 commands:
   qa-perm:
     usage: /qa-perm <test-player> <chestflow-permission> <true|false|unset>
+  qa-stock:
+    usage: /qa-stock <x> <y> <z> <material>
+  qa-network:
+    usage: /qa-network <test-network> <material>
+  qa-break:
+    usage: /qa-break <test-player> <x> <y> <z>

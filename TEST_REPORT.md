@@ -1,3 +1,26 @@
+# Test report — 1.0.0-alpha.23
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `0cc113e48089225b1bfe1d1c2cc952462052444b7ad819c74d48ab5801ece0f3` (188,774 bytes).
+
+## Verified issue work
+
+- Reference #84: opt-in explicitly preformed ordinary/trapped double-chest linking. Two real native protocol clients and WorldGuard 7.0.22/WorldEdit 7.4.6 verified default-off refusal, second-half build denial, refusal and preservation of an occupied raw half, atomic two-node registration, access on either half and unauthorized-player refusal. A direct member extracted the exact ten diamonds deposited by the owner through the other half. Native per-half hopper input and authorized extraction conserved all eight emeralds, unauthorized extraction and raw staging were refused; boosted input conserved another six. A loaded trapped pair spanning x31/x32 persisted across restart. Explicit paired unlink detached both while retaining the group; disabling the feature denied paired physical access and authorized remote access retained contents. After clean restart foreign break was denied, owner break detached exactly one node and the surviving single chest retained the exact six emeralds.
+- Added MockBukkit reciprocal geometry checks for four facings and both materials, mismatch refusal and explicit unloaded-neighbor no-force-load regression. Physical pairs remain opt-in in configuration; automatic merging, paired machine station roles, historical pair migration, arbitrary third-party interactions and exhaustive unloaded-neighbor runtime qualification remain unsupported/unqualified.
+
+## Actual tests
+
+- Clean Gradle build: **81 JUnit/MockBukkit tests passed**, no failures, errors or skips.
+- **40 new native two-client double-chest assertions**, **39 native permission/limit**, **71 native two-client/WorldGuard**, **16 Silk Touch/client protection**, **12 block protection**.
+- **27 feature/display lifecycle**, **22 persistence-failure**, **19 Copper Golem lifecycle**, **41 depot/restart/scale** assertions. 128 networks and 256 hoppers; 16,384 items conserved. 101 recent positive tick samples per window: baseline p50/95/99 1.086/3.315/4.102 ms, average 1.567 ms; loaded 0.940/5.556/13.369 ms, average 2.493 ms. Synthetic isolated workload, not production TPS qualification.
+- **168 normal actual Paper assertions** across thirteen starts, including exact abrupt-stop/quarantine checksum comparison; 2,000 transfer micro-benchmark 20.45 ms including harness. **27 migration/restart**, **12 native remainders**, **4 filter conveyor**, **5 blocked-crafter profile** assertions. 2,400 tick candidate profile: elapsed 119,866 ms, overall server-main-thread allocations 110,075,136 B; after explicit GC heap 287,384,704 B before and 288,929,264 B after. Exact stock conserved and all six crafters resumed after output capacity freed; no claim of a long-duration leak fix.
+- Total **503 actual candidate Paper assertions and 81 unit/MockBukkit tests**, all successful, exact production and QA JAR SHA-256 digests verified unchanged before and after the full suite. All disposable test worlds; no production data.
+
+## Remaining release gates
+
+Physical double-chest feature is experimental and opt-in. Full graphical clients and broad GUI paths, exhaustive permission combinations, direct CraftBook and arbitrary third-party integrations, every historical migration backup, special/dynamic recipes, long-duration blocked-crafter memory profiling and large mixed-player load, full original-issue reproduction and whole-world cross-file crash reconciliation remain unqualified. Stable release not approved. Back up state and unlink paired nodes before downgrade.
+
+---
+
 # Test report — 1.0.0-alpha.22
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `c96a9e378acede7d219705443f79e3ce13fbab9b9937dc7f6f4e3f73097a5ba4` (183,932 bytes).

@@ -47,6 +47,31 @@ public final class RealPaperHarness extends JavaPlugin {
     private int passes;
     private final Map<UUID,org.bukkit.permissions.PermissionAttachment> qaPermissions=new HashMap<>();
     @Override public boolean onCommand(org.bukkit.command.CommandSender sender,org.bukkit.command.Command command,String label,String[] args){
+        if("double-client".equals(System.getProperty("chestflow.qa.phase"))&&sender instanceof org.bukkit.command.ConsoleCommandSender){
+            try{
+                World world=Bukkit.getWorlds().getFirst();
+                if(command.getName().equals("qa-stock")&&args.length==4){
+                    int x=Integer.parseInt(args[0]),y=Integer.parseInt(args[1]),z=Integer.parseInt(args[2]);
+                    if(!world.isChunkLoaded(x>>4,z>>4))return false;
+                    Block block=world.getBlockAt(x,y,z);Material material=Material.matchMaterial(args[3]);if(material==null)return false;
+                    Inventory inventory=block.getState() instanceof Chest chest?chest.getBlockInventory():inv(block);
+                    getLogger().info("QA STOCK "+x+" "+y+" "+z+" "+material.name()+" "+count(inventory,material));return true;
+                }
+                if(command.getName().equals("qa-network")&&args.length==2){
+                    Material material=Material.matchMaterial(args[1]);if(material==null)return false;
+                    for(Object n:((Map<?,?>)field(catalog,"groups")).values())if(field(n,"name").equals(args[0])){
+                        getLogger().info("QA NETWORK "+args[0]+" "+((Set<?>)field(n,"nodes")).size()+" "+material.name()+" "+countAll(n,material));return true;
+                    }
+                    getLogger().info("QA NETWORK "+args[0]+" missing");return true;
+                }
+                if(command.getName().equals("qa-break")&&args.length==4&&Set.of("QAOwning","QAVisitor").contains(args[0])){
+                    var player=Bukkit.getPlayerExact(args[0]);int x=Integer.parseInt(args[1]),y=Integer.parseInt(args[2]),z=Integer.parseInt(args[3]);
+                    if(player==null||!world.isChunkLoaded(x>>4,z>>4))return false;
+                    boolean broken=player.breakBlock(world.getBlockAt(x,y,z));getLogger().info("QA BREAK "+args[0]+" "+x+" "+y+" "+z+" "+broken);return true;
+                }
+            }catch(Exception e){fail(e);return true;}
+            return false;
+        }
         if(!"permission-client".equals(System.getProperty("chestflow.qa.phase"))||!(sender instanceof org.bukkit.command.ConsoleCommandSender)
                 ||args.length!=3||!Set.of("QAOwning","QAVisitor").contains(args[0])||!args[1].matches("chestflow[.][a-z0-9.]+")
                 ||!Set.of("true","false","unset").contains(args[2]))return false;
@@ -114,6 +139,7 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("block-protection")){blockProtectionPhase(w);return;}
             if(phase.equals("silk-life")){silkLifePhase(w);return;}
             if(phase.equals("permission-client")){getLogger().info("QA READY PERMISSION_CLIENT");return;}
+            if(phase.equals("double-client")){getLogger().info("QA READY DOUBLE_CLIENT");return;}
             if(phase.equals("remainders")){remainderPhase(w,false);return;}
             if(phase.equals("remainders-restart")){remainderPhase(w,true);return;}
             if(phase.equals("filter-conveyor")){conveyorPhase(w);return;}

@@ -167,7 +167,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         finally{runGuard=null;}
     }
     private boolean linked(Inventory inventory){
-        return inventory.getHolder() instanceof Network.Holder || catalog.blocks.containsKey(Network.Node.of(inventory.getLocation()));
+        return inventory.getHolder() instanceof Network.Holder || rawLinkedNode(inventory)!=null;
     }
     private void quarantineMessage(CommandSender sender){tell(sender,"ChestFlow is quarantined after an unsafe data state. Contact the server administrator.","ChestFlow ist nach einem unsicheren Datenstand gesperrt. Wende dich an die Serveradministration.");}
     private void changed(){dirty=true;}
@@ -213,10 +213,27 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         }
         return b.getState() instanceof Barrel barrel&&barrel.getInventory().isEmpty()&&!barrel.isLocked()&&barrel.getLootTable()==null;
     }
+    private boolean doubleChests(){return getConfig().getBoolean("features.double-chests",false);}
+    private Network.Node rawLinkedNode(Inventory inv){
+        for(Network.Node node:DoubleChests.rawNodes(inv))if(catalog.blocks.containsKey(node))return node;
+        return null;
+    }
+    private Network linkedMate(Block block){
+        Network.Node mate=DoubleChests.partnerNode(block);return mate==null?null:catalog.blocks.get(mate);
+    }
+    private boolean validLinkedNode(Block block,Network n){
+        if(block==null||n==null||!worldAllowed(block.getWorld())||catalog.blocks.get(Network.Node.of(block))!=n)return false;
+        if(validLink(block,n.kind))return true;
+        if(!doubleChests()||n.kind!=Network.Kind.CHEST||DoubleChests.partnerNode(block)==null)return false;
+        Block other=DoubleChests.reciprocal(block);
+        return other!=null&&catalog.blocks.get(Network.Node.of(other))==n&&worldAllowed(other.getWorld())
+                &&DoubleChests.emptyHalf(block)&&DoubleChests.emptyHalf(other);
+    }
     private Inventory physical(Block b){
         if(b==null)return null;
         Network linked=catalog.blocks.get(Network.Node.of(b));
-        if(linked!=null)return enabled(linked.kind)?linked.inventory:null;
+        if(linked!=null)return enabled(linked.kind)&&validLinkedNode(b,linked)?linked.inventory:null;
+        if(linkedMate(b)!=null)return null;
         if(b.getState() instanceof Chest c)return c.getInventory();
         if(b.getState() instanceof Container c)return c.getInventory();
         return null;
@@ -224,7 +241,8 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     private List<Inventory> physicalPages(Block b){
         if(b==null)return List.of();
         Network n=catalog.blocks.get(Network.Node.of(b));
-        if(n!=null)return enabled(n.kind)?n.pages():List.of();
+        if(n!=null)return enabled(n.kind)&&validLinkedNode(b,n)?n.pages():List.of();
+        if(linkedMate(b)!=null)return List.of();
         Inventory inventory=physical(b);return inventory==null?List.of():List.of(inventory);
     }
     private Network resolve(Player p,Network.Kind k,String name){
@@ -260,19 +278,40 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     private boolean link(Player p,Block b,Network.Kind k,String label){
         if(!ready||!enabled(k)||!allowed(p,k,"create")||!worldAllowed(b.getWorld())||!worldGuardProtection.canModify(p,b)){denied(p);return false;}
-        if(catalog.blocks.containsKey(Network.Node.of(b))||!validLink(b,k)){tell(p,"Use an unlinked, empty single chest/barrel or crafting table.","Nutze eine unverknüpfte, leere Einzeltruhe/Tonne oder Werkbank.");return false;}
+        List<Block> nodes;
+        if(validLink(b,k))nodes=List.of(b);
+        else if(k==Network.Kind.CHEST&&doubleChests()&&DoubleChests.partnerNode(b)!=null){
+            Block mate=DoubleChests.reciprocal(b);
+            if(mate==null||!DoubleChests.emptyHalf(b)||!DoubleChests.emptyHalf(mate)){tell(p,"Both empty, unlocked double-chest halves must be loaded.","Beide leeren, unverschlossenen Doppeltruhenhälften müssen geladen sein.");return false;}
+            if(!worldGuardProtection.canModify(p,mate)){denied(p);return false;}
+            double max=getConfig().getDouble("limits.chestlink-distance",-1);
+            if(max>=0&&max<1){tell(p,"Configured link distance is too short for the pair.","Die konfigurierte Verknüpfungsdistanz ist für die Doppeltruhe zu klein.");return false;}
+            nodes=List.of(b,mate);
+        }else {tell(p,"Use an unlinked, empty single chest/barrel or crafting table.","Nutze eine unverknüpfte, leere Einzeltruhe/Tonne oder Werkbank.");return false;}
+        if(nodes.stream().anyMatch(node->catalog.blocks.containsKey(Network.Node.of(node)))){tell(p,"A physical node is already linked.","Ein physischer Knoten ist bereits verknüpft.");return false;}
         Network n=resolve(p,k,label);
-        if(n==null){
+        boolean fresh=n==null;
+        if(fresh){
             if(label.contains(":")){notFound(p);return false;}
             int max=limit(p,k);
             if(max>=0&&catalog.groups.values().stream().filter(g->g.owner.equals(p.getUniqueId())&&g.kind==k).count()>=max){tell(p,"Network limit reached.","Netzwerk-Limit erreicht.");return false;}
-            n=new Network(UUID.randomUUID(),p.getUniqueId(),k,Network.validName(label));catalog.add(n);
+            n=new Network(UUID.randomUUID(),p.getUniqueId(),k,Network.validName(label));
         }else if(!n.own(p)){denied(p);return false;}
-        if(!linkDistanceAllowed(n,b)){tell(p,"Node exceeds the configured link distance or is in another world.","Knoten überschreitet die konfigurierte Verknüpfungsdistanz oder liegt in einer anderen Welt.");return false;}
-        Inventory raw=b.getState() instanceof Container c?c.getInventory():null;
-        if(raw!=null)for(var viewer:new ArrayList<>(raw.getViewers()))viewer.closeInventory();
-        catalog.attach(n,Network.Node.of(b));structural();
-        tell(p,"Linked "+b.getType()+" to "+n.name,"Verknüpft: "+n.name);return true;
+        for(Block node:nodes)if(!linkDistanceAllowed(n,node)){tell(p,"Node exceeds the configured link distance or is in another world.","Knoten überschreitet die konfigurierte Verknüpfungsdistanz oder liegt in einer anderen Welt.");return false;}
+        for(Block node:nodes){
+            Inventory raw=node.getState() instanceof Container c?c.getInventory():null;
+            if(raw!=null)for(var viewer:new ArrayList<>(raw.getViewers()))viewer.closeInventory();
+        }
+        // Inventory-close callbacks may have changed a real container. Validate
+        // both halves again before catalog state changes; never claim their items.
+        if(nodes.size()==2&&(!doubleChests()||DoubleChests.reciprocal(b)==null||!DoubleChests.reciprocal(b).equals(nodes.get(1))||nodes.stream().anyMatch(node->!DoubleChests.emptyHalf(node)||catalog.blocks.containsKey(Network.Node.of(node))||!worldGuardProtection.canModify(p,node)))){denied(p);return false;}
+        if(nodes.size()==1&&(!validLink(b,k)||catalog.blocks.containsKey(Network.Node.of(b)))){denied(p);return false;}
+        if(!ready||quarantined||!enabled(k)||!allowed(p,k,"create")||(fresh?resolve(p,k,label)!=null:catalog.groups.get(n.id)!=n||!n.own(p))){denied(p);return false;}
+        for(Block node:nodes)if(!worldAllowed(node.getWorld())||!worldGuardProtection.canModify(p,node)||!linkDistanceAllowed(n,node)){denied(p);return false;}
+        if(fresh)catalog.add(n);
+        for(Block node:nodes)catalog.attach(n,Network.Node.of(node));
+        structural();
+        tell(p,"Linked "+b.getType()+" to "+n.name+(nodes.size()==2?" (both halves)":""),"Verknüpft: "+n.name+(nodes.size()==2?" (beide Hälften)":""));return true;
     }
     private boolean protectionPresent(){
         for(String n:List.of("WorldGuard","GriefPrevention","Lands","Residence","Towny","GriefDefender","PlotSquared","ProtectionStones"))if(Bukkit.getPluginManager().isPluginEnabled(n))return true;
@@ -282,7 +321,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     public void interact(PlayerInteractEvent e){
         observePersistenceFault();
         if(e.getAction()!=Action.RIGHT_CLICK_BLOCK||e.getClickedBlock()==null)return;
-        if(quarantined&&catalog.blocks.containsKey(Network.Node.of(e.getClickedBlock()))){e.setCancelled(true);quarantineMessage(e.getPlayer());return;}
+        if(quarantined&&(catalog.blocks.containsKey(Network.Node.of(e.getClickedBlock()))||linkedMate(e.getClickedBlock())!=null)){e.setCancelled(true);quarantineMessage(e.getPlayer());return;}
         if(!ready||e.getHand()!=EquipmentSlot.HAND)return;
         Player p=e.getPlayer();Block b=e.getClickedBlock();Network n=catalog.blocks.get(Network.Node.of(b));
         PendingFurnace furnaceRequest=pendingFurnaces.remove(p.getUniqueId());
@@ -309,8 +348,9 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(link!=null&&link.expires()>System.currentTimeMillis()){
             e.setCancelled(true);try{link(p,b,link.kind(),link.name());}catch(IllegalArgumentException x){p.sendMessage(x.getMessage());}return;
         }
+        if(n==null&&linkedMate(b)!=null){e.setCancelled(true);denied(p);return;}
         if(n!=null){
-            e.setCancelled(true);if(!access(p,n)){denied(p);return;}
+            e.setCancelled(true);if(DoubleChests.partnerNode(b)!=null&&!validLinkedNode(b,n)){denied(p);return;}if(!access(p,n)){denied(p);return;}
             if(p.isSneaking()&&InventoryOps.empty(e.getItem())){
                 if(n.owner.equals(p.getUniqueId())&&mayManage(p,n,false)){management(p,n,false);return;}
                 if(n.kind==Network.Kind.CHEST&&n.pageCount()>1){pageMenu(p,n);return;}
@@ -321,7 +361,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(filters()&&p.isSneaking()&&b.getType()==Material.HOPPER&&InventoryOps.empty(item)&&p.hasPermission("chestflow.filter")){e.setCancelled(true);filterEditor(p,b);return;}
         if(item!=null&&item.getType()==Material.NAME_TAG&&item.hasItemMeta()&&item.getItemMeta().hasDisplayName()&&p.isSneaking()){
             Network.Kind kind=b.getType()==Material.CRAFTING_TABLE?Network.Kind.CRAFT:Network.Kind.CHEST;
-            if(!validLink(b,kind))return;
+            if(!validLink(b,kind)&&!(kind==Network.Kind.CHEST&&doubleChests()&&DoubleChests.reciprocal(b)!=null))return;
             String name=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(Objects.requireNonNull(item.getItemMeta().displayName()));
             try{if(link(p,b,kind,name)){e.setCancelled(true);if(getConfig().getBoolean("consume-name-tags",true)&&p.getGameMode()!=GameMode.CREATIVE)item.setAmount(item.getAmount()-1);}}catch(IllegalArgumentException x){p.sendMessage(x.getMessage());}return;
         }
@@ -378,9 +418,10 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void breakBlock(BlockBreakEvent e){
         observePersistenceFault();
-        Network n=catalog.blocks.get(Network.Node.of(e.getBlock()));if(n==null)return;
+        Block block=e.getBlock();Network n=catalog.blocks.get(Network.Node.of(block));if(n==null){if(linkedMate(block)!=null){e.setCancelled(true);denied(e.getPlayer());}return;}
         if(quarantined){e.setCancelled(true);quarantineMessage(e.getPlayer());return;}
-        if(!n.own(e.getPlayer())||!allowed(e.getPlayer(),n.kind,"remove")){e.setCancelled(true);denied(e.getPlayer());}
+        if(!n.own(e.getPlayer())||!allowed(e.getPlayer(),n.kind,"remove")){e.setCancelled(true);denied(e.getPlayer());return;}
+        if(DoubleChests.partnerNode(block)!=null){Block mate=DoubleChests.reciprocal(block);if(mate==null||catalog.blocks.get(Network.Node.of(mate))!=n||!worldGuardProtection.canModify(e.getPlayer(),mate)){e.setCancelled(true);denied(e.getPlayer());}}
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void breakDrops(BlockDropItemEvent e){
@@ -904,7 +945,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(top.getHolder() instanceof Network.Holder h){
             Network n=catalog.groups.get(h.id);if(n==null||!n.containsPage(top)||!access(p,n))e.setCancelled(true);return;
         }
-        Network n=catalog.blocks.get(Network.Node.of(top.getLocation()));if(n!=null)e.setCancelled(true);
+        if(rawLinkedNode(top)!=null)e.setCancelled(true);
     }
     private void laterView(Player p,Runnable action){
         long generation=settingsGeneration;
@@ -1015,7 +1056,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     private void toggleGolem(Player p,Network n,Block block){
         if(!n.own(p)||!allowed(p,n.kind,"members")||n.kind!=Network.Kind.CHEST||catalog.blocks.get(Network.Node.of(block))!=n
-                ||!worldAllowed(block.getWorld())||!(block.getState() instanceof Chest chest)
+                ||DoubleChests.partnerNode(block)!=null||!worldAllowed(block.getWorld())||!(block.getState() instanceof Chest chest)
                 ||!(GolemTransfers.copperChest(block.getType())||GolemTransfers.receives(block.getType()))||!worldGuardProtection.canModify(p,block)){denied(p);return;}
         var pdc=chest.getPersistentDataContainer();NamespacedKey key=golemKey(n);
         boolean removing=pdc.has(key,PersistentDataType.BYTE);
@@ -1081,6 +1122,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(!n.own(p)||!allowed(p,n.kind,"members")||n.kind!=Network.Kind.CHEST||catalog.blocks.get(Network.Node.of(block))!=n
                 ||!worldAllowed(block.getWorld())||!(block.getState() instanceof TileState tile)||!(tile instanceof Container)||!worldGuardProtection.canModify(p,block)){denied(p);return;}
         if(mode!=CartTransfers.Mode.OFF){
+            if(DoubleChests.partnerNode(block)!=null){tell(p,"Cart stations require a single linked node.","Lorenstationen benötigen einen verknüpften Einzelknoten.");return;}
             boolean rail=false;
             for(BlockFace face:horizontal()){Block adjacent=loadedRelative(block,face);if(adjacent!=null&&adjacent.getBlockData() instanceof org.bukkit.block.data.Rail){rail=true;break;}}
             if(!rail){tell(p,"Place a rail directly next to this node, at the same height.","Lege eine Schiene direkt neben diesen Knoten auf gleicher Höhe.");return;}
@@ -1397,11 +1439,11 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     public void hopperSearch(HopperInventorySearchEvent e){
         observePersistenceFault();
         Block searched=e.getSearchBlock(),hopper=e.getBlock();
-        Network n=catalog.blocks.get(Network.Node.of(searched));if(n==null)return;
+        Network n=catalog.blocks.get(Network.Node.of(searched));if(n==null){if(linkedMate(searched)!=null)e.setInventory(null);return;}
         if(quarantined||!ready){e.setInventory(null);return;}
         if(n.hopperRate>1){e.setInventory(null);return;}
         if(!getConfig().getBoolean("native-hopper-search",true))return;
-        if(n.kind!=Network.Kind.CHEST||!enabled(n.kind)||!worldAllowed(searched.getWorld())||!authorizedPort(hopper,n)||!validLink(searched,n.kind)){
+        if(n.kind!=Network.Kind.CHEST||!enabled(n.kind)||!worldAllowed(searched.getWorld())||!authorizedPort(hopper,n)||!validLinkedNode(searched,n)){
             e.setInventory(null);return;
         }
         // Paper supplies the real hopper cooldown/transfer amount and handles native cancellation.
@@ -1422,7 +1464,15 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(stationEvents.contains(e))return;
         if(quarantined&&(linked(e.getSource())||linked(e.getDestination())||quarantinedNamed(e.getDestination()))){e.setCancelled(true);return;}
         if(!ready)return;
-        Network.Node from=Network.Node.of(e.getSource().getLocation()),to=Network.Node.of(e.getDestination().getLocation());
+        Network.Node rawFrom=rawLinkedNode(e.getSource()),rawTo=rawLinkedNode(e.getDestination());
+        Network.Node from=rawFrom==null?Network.Node.of(e.getSource().getLocation()):rawFrom,to=rawTo==null?Network.Node.of(e.getDestination().getLocation()):rawTo;
+        if(rawTo!=null&&e.getDestination() instanceof DoubleChestInventory&&from!=null){
+            Block source=from.loadedBlock();
+            if(source!=null&&source.getBlockData() instanceof Directional dir){
+                Block exact=loadedRelative(source,dir.getFacing());
+                if(exact!=null&&DoubleChests.rawNodes(e.getDestination()).contains(Network.Node.of(exact))&&catalog.blocks.containsKey(Network.Node.of(exact)))to=Network.Node.of(exact);
+            }
+        }
         Network src=catalog.blocks.get(from),dst=catalog.blocks.get(to);
         Block destination=to==null?null:to.loadedBlock();
         if(filters()&&destination!=null&&destination.getType()==Material.HOPPER&&!Filters.accepts(Filters.read(destination,catalog),e.getItem())){e.setCancelled(true);return;}
@@ -1430,13 +1480,13 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(vsrc==null&&e.getSource().getHolder() instanceof Network.Holder||vdst==null&&e.getDestination().getHolder() instanceof Network.Holder){e.setCancelled(true);return;}
         if(vsrc!=null||vdst!=null){
             Network.Node initiator=Network.Node.of(e.getInitiator().getLocation());Block machine=initiator==null?null:initiator.loadedBlock();
-            if(machine==null||machine.getType()!=Material.HOPPER||(vsrc!=null&&(vsrc.hopperRate>1||!enabled(vsrc.kind)||!authorizedPort(machine,vsrc)))||(vdst!=null&&(vdst.hopperRate>1||!enabled(vdst.kind)||!authorizedPort(machine,vdst)))||vsrc!=null&&vsrc==vdst){e.setCancelled(true);return;}
+            if(machine==null||machine.getType()!=Material.HOPPER||(vsrc!=null&&(vsrc.hopperRate>1||!enabled(vsrc.kind)||!authorizedPort(machine,vsrc)||!validLinkedNode(loadedRelative(machine,BlockFace.UP),vsrc)))||(vdst!=null&&(vdst.hopperRate>1||!enabled(vdst.kind)||!authorizedPort(machine,vdst)||!(machine.getBlockData() instanceof Directional facing)||!validLinkedNode(loadedRelative(machine,facing.getFacing()),vdst)))||vsrc!=null&&vsrc==vdst){e.setCancelled(true);return;}
             changed();return;
         }
         if(src==null&&dst==null)return;
         e.setCancelled(true);
         if(dst==null||dst.kind!=Network.Kind.CHEST||dst.hopperRate>1||!enabled(dst.kind)||from==null||to==null)return;
-        String key=from.encode()+">"+to.encode();
+        Network.Node targetNode=to;String key=from.encode()+">"+targetNode.encode();
         if(!scheduledMoves.add(key))return;
         ItemStack want=e.getItem().clone();long generation=settingsGeneration;
         Bukkit.getScheduler().runTask(this,()->{
@@ -1444,8 +1494,8 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             scheduledMoves.remove(key);observePersistenceFault();
             if(!ready||quarantined||generation!=settingsGeneration)return;
             try{
-                Block b=from.loadedBlock(),d=to.loadedBlock();
-                if(b==null||d==null||catalog.blocks.get(to)!=dst||dst.hopperRate>1||!enabled(dst.kind)||!worldAllowed(d.getWorld())||!validLink(d,dst.kind)||!authorizedPort(b,dst))return;
+                Block b=from.loadedBlock(),d=targetNode.loadedBlock();
+                if(b==null||d==null||catalog.blocks.get(targetNode)!=dst||dst.hopperRate>1||!enabled(dst.kind)||!worldAllowed(d.getWorld())||!validLinkedNode(d,dst)||!authorizedPort(b,dst))return;
                 Inventory actual=physical(b);if(actual==null||dst.containsPage(actual)||!worldAllowed(b.getWorld()))return;
                 if(b.getType()!=Material.HOPPER||!(b.getBlockData() instanceof Directional dir)||!b.getRelative(dir.getFacing()).equals(d)||powered(b))return;
                 if(InventoryOps.transferPages(List.of(actual),dst.pages(),Math.max(1,want.getAmount()),x->true,want)>0)changed();
@@ -1556,18 +1606,18 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         return node.world().equals(world)&&(node.x()>>4)==x&&(node.z()>>4)==z;
     }
     private void overflow(Network source,Block sourceBlock){
-        if(!getConfig().getBoolean("features.overflow",true)||source.overflow==null||tick<overflowDue.getOrDefault(source.id,0L)||!validLink(sourceBlock,Network.Kind.CHEST))return;
+        if(!getConfig().getBoolean("features.overflow",true)||source.overflow==null||tick<overflowDue.getOrDefault(source.id,0L)||!validLinkedNode(sourceBlock,source))return;
         overflowDue.put(source.id,tick+Math.max(1,getConfig().getLong("automation-interval-ticks",8)));
         Network target=catalog.groups.get(source.overflow);
         if(target==null||target==source||target.kind!=Network.Kind.CHEST||!source.owner.equals(target.owner)||!source.full())return;
         // Never load chunks or transfer into an orphaned/blacklisted physical network.
         boolean available=false;
-        for(Network.Node node:target.nodes){Block b=node.loadedBlock();if(b!=null&&worldAllowed(b.getWorld())&&validLink(b,Network.Kind.CHEST)){available=true;break;}}
+        for(Network.Node node:target.nodes){Block b=node.loadedBlock();if(b!=null&&worldAllowed(b.getWorld())&&validLinkedNode(b,target)){available=true;break;}}
         if(available&&InventoryOps.transferPages(source.pages(),target.pages(),64,x->true,null)>0)changed();
     }
     private int configuredHopperLimit(){return Math.max(1,Math.min(64,getConfig().getInt("limits.hopper-rate",64)));}
     private Inventory boostedPort(Block linked,Network n,Block hopper,boolean loading){
-        if(!ready||quarantined||!enabled(Network.Kind.CHEST)||!getConfig().getBoolean("features.boosted-hoppers",true)||n.hopperRate<=1||catalog.groups.get(n.id)!=n||catalog.blocks.get(Network.Node.of(linked))!=n||!worldAllowed(linked.getWorld())||!validLink(linked,n.kind)||hopper==null||hopper.getType()!=Material.HOPPER||powered(hopper)||!worldAllowed(hopper.getWorld())||!(hopper.getState() instanceof Hopper h)||!h.getPersistentDataContainer().has(portKey(n),PersistentDataType.BYTE))return null;
+        if(!ready||quarantined||!enabled(Network.Kind.CHEST)||!getConfig().getBoolean("features.boosted-hoppers",true)||n.hopperRate<=1||catalog.groups.get(n.id)!=n||catalog.blocks.get(Network.Node.of(linked))!=n||!worldAllowed(linked.getWorld())||!validLinkedNode(linked,n)||hopper==null||hopper.getType()!=Material.HOPPER||powered(hopper)||!worldAllowed(hopper.getWorld())||!(hopper.getState() instanceof Hopper h)||!h.getPersistentDataContainer().has(portKey(n),PersistentDataType.BYTE))return null;
         if(loading){if(!(hopper.getBlockData() instanceof Directional dir)||!linked.equals(loadedRelative(hopper,dir.getFacing())))return null;}
         else if(!linked.equals(loadedRelative(hopper,BlockFace.UP)))return null;
         return h.getInventory();
@@ -1598,7 +1648,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         boostedTransfer(linked,n,loadedRelative(linked,BlockFace.DOWN),false);
     }
     private void pullDown(Block b,Network n){
-        Block down=loadedRelative(b,BlockFace.DOWN);if(down==null||down.getType()!=Material.HOPPER||powered(down)||!authorizedPort(down,n))return;
+        Block down=loadedRelative(b,BlockFace.DOWN);if(!validLinkedNode(b,n)||down==null||down.getType()!=Material.HOPPER||powered(down)||!authorizedPort(down,n))return;
         Inventory dst=physical(down);if(dst==null||n.containsPage(dst))return;
         List<Filters.Rule> rules=filters()?Filters.read(down,catalog):List.of();
         if(InventoryOps.transferPages(n.pages(),List.of(dst),1,x->Filters.accepts(rules,x),null)>0)changed();
@@ -1757,8 +1807,14 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             if(sub.equals("unlink")){
                 Block b=p.getTargetBlockExact(6);Network n=b==null?null:catalog.blocks.get(Network.Node.of(b));
                 if(n==null||n.kind!=kind||!n.own(p)||!allowed(p,kind,"remove")||!worldGuardProtection.canModify(p,b)){denied(p);return true;}
-                if(b.getState() instanceof TileState tile){tile.getPersistentDataContainer().remove(golemKey(n));tile.getPersistentDataContainer().remove(cartKey(n));tile.getPersistentDataContainer().remove(depotKey(n));if(!tile.update()){tell(p,"Chest changed; retry.","Truhe wurde verändert; versuche es erneut.");return true;}}
-                catalog.detach(Network.Node.of(b));structural();tell(p,"Node unlinked; group contents retained.","Verknüpfung entfernt; Gruppeninhalt bleibt erhalten.");return true;
+                List<Block> unlink=List.of(b);
+                if(DoubleChests.partnerNode(b)!=null){
+                    Block mate=DoubleChests.reciprocal(b);
+                    if(mate==null||catalog.blocks.get(Network.Node.of(mate))!=n||!worldGuardProtection.canModify(p,mate)||!DoubleChests.emptyHalf(b)||!DoubleChests.emptyHalf(mate)){denied(p);return true;}
+                    unlink=List.of(b,mate);
+                }
+                for(Block node:unlink)if(node.getState() instanceof TileState tile){tile.getPersistentDataContainer().remove(golemKey(n));tile.getPersistentDataContainer().remove(cartKey(n));tile.getPersistentDataContainer().remove(depotKey(n));if(!tile.update()){tell(p,"Chest changed; retry.","Truhe wurde verändert; versuche es erneut.");return true;}}
+                for(Block node:unlink)catalog.detach(Network.Node.of(node));structural();tell(p,"Node unlinked; group contents retained.","Verknüpfung entfernt; Gruppeninhalt bleibt erhalten.");return true;
             }
             if(sub.equals("overflow")){
                 if(kind!=Network.Kind.CHEST||!allowed(p,kind,"members")||args.length<3){p.sendMessage("/cl overflow <source> -> <destination> | off <source>");return true;}

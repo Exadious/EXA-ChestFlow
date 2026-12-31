@@ -5,6 +5,7 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 | Function | Implementation state |
 |---|---|
 | Shared 54–432-slot paginated group and multiple physical nodes | Implemented; configurable page count and safe resize, machine routing across pages, Paper QA covers cross-world nodes and restart |
+| Experimental physical double chests | Explicit preformed empty ordinary/trapped reciprocal pairs opt-in; same group, per-half build checks, native authorized player/hopper routes, paired unlink, single survivor and downgrade cautions; automatic merge, paired machine roles and historical migration remain unsupported |
 | Remote open, listing, owner and member access, public access | Implemented; actual native two-client page commands, owner management (local sneak interaction, remote command, direct membership and public toggles), stale selection and revocation tests; broader GUI paths remain |
 | Create via commands, signs, named tags | Implemented; actual allowed/denied command-and-right-click linking verified; sign and named-tag interaction still need specific tests |
 | Unlink/deletion, rename, sorting | Implemented with safety changes; deletion requires empty contents |
