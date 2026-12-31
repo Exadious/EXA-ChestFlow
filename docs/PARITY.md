@@ -8,13 +8,14 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 | Remote open, listing, owner and member access, public access | Implemented; mock tests for access; real-player commands need testing |
 | Create via commands, signs, named tags | Implemented; live player input not yet tested |
 | Unlink/deletion, rename, sorting | Implemented with safety changes; deletion requires empty contents |
-| Owner-wide trust, named parties, invite/accept | Implemented; mock invitation and persistence tests |
+| Owner-wide trust, named parties, invite/accept | Implemented; per-network selected party scope, invitation and persistence/authorization tests; multi-client GUI pending |
 | Group browsing, pagination and search parameter | Implemented; no live client test |
 | Recipe editor, shaped/shapeless automation, remainders | Implemented; atomic per-group minimum-output batches, bounded scheduler work; exact sample matching differs from all-choice recipe behavior |
 | Hopper input/output, explicit authorized ports | Implemented with Paper search event and safe fallback; see QA report |
 | Filters exact/type, allow/deny and frame/filter editor | Implemented; named material groups and fail-closed stable bindings also implemented; all family combinations and live editor/protection UI remain unqualified |
 | Overflow routing | Same-owner acyclic one-way links, full source and loaded nodes, bounded direct virtual transfer; live external plugin/load qualification pending |
 | Display and Silk Touch relinking | Implemented; live visual/silk interaction tests pending |
+| Legacy command alias conflicts | Startup-only selective disabled aliases, canonical commands retained; no modification of other plugins’ command mapping |
 | Per-player limits, toggles, language | Core settings and bilingual messages/documentation; not every string or UI label translated |
 | World protection | Respect cancellation; guarded registration where known protection plugins enabled; multi-plugin integration not qualified |
 | v2 migration | Conservative importer, backup, marker and synthetic tests; old config mapping and conversion of every legacy map/recipe still pending |

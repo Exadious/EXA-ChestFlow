@@ -14,7 +14,12 @@ final class Catalog {
     final Map<UUID,Network> groups=new LinkedHashMap<>();
     final Map<Network.Node,Network> blocks=new HashMap<>();
     final Map<UUID,Set<UUID>> trust=new HashMap<>();
-    boolean partyAccess(UUID owner,UUID viewer){return parties.values().stream().anyMatch(p->p.owner.equals(owner)&&p.members.contains(viewer));}
+    boolean partyAccess(Network network,UUID viewer){return groups.get(network.id)==network&&parties.values().stream().anyMatch(p->p.allows(network,viewer));}
+    void partyGrant(Party party,Network network,boolean allow){
+        if(parties.get(party.id)!=party||groups.get(network.id)!=network||!party.owner.equals(network.owner))throw new IllegalArgumentException("Only your own networks may be shared to this party");
+        if(party.scope!=Party.Scope.SELECTED)throw new IllegalArgumentException("Set party scope to selected first");
+        if(allow)party.networks.add(network.id);else party.networks.remove(network.id);
+    }
     Party party(UUID owner,String name){return parties.values().stream().filter(p->p.owner.equals(owner)&&p.name.equalsIgnoreCase(name)).findFirst().orElse(null);}
     Network find(UUID owner,Network.Kind kind,String name){
         for(Network g:groups.values())if(g.owner.equals(owner)&&g.kind==kind&&g.name.equalsIgnoreCase(name))return g;
@@ -43,7 +48,7 @@ final class Catalog {
         n.nodes.add(node);
     }
     void detach(Network.Node node){Network n=blocks.remove(node);if(n!=null)n.nodes.remove(node);}
-    void delete(Network n){for(Network.Node node:new ArrayList<>(n.nodes))detach(node);groups.remove(n.id);for(Network other:groups.values())if(n.id.equals(other.overflow))other.overflow=null;}
+    void delete(Network n){for(Network.Node node:new ArrayList<>(n.nodes))detach(node);groups.remove(n.id);for(Network other:groups.values())if(n.id.equals(other.overflow))other.overflow=null;for(Party party:parties.values())party.networks.remove(n.id);}
     private static ItemStack[] array(List<?> l,int expected){
         if(l==null)return new ItemStack[expected];
         if(l.size()!=expected)throw new IllegalArgumentException("Unexpected inventory length "+l.size());
@@ -79,7 +84,17 @@ final class Catalog {
             addFilterGroup(g);
         }
         ConfigurationSection ps=y.getConfigurationSection("parties");
-        if(ps!=null)for(String id:ps.getKeys(false)){String at="parties."+id+".";Party p=new Party(UUID.fromString(id),UUID.fromString(y.getString(at+"owner")),y.getString(at+"name"));if(party(p.owner,p.name)!=null)throw new IllegalArgumentException("Duplicate party");for(String member:y.getStringList(at+"members"))p.members.add(UUID.fromString(member));for(String invite:y.getStringList(at+"invites"))p.invites.add(UUID.fromString(invite));parties.put(p.id,p);}
+        if(ps!=null)for(String id:ps.getKeys(false)){String at="parties."+id+".";Party p=new Party(UUID.fromString(id),UUID.fromString(y.getString(at+"owner")),y.getString(at+"name"));if(party(p.owner,p.name)!=null)throw new IllegalArgumentException("Duplicate party");for(String member:y.getStringList(at+"members"))p.members.add(UUID.fromString(member));for(String invite:y.getStringList(at+"invites"))p.invites.add(UUID.fromString(invite));
+            if(y.contains(at+"scope")&&!y.isString(at+"scope"))throw new IllegalArgumentException("Invalid party scope");
+            p.scope=Party.Scope.valueOf(y.getString(at+"scope","ALL"));
+            if(y.contains(at+"networks")&&!y.isList(at+"networks"))throw new IllegalArgumentException("Invalid scoped party networks");
+            if(y.isList(at+"networks"))for(Object value:y.getList(at+"networks")){
+                if(!(value instanceof String idText))throw new IllegalArgumentException("Invalid scoped party network ID");
+                UUID networkId=UUID.fromString(idText);Network n=groups.get(networkId);
+                if(n==null||!n.owner.equals(p.owner))throw new IllegalArgumentException("Invalid scoped party network");
+                p.networks.add(networkId);
+            }
+            parties.put(p.id,p);}
         ConfigurationSection t=y.getConfigurationSection("trust");
         if(t!=null)for(String k:t.getKeys(false)){
             Set<UUID> ids=new LinkedHashSet<>();for(String v:t.getStringList(k))ids.add(UUID.fromString(v));
@@ -99,7 +114,7 @@ final class Catalog {
             y.set(at+(n.kind==Network.Kind.CHEST?"items":"recipe"),Arrays.asList(InventoryOps.copy(n.kind==Network.Kind.CHEST?n.inventory.getStorageContents():n.recipe)));
         }
         for(FilterGroup g:filterGroups.values()){String at="filter-groups."+g.id+".";y.set(at+"owner",g.owner.toString());y.set(at+"name",g.name);y.set(at+"materials",g.materials.stream().map(Material::name).toList());}
-        for(Party p:parties.values()){String at="parties."+p.id+".";y.set(at+"owner",p.owner.toString());y.set(at+"name",p.name);y.set(at+"members",p.members.stream().map(UUID::toString).toList());y.set(at+"invites",p.invites.stream().map(UUID::toString).toList());}
+        for(Party p:parties.values()){String at="parties."+p.id+".";y.set(at+"owner",p.owner.toString());y.set(at+"name",p.name);y.set(at+"members",p.members.stream().map(UUID::toString).toList());y.set(at+"invites",p.invites.stream().map(UUID::toString).toList());y.set(at+"scope",p.scope.name());y.set(at+"networks",p.networks.stream().map(UUID::toString).toList());}
         for(var e:trust.entrySet())y.set("trust."+e.getKey(),e.getValue().stream().map(UUID::toString).toList());
         return y.saveToString();
     }

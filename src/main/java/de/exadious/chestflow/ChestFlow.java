@@ -69,6 +69,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         for(String c:List.of("chestlink","autocraft","chestflow")){
             PluginCommand cmd=Objects.requireNonNull(getCommand(c));cmd.setExecutor(this);cmd.setTabCompleter(this);
         }
+        configureLegacyAliases();
         try{quarantined=!runGuard.begin();}
         catch(Exception e){quarantined=true;getLogger().log(Level.SEVERE,"Unable to record active state session; entering quarantine.",e);}
         if(quarantined){
@@ -80,6 +81,17 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         long save=Math.max(20,getConfig().getLong("save-interval-ticks",100));
         getServer().getScheduler().runTaskTimer(this,this::save,save,save);
         getLogger().info("Loaded "+catalog.groups.size()+" networks; Java "+System.getProperty("java.version")+".");
+    }
+    private void configureLegacyAliases(){
+        for(String raw:getConfig().getStringList("disabled-legacy-aliases")){
+            String alias=raw.strip().toLowerCase(Locale.ROOT);
+            String name=LegacyAliases.COMMANDS.get(alias);
+            if(name==null){getLogger().warning("Unknown ChestFlow legacy alias: "+alias);continue;}
+            PluginCommand command=getCommand(name);
+            if(command==null)continue;
+            LegacyAliases.remove(getServer().getCommandMap().getKnownCommands(),command,alias,getName().toLowerCase(Locale.ROOT));
+            getLogger().info("Disabled legacy alias /"+alias+"; /"+name+" remains available.");
+        }
     }
     @Override public void onDisable(){
         if(!ready){closeRunGuard();return;}
@@ -122,7 +134,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     private boolean worldAllowed(World w){return !getConfig().getStringList("world-blacklist").contains(w.getName());}
     private String nodePerm(Network.Kind k,String suffix){return "chestflow."+(k==Network.Kind.CHEST?"chestlink":"autocraft")+"."+suffix;}
     private boolean allowed(Player p,Network.Kind k,String op){return p.hasPermission(nodePerm(k,op)) || p.hasPermission("chestflow.admin.bypass");}
-    private boolean access(Player p,Network n){return enabled(n.kind)&&(n.accessible(p,catalog.trust)||catalog.partyAccess(n.owner,p.getUniqueId()))&&allowed(p,n.kind,"open");}
+    private boolean access(Player p,Network n){return enabled(n.kind)&&(n.accessible(p,catalog.trust)||catalog.partyAccess(n,p.getUniqueId()))&&allowed(p,n.kind,"open");}
     private void tell(CommandSender p,String en,String de){p.sendMessage(getConfig().getString("language","en").equalsIgnoreCase("de")?de:en);}
     private void denied(CommandSender p){tell(p,"You don't have permission for this action.","Du hast hierfür keine Berechtigung.");}
     private void notFound(CommandSender p){tell(p,"Network not found or not accessible.","Netzwerk nicht gefunden oder kein Zugriff.");}
@@ -408,7 +420,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             boolean owner=party.owner.equals(p.getUniqueId()),member=party.members.contains(p.getUniqueId()),invite=party.invites.contains(p.getUniqueId());
             if(!owner&&!member&&!invite)continue;
             if(i>=54)break;
-            h.entries.put(i,party.id);h.inv.setItem(i++,icon(invite?Material.PAPER:Material.PLAYER_HEAD,(invite?"Accept invitation: ":owner?"Owned: ":"Member: ")+party.name));
+            h.entries.put(i,party.id);h.inv.setItem(i++,icon(invite?Material.PAPER:Material.PLAYER_HEAD,(invite?"Accept invitation: ":owner?"Owned: ":"Member: ")+party.name+" ["+(party.scope==Party.Scope.ALL?"all":party.networks.size()+" selected")+"]"));
         }
         p.openInventory(h.inv);
     }
@@ -417,9 +429,35 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         UUID me=p.getUniqueId();String sub=a.length<2?"menu":a[1].toLowerCase(Locale.ROOT);
         if(sub.equals("menu")){partyHub(p);return;}
         if(sub.equals("list")){for(Party party:catalog.parties.values())if(party.owner.equals(me)||party.members.contains(me)||party.invites.contains(me))p.sendMessage(party.owner+":"+party.name);return;}
-        if(a.length<3){p.sendMessage("/chestflow party <create|invite|accept|leave|kick|delete|list> <name> [player]");return;}
+        if(a.length<3){p.sendMessage("/chestflow party <create|invite|accept|leave|kick|delete|list|scope|grant|revoke|show> <name> [value]");return;}
         try{
-            String name=a[2];Party party=catalog.party(me,name);
+            if(sub.equals("scope")){
+                if(a.length<4)throw new IllegalArgumentException("/chestflow party scope <name> <all|selected>");
+                Party party=catalog.party(me,CommandWords.join(a,2,a.length-1));
+                if(party==null)throw new IllegalArgumentException("Party not found");
+                party.scope=Party.Scope.valueOf(a[a.length-1].toUpperCase(Locale.ROOT));
+                for(Network n:catalog.groups.values())if(n.owner.equals(me))closeRevoked(n);
+                structural();tell(p,"Party scope updated.","Gruppenfreigabe aktualisiert.");return;
+            }
+            if(sub.equals("grant")||sub.equals("revoke")){
+                int arrow=-1;for(int i=2;i<a.length;i++)if(a[i].equals("->")){if(arrow>=0)throw new IllegalArgumentException("Only one arrow allowed");arrow=i;}
+                if(arrow<3||arrow+2>=a.length)throw new IllegalArgumentException("/chestflow party grant|revoke <party> -> <chest|craft> <network>");
+                Party party=catalog.party(me,CommandWords.join(a,2,arrow));
+                Network.Kind kind=Network.Kind.valueOf(a[arrow+1].toUpperCase(Locale.ROOT));
+                Network n=resolve(p,kind,CommandWords.join(a,arrow+2,a.length));
+                if(party==null||n==null||!n.owner.equals(me)||!allowed(p,n.kind,"members")){denied(p);return;}
+                catalog.partyGrant(party,n,sub.equals("grant"));closeRevoked(n);structural();tell(p,"Party network access updated.","Netzwerkfreigabe der Gruppe aktualisiert.");return;
+            }
+            if(sub.equals("show")){
+                Party party=catalog.party(me,CommandWords.join(a,2,a.length));
+                if(party==null)throw new IllegalArgumentException("Party not found");
+                p.sendMessage("Scope: "+party.scope);
+                for(UUID id:party.networks){Network n=catalog.groups.get(id);if(n!=null&&n.owner.equals(me))p.sendMessage(n.kind+" "+n.name);}
+                return;
+            }
+            boolean playerArg=sub.equals("invite")||sub.equals("kick");
+            if(playerArg&&a.length<4)throw new IllegalArgumentException("Party or player missing");
+            String name=CommandWords.join(a,2,playerArg?a.length-1:a.length);Party party=catalog.party(me,name);
             if(sub.equals("create")){
                 if(party!=null)throw new IllegalArgumentException("Party already exists");
                 Party n=new Party(UUID.randomUUID(),me,name);catalog.parties.put(n.id,n);
@@ -430,8 +468,8 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
                 if(sub.equals("accept")){if(!party.invites.remove(me))throw new IllegalArgumentException("No valid invitation");party.members.add(me);}
                 else if(!party.members.remove(me))throw new IllegalArgumentException("Not a party member");
             }else if(sub.equals("invite")||sub.equals("kick")){
-                if(party==null||a.length!=4)throw new IllegalArgumentException("Party or player missing");
-                UUID person=playerId(a[3]);if(person==null||person.equals(me))throw new IllegalArgumentException("Invalid player");
+                if(party==null)throw new IllegalArgumentException("Party or player missing");
+                UUID person=playerId(a[a.length-1]);if(person==null||person.equals(me))throw new IllegalArgumentException("Invalid player");
                 if(sub.equals("invite")){if(!party.members.contains(person))party.invites.add(person);}
                 else{party.members.remove(person);party.invites.remove(person);}
             }else if(sub.equals("delete")){
@@ -1010,6 +1048,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(args.length==1)candidates.addAll(cmd.getName().equals("chestflow")?List.of("version","reload","trust","party","filter","migrate","help"):List.of("add","open","menu","list","party","port","golem","cart","unlink","remove","rename","public","members","sort","batch","overflow","help"));
         else if(args.length==2){
             if(args[0].equalsIgnoreCase("members")||args[0].equalsIgnoreCase("trust"))candidates.addAll(List.of("add","remove","list"));
+            else if(args[0].equalsIgnoreCase("party"))candidates.addAll(List.of("create","invite","accept","leave","kick","delete","list","scope","grant","revoke","show","menu"));
             else if(args[0].equalsIgnoreCase("filter"))candidates.addAll(List.of("create","add","remove","show","list","delete","apply","clear"));
             else if(args[0].equalsIgnoreCase("cart"))candidates.addAll(List.of("load","unload","off"));
             else if(args[0].equalsIgnoreCase("batch"))candidates.addAll(List.of("1","4","16","32","64"));

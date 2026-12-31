@@ -68,6 +68,10 @@ Use a named tag while sneaking, or attach a wall sign with `[ChestLink]` / group
 
 **Overflow routing:** `/cl overflow Source Ore -> Overflow Ore` links two chest networks you own, one way, by stable network ID. When every slot in the source is at stack capacity, one stack (up to 64 items, limited by target capacity) can move directly into the target per automation interval. Both networks need eligible loaded physical nodes; no chunks are loaded by this feature and no temporary physical hopper storage is used. Self-links, cycles, and foreign ownership are rejected. `/cl overflow off Source Ore` removes the link, and deleting an empty target clears inbound links. Choose destination access deliberately: anyone allowed to open it can withdraw transferred items. Disable via `features.overflow: false`; ordinary protection-plugin compatibility is not yet fully qualified.
 
+**Scoped parties:** Existing parties and newly created parties default to owner-wide access for compatibility. Restrict a party using `/chestflow party scope Farm Workers selected`; then `/chestflow party grant Farm Workers -> chest Iron Farm` shares only that chest network with its accepted members. Use `craft` for AutoCraft networks, `revoke` to remove one selection, and `show Farm Workers` to inspect the scope and selected networks. `scope Farm Workers all` restores owner-wide access; the selected IDs are retained for switching back. Invited players must accept first. A group rename preserves its stable ID; deletion removes the selection; foreign networks cannot be granted. Changing scope or revoking a grant closes affected open views unless another valid public, membership, trust or party permission still allows access.
+
+**Legacy command conflicts:** To release `/ac` for another plugin or proxy command, set `disabled-legacy-aliases: [ac]` in config.yml and restart the server. Lists can also include `cl` or `cpp`; canonical `/autocraft`, `/chestlink`, `/chestflow` remain available. Only command-map entries owned by ChestFlow are removed; another plugin's command is never removed or replaced. Restart is required because the server builds its command tree at startup. Other plugins or the proxy may still need their own conflict configuration.
+
 **Limits:** `limits.chestlink-distance: -1` means unlimited. Any nonnegative number limits all pairs of newly linked chest nodes to that distance in blocks, in the same world. Existing links remain intact. Silk Touch relinking is subject to the same rule. `autocraft-result-blacklist` lists item/material IDs (such as `minecraft:tnt`); a denied result cannot consume ingredients, including recipes created before a config reload.
 
 **Automation safety:** look at a hopper or crafting input/output container touching your network and run `/cl port "Iron Ore"` or `/ac port "Recipe"` to authorize it. Run again to revoke. Authorizations belong to the physical block entity, not just its coordinate. A linked chest cannot be drained by an unapproved hopper by default.
@@ -96,7 +100,7 @@ Sneak-right-click a hopper with an empty hand to edit up to eight ghost rules. C
 | `/cl members add\|remove\|list <name> [player]` | Member access (`member` alias) |
 | `/cl sort <name> off\|name\|amount_asc\|amount_desc` | Sorting |
 | `/chestflow trust add\|remove\|list [player]` | Owner-wide sharing |
-| `/chestflow party create\|invite\|accept\|leave\|kick\|delete\|list [name] [player]` | Parties; use `owner:name` to accept/leave |
+| `/chestflow party create\|invite\|accept\|leave\|kick\|delete\|list\|scope\|grant\|revoke\|show [name] [value]` | Parties; use `owner:name` to accept/leave |
 | `/cl party` / `/ac party` | Party/invitation menu |
 | `/chestflow migrate [confirm]` | Dry-run / explicitly apply v2 storage import |
 | `/chestflow reload`, `version` | Configuration/release information |

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-alpha.7 (2026-12-31)
+
+- Per-network selected party scopes, invitation and owner-wide compatibility, stable network IDs and revocation (upstream #24).
+- Startup configuration to disable legacy /ac, /cl and /cpp aliases without removing other plugins’ commands (upstream #17).
+- Multiword party names in commands, selected scope shown in party menu.
+- Alpha only; further actual client, integration, migration and scale QA is pending.
+
 ## 1.0.0-alpha.6 (2026-12-31)
 
 - Owner-managed reusable material filter sets and stable hopper bindings, fail-closed invalid/deleted references (upstream #48).

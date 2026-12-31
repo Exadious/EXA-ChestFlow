@@ -14,12 +14,13 @@ class PartyMigrationTest {
     @AfterEach void teardown(){MockBukkit.unmock();}
     @Test void invitationDoesNotGrantAccessUntilMemberAccepts() throws Exception{
         Catalog catalog=new Catalog();UUID owner=UUID.randomUUID(),visitor=UUID.randomUUID();
+        Network network=new Network(UUID.randomUUID(),owner,Network.Kind.CHEST,"Ore");catalog.add(network);
         Party party=new Party(UUID.randomUUID(),owner,"Farm");catalog.parties.put(party.id,party);party.invites.add(visitor);
-        assertFalse(catalog.partyAccess(owner,visitor));
-        party.invites.remove(visitor);party.members.add(visitor);assertTrue(catalog.partyAccess(owner,visitor));
+        assertFalse(catalog.partyAccess(network,visitor));
+        party.invites.remove(visitor);party.members.add(visitor);assertTrue(catalog.partyAccess(network,visitor));
         Path f=temp.resolve("state.yml");StateFile.write(f,catalog.snapshot());Catalog loaded=new Catalog();loaded.load(f);
-        assertTrue(loaded.partyAccess(owner,visitor));assertTrue(loaded.parties.get(party.id).invites.isEmpty());
-        loaded.parties.get(party.id).members.remove(visitor);assertFalse(loaded.partyAccess(owner,visitor));
+        assertTrue(loaded.partyAccess(loaded.groups.get(network.id),visitor));assertTrue(loaded.parties.get(party.id).invites.isEmpty());
+        loaded.parties.get(party.id).members.remove(visitor);assertFalse(loaded.partyAccess(loaded.groups.get(network.id),visitor));
     }
     @Test void migrationOfSyntheticV2EmptyChestPreservesOwnerWorldAndSource() throws Exception{
         var w=MockBukkit.getMock().addSimpleWorld("world");UUID owner=UUID.randomUUID(),member=UUID.randomUUID();

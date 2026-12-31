@@ -1,3 +1,28 @@
+# Test report — 1.0.0-alpha.7
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `156ee9f0cc5f9008176c257d7da850e3bea80854bd7af5b8d933cf2d6fd2b2f2` (110,093 bytes).
+
+## Verified issue work
+
+- [#24](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/24): selected-network party sharing by stable network UUID, while old state and default parties preserve owner-wide behavior. Invitations must be accepted. Owner-only grant/revoke, foreign-owner refusal, persistence, network rename and deletion cleanup. Actual MockBukkit command dispatch demonstrated a multiword party and selected Iron Farm access while Gold Farm remains inaccessible, and revocation. Real Paper checked the same membership predicate against two distinct networks before restart and across subsequent starts. Scope/grant changes close revoked views when no other access remains; real simultaneous clients are not yet qualified.
+- [#17](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/17): startup-configured disabling of /ac, /cl and /cpp legacy mappings. The command-map operation never removes another plugin's command; canonical commands remain. Real Paper proved /ac and its actual namespaced alias existed by default, both were absent after configuration and restart, and /autocraft remained present across two subsequent startups. Proxy-specific Bungee staff chat and live client tab suggestions remain unqualified; a server restart is necessary.
+
+## Actual tests
+
+- Clean Gradle build: **40 JUnit/MockBukkit tests passed**, no failures/errors/skips. All 36 prior tests repeated. Four additional scope/legacy state, actual command dispatch, persistence and competing command map tests.
+- **95 actual Paper assertions across nine isolated starts**: first normal start 8, normal restart 6, single golem 13, two golems 4, cart stations 14, batch 7, filter/overflow/party/default alias 15, abrupt-stop preparation 11, quarantine 17. Full exact script exited zero; every earlier native transfer and batch/conservation regression repeated.
+- Isolated SIGKILL exit 137, snapshot and dirty marker checksums unchanged after subsequent quarantine. The new party scope and disabled alias settings survived the normal and quarantined starts.
+- 2,000 transfer operations in 23.41 ms including harness overhead. Not a TPS/multi-client benchmark.
+- No dependency version change. Only the exact production JAR above is qualified.
+
+## Remaining release gates
+
+Capacity/throughput scaling, CraftBook collector compatibility, dynamic custom recipe choices, furnace automation, fuller family documentation and GUI paths, full legacy migration corpus, protection plugins, multiple actual clients, multi-golem unload/death cases, full world/plugin crash reconciliation, and load tests remain incomplete. Prior dependency advisories still require review. No claim is made that every upstream issue is fixed.
+
+**Decision:** alpha/pre-release only. Hosted CI must be checked after publication. Do not install the QA JAR in production.
+
+---
+
 # Test report — 1.0.0-alpha.6
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `3bef96e23f7aace850dd037cf20d502765ee55203eb73ab870a3486ecd80ec10` (105,543 bytes).

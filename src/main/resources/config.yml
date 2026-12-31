@@ -1,4 +1,6 @@
 language: en
+# Startup-only: list ac, cl and/or cpp to release conflicting legacy aliases.
+disabled-legacy-aliases: []
 features:
   chestlinks: true
   autocraft: true

@@ -25,6 +25,8 @@ public final class RealPaperHarness extends JavaPlugin {
     private static final UUID FILTER_GROUP=UUID.fromString("4259f351-4d15-445b-bccc-666666666661");
     private static final UUID OVERFLOW_SRC=UUID.fromString("4259f351-4d15-445b-bccc-666666666662");
     private static final UUID OVERFLOW_DST=UUID.fromString("4259f351-4d15-445b-bccc-666666666663");
+    private static final UUID PARTY=UUID.fromString("4259f351-4d15-445b-bccc-666666666666");
+    private static final UUID PARTY_MEMBER=UUID.fromString("4259f351-4d15-445b-bccc-666666666667");
     private static final UUID OWNER=UUID.fromString("4259f351-4d15-445b-bccc-111111111111");
     private Plugin plugin;
     private Object catalog;
@@ -77,6 +79,10 @@ public final class RealPaperHarness extends JavaPlugin {
                 check(chest!=null,"Known network loaded");
                 Object persistedBatch=groups.get(BATCH);check(persistedBatch!=null&&(int)field(persistedBatch,"minimumCraftOutput")==5,"Craft batch output threshold restored on restart");
                 Object source=groups.get(OVERFLOW_SRC);
+                check((boolean)call(catalog,"partyAccess",new Class<?>[]{network,UUID.class},source,PARTY_MEMBER)&&!(boolean)call(catalog,"partyAccess",new Class<?>[]{network,UUID.class},groups.get(OVERFLOW_DST),PARTY_MEMBER),"Persisted scoped party grants only the selected network");
+                var known=Bukkit.getServer().getCommandMap().getKnownCommands();
+                check(known.get("ac")!=plugin.getServer().getPluginCommand("autocraft")&&!known.containsKey(plugin.getName().toLowerCase(Locale.ROOT)+":ac"),"Disabled /ac alias and its namespaced form are absent after restart");
+                check(known.get("autocraft")==plugin.getServer().getPluginCommand("autocraft")&&Bukkit.getServer().getPluginCommand("autocraft")!=null,"Canonical autocraft remains registered");
                 check(source!=null&&OVERFLOW_DST.equals(field(source,"overflow")),"Overflow target restored using stable network ID");
                 Map<UUID,Object> filterGroups=(Map<UUID,Object>)field(catalog,"filterGroups");
                 check(filterGroups.containsKey(FILTER_GROUP)&&((Set<?>)field(filterGroups.get(FILTER_GROUP),"materials")).contains(Material.IRON_INGOT),"Named group ID and material set restored");
@@ -188,6 +194,16 @@ public final class RealPaperHarness extends JavaPlugin {
                                                 check(count(virtual(a),Material.IRON_ORE)==2&&count(virtual(a),Material.STONE)==3,"Missing group binding fails closed in native hopper");
                                                 check(count(virtual(b),Material.IRON_ORE)==2&&count(inv(bh),Material.STONE)==3,"Named deny rule excludes group and accepts other items");
                                                 for(Block h:List.of(ah,bh)){TileState tile=(TileState)h.getState();tile.getPersistentDataContainer().set(key,PersistentDataType.STRING,FILTER_GROUP+":"+OWNER+":allow");tile.update();}
+                                                Class<?> partyType=plugin.getClass().getClassLoader().loadClass("de.exadious.chestflow.Party");
+                                                var partyConstructor=partyType.getDeclaredConstructor(UUID.class,UUID.class,String.class);partyConstructor.setAccessible(true);
+                                                Object party=partyConstructor.newInstance(PARTY,OWNER,"QA Scoped Party");
+                                                @SuppressWarnings("unchecked") Map<UUID,Object> parties=(Map<UUID,Object>)field(catalog,"parties");parties.put(PARTY,party);
+                                                @SuppressWarnings("unchecked") Set<UUID> members=(Set<UUID>)field(party,"members");members.add(PARTY_MEMBER);
+                                                @SuppressWarnings({"rawtypes","unchecked"}) Object selected=Enum.valueOf((Class<? extends Enum>)plugin.getClass().getClassLoader().loadClass("de.exadious.chestflow.Party$Scope"),"SELECTED");
+                                                set(party,"scope",selected);call(catalog,"partyGrant",new Class<?>[]{partyType,network,boolean.class},party,source,true);
+                                                check((boolean)call(catalog,"partyAccess",new Class<?>[]{network,UUID.class},source,PARTY_MEMBER)&&!(boolean)call(catalog,"partyAccess",new Class<?>[]{network,UUID.class},target,PARTY_MEMBER),"Scoped party member can open only explicitly shared network");
+                                                check(Bukkit.getServer().getCommandMap().getCommand("ac")==Bukkit.getServer().getPluginCommand("autocraft")&&Bukkit.getServer().getCommandMap().getCommand(plugin.getName().toLowerCase(Locale.ROOT)+":ac")==Bukkit.getServer().getPluginCommand("autocraft"),"Default legacy /ac and namespaced alias remain registered");
+                                                plugin.getConfig().set("disabled-legacy-aliases",List.of("ac"));plugin.saveConfig();
                                                 call(plugin,"structural",new Class<?>[0]);getLogger().info("QA COMPLETE FILTER_OVERFLOW "+passes);Bukkit.shutdown();
                                             }catch(Throwable ex){fail(ex);}
                                         },40);
