@@ -38,3 +38,15 @@ commands:
     usage: /qa-browse-seed
   qa-recovery-state:
     usage: /qa-recovery-state
+  qa-mixed-setup:
+    usage: /qa-mixed-setup
+  qa-mixed-start:
+    usage: /qa-mixed-start
+  qa-mixed-state:
+    usage: /qa-mixed-state
+  qa-mixed-unblock:
+    usage: /qa-mixed-unblock
+  qa-mixed-finish:
+    usage: /qa-mixed-finish
+  qa-mixed-sample:
+    usage: /qa-mixed-sample

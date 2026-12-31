@@ -41,6 +41,11 @@ public final class RealPaperHarness extends JavaPlugin {
     private static final UUID OWNER=UUID.fromString("4259f351-4d15-445b-bccc-111111111111");
     private static final UUID RECOVERY=UUID.fromString("4259f351-4d15-445b-bccc-666666666690");
     private static final UUID RECOVERY_MISSING=UUID.fromString("4259f351-4d15-445b-bccc-666666666691");
+    private record MixedPort(Object group,UUID id,Block link,Block input,Block output,int expected,boolean boosted){}
+    private record MixedCraft(Object source,Object output,Block table,boolean blocked){}
+    private final List<MixedPort> mixedPorts=new ArrayList<>();
+    private final List<MixedCraft> mixedCrafters=new ArrayList<>();
+    private Object mixedShared;private boolean mixedStarted,mixedUnblocked;
     private Plugin plugin;
     private Object catalog;
     private Class<?> network,kind,node;
@@ -49,6 +54,19 @@ public final class RealPaperHarness extends JavaPlugin {
     private int passes;
     private final Map<UUID,org.bukkit.permissions.PermissionAttachment> qaPermissions=new HashMap<>();
     @Override public boolean onCommand(org.bukkit.command.CommandSender sender,org.bukkit.command.Command command,String label,String[] args){
+        if("mixed-client".equals(System.getProperty("chestflow.qa.phase"))&&sender==Bukkit.getConsoleSender()&&args.length==0&&Set.of("qa-mixed-setup","qa-mixed-start","qa-mixed-state","qa-mixed-unblock","qa-mixed-finish","qa-mixed-sample").contains(command.getName())){
+            try{
+                World w=Bukkit.getWorlds().getFirst();
+                switch(command.getName()){
+                    case "qa-mixed-setup" -> {mixedSetup(w);getLogger().info("QA MIXED SETUP");}
+                    case "qa-mixed-start" -> {mixedStart();getLogger().info("QA MIXED START");}
+                    case "qa-mixed-state" -> mixedState();
+                    case "qa-mixed-sample" -> {mixedState();logScaleTimes("MIXED_LOADED");getLogger().info("QA MIXED SAMPLE");}
+                    case "qa-mixed-unblock" -> {mixedUnblock();getLogger().info("QA MIXED UNBLOCK");}
+                    case "qa-mixed-finish" -> {logScaleTimes("MIXED_END");call(plugin,"structural",new Class<?>[0]);getLogger().info("QA MIXED FINISH");}
+                }
+            }catch(Throwable e){fail(e);}return true;
+        }
         if(command.getName().equals("qa-recovery-state")&&"recovery-inspect".equals(System.getProperty("chestflow.qa.phase"))&&sender==Bukkit.getConsoleSender()&&args.length==0){
             try{
                 World w=Bukkit.getWorlds().getFirst();
@@ -259,6 +277,7 @@ public final class RealPaperHarness extends JavaPlugin {
             network=cl.loadClass("de.exadious.chestflow.Network");kind=cl.loadClass("de.exadious.chestflow.Network$Kind");node=cl.loadClass("de.exadious.chestflow.Network$Node");
             World w=Bukkit.getWorlds().getFirst();w.setChunkForceLoaded(0,0,true);
             String phase=System.getProperty("chestflow.qa.phase","");
+            if(phase.equals("mixed-client")){getLogger().info("QA READY MIXED_CLIENT");return;}
             if(phase.equals("recovery-seed")){recoverySeed(w);return;}
             if(phase.equals("recovery-inspect")){getLogger().info("QA READY RECOVERY_INSPECT");return;}
             if(phase.equals("golem")){golemPhase(w);return;}
@@ -409,6 +428,79 @@ public final class RealPaperHarness extends JavaPlugin {
         }catch(Throwable e){fail(e);}
     }
     /** Same 128-node synthetic scenario used against the published Alpha 14. */
+    private void mixedSetup(World w)throws Exception{
+        if(mixedShared!=null)throw new IllegalStateException("Mixed fixture already seeded");
+        var a=Bukkit.getPlayerExact("QAOwning");var b=Bukkit.getPlayerExact("QAVisitor");
+        if(a==null||b==null)throw new IllegalStateException("Mixed fixture requires both native clients");
+        plugin.getConfig().set("work-per-tick",64);
+        plugin.getConfig().set("automation-interval-ticks",8);
+        for(int i=0;i<64;i++){
+            int x=4+(i%8)*4,z=4+(i/8)*4;w.setChunkForceLoaded(x>>4,z>>4,true);w.setChunkForceLoaded((x+1)>>4,z>>4,true);
+            boolean boost=i>=32;int amount=boost?320:128;
+            UUID id=new UUID(0x6d6978L,i+1L);Object n=make(id,"CHEST","Mixed Conveyor "+i);set(n,"hopperRate",boost?8:1);
+            Block link=w.getBlockAt(x,85,z),in=w.getBlockAt(x+1,85,z),out=w.getBlockAt(x,84,z);
+            link.setType(Material.BARREL);attach(n,link);in.setType(Material.HOPPER);out.setType(Material.HOPPER);w.getBlockAt(x,83,z).setType(Material.STONE);
+            var direction=(org.bukkit.block.data.Directional)in.getBlockData();direction.setFacing(BlockFace.WEST);in.setBlockData(direction);
+            for(int j=0;j<amount/64;j++)inv(in).setItem(j,new ItemStack(Material.IRON_INGOT,64));
+            mixedPorts.add(new MixedPort(n,id,link,in,out,amount,boost));
+        }
+        for(int i=0;i<6;i++){
+            int x=2+i*4,z=3;
+            Object source=make(UUID.randomUUID(),"CHEST","Mixed Source "+i),out=make(UUID.randomUUID(),"CHEST","Mixed Result "+i),craft=make(UUID.randomUUID(),"CRAFT","Mixed Crafter "+i);
+            resize(source,2);resize(out,2);boolean blocked=i>=3;
+            Block table=w.getBlockAt(x,90,z),input=w.getBlockAt(x,91,z),output=w.getBlockAt(x,89,z);
+            table.setType(Material.CRAFTING_TABLE);input.setType(Material.BARREL);output.setType(Material.BARREL);
+            attach(source,input);attach(out,output);attach(craft,table);w.getBlockAt(x+1,90,z).setType(Material.AIR);
+            page(source,1).setItem(53,new ItemStack(Material.OAK_LOG,64));
+            if(blocked)for(int p=0;p<2;p++)for(int slot=0;slot<54;slot++)page(out,p).setItem(slot,new ItemStack(Material.DIRT,64));
+            ItemStack[] recipe=new ItemStack[9];recipe[0]=new ItemStack(Material.OAK_LOG);set(craft,"recipe",recipe);
+            mixedCrafters.add(new MixedCraft(source,out,table,blocked));
+        }
+        mixedShared=makeOwned(UUID.randomUUID(),a.getUniqueId(),"CHEST","MixedShared");resize(mixedShared,2);
+        Block shared=w.getBlockAt(2,80,2);shared.setType(Material.BARREL);attach(mixedShared,shared);
+        for(int i=0;i<12;i++)page(mixedShared,1).setItem(i,new ItemStack(Material.DIAMOND,16));
+        call(plugin,"structural",new Class<?>[0]);
+    }
+    private void mixedStart()throws Exception{
+        if(mixedShared==null||mixedStarted)throw new IllegalStateException("Invalid mixed start");
+        mixedState();logScaleTimes("MIXED_BASELINE");
+        for(MixedPort p:mixedPorts){grant(p.input(),p.id(),true);grant(p.output(),p.id(),true);}
+        for(MixedCraft c:mixedCrafters){Block table=c.table();table.getRelative(BlockFace.EAST).setType(Material.REDSTONE_BLOCK);}
+        mixedStarted=true;
+        for(MixedCraft c:mixedCrafters){
+            Block t=c.table();getLogger().info("QA MIXED POWER "+t.getLocation()+" "+(t.isBlockPowered()||t.isBlockIndirectlyPowered())+" INPUT "+t.getRelative(BlockFace.UP).getType()+" OUTPUT "+t.getRelative(BlockFace.DOWN).getType());
+        }
+    }
+    private void mixedUnblock(){
+        if(!mixedStarted||mixedUnblocked)throw new IllegalStateException("Invalid mixed unblock");
+        for(MixedCraft c:mixedCrafters)if(c.blocked())try{page(c.output(),0).setItem(0,new ItemStack(Material.OAK_PLANKS,60));}catch(Exception e){throw new IllegalStateException(e);}
+        mixedUnblocked=true;
+    }
+    private void mixedState()throws Exception{
+        if(mixedShared==null)throw new IllegalStateException("Mixed fixture missing");
+        int nativeOut=0,boostOut=0,activeOut=0,blockedOut=0;
+        for(MixedPort p:mixedPorts){
+            int input=count(inv(p.input()),Material.IRON_INGOT),storage=countAll(p.group(),Material.IRON_INGOT),output=count(inv(p.output()),Material.IRON_INGOT);
+            if(input+storage+output!=p.expected()||!inv(p.link()).isEmpty())throw new IllegalStateException("Mixed port conservation failed "+p.id()+" "+input+"/"+storage+"/"+output);
+            if(p.boosted())boostOut+=output;else nativeOut+=output;
+        }
+        for(MixedCraft c:mixedCrafters){
+            int logs=countAll(c.source(),Material.OAK_LOG),planks=countAll(c.output(),Material.OAK_PLANKS),dirt=countAll(c.output(),Material.DIRT);
+            if(c.blocked()){
+                if(!mixedUnblocked){if(logs!=64||planks!=0||dirt!=108*64)throw new IllegalStateException("Blocked mixed crafter changed stock");}
+                else if((logs!=64||planks!=60)&&(logs!=63||planks!=64)||dirt!=107*64)throw new IllegalStateException("Unblocked mixed crafter exceeded exactly one recipe");
+                blockedOut+=planks;
+            }else{
+                if(logs*4+planks!=256||dirt!=0)throw new IllegalStateException("Mixed active craft conservation failed");
+                activeOut+=planks;
+            }
+        }
+        var a=Bukkit.getPlayerExact("QAOwning");var b=Bukkit.getPlayerExact("QAVisitor");if(a==null||b==null)throw new IllegalStateException("Mixed player disconnected");
+        int av=count(a.getInventory(),Material.DIAMOND),bv=count(b.getInventory(),Material.DIAMOND),sv=countAll(mixedShared,Material.DIAMOND);
+        // No cursor interaction in this phase: only native shift-clicks.
+        if(av+bv+sv!=192)throw new IllegalStateException("Shared diamond conservation failed "+av+"/"+bv+"/"+sv);
+        getLogger().info("QA MIXED STATE "+nativeOut+" "+boostOut+" "+activeOut+" "+blockedOut+" "+av+" "+bv+" "+sv);
+    }
     private void scalePhase(World w)throws Exception{
         int groups=128,rounds=8;
         List<Object> networks=new ArrayList<>();

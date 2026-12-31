@@ -62,6 +62,7 @@ jobs:
           python3 scripts/furnace-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
           python3 scripts/browse-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
           python3 scripts/recovery-inspect-qa.py --paper-runtime "$RUNNER_TEMP/chestflow-paper" --plugin "${jars[0]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
+          python3 scripts/mixed-client-qa.py --paper-runtime "$RUNNER_TEMP/chestflow-paper" --plugin "${jars[0]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
       - name: Native recipe remainders, filter conveyor and blocked crafter profile
         shell: bash
         env:
