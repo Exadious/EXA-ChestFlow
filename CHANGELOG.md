@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-alpha.17 (2026-12-31)
+
+- Fix a reproduced persistence-quarantine race: a previously queued physical-event hopper fallback could mutate stock after a write fault. Cancel old deferred work when configuration reloads or quarantine activates, recheck readiness before callback, and refuse native routing through locked/contaminated physical nodes.
+- Close stale ghost editors and revoke pending command-click configuration on reload; independent feature toggles retain existing storage and recipes.
+- Fix duplicate ItemDisplays after chunk unload/reload by waiting for entity load and reconciling exact namespaced ownership tags. Never delete unrelated displays. Remove owned displays on relevant feature disable or live quarantine.
+- Add actual deferred-fault, display lifetime, feature reload and two-client regression cases to the opt-in QA workflow.
+
 ## 1.0.0-alpha.16 (2026-12-31)
 
 - Fix reproduced Copper Golem death loss: virtual pickups now use native preserved main-hand equipment drop chance. Repair older tagged carriers when loaded; no manually duplicated extra death drops. Restore the prior drop chance on a failed pickup.

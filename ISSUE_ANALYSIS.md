@@ -20,7 +20,7 @@ Reference repository: https://github.com/ChestsPlusPlus/ChestsPlusPlus. Default 
 | [#15](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/15) | closed | 2 | Outside selected scope or third-party dependency: Legacy 1.16 target not supported. |
 | [#16](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/16) | closed | 2 | Implemented in new architecture; live regression pending: PrepareHopperTransferEvent skips rejected slots. |
 | [#17](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/17) | open | 1 | Partially addressed or requiring dedicated test / feature: Startup-configured disabled legacy aliases, including /ac; canonical commands remain, other plugins’ mappings untouched. |
-| [#18](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/18) | open | 1 | Implemented in new architecture; live regression pending: Independent feature toggles. |
+| [#18](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/18) | open | 1 | Alpha.17 actual independent chestlink, AutoCraft and display toggles; virtual state/recipes retained, no physical fallback. Exhaustive combinations unqualified. |
 | [#19](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/19) | open | 1 | Implemented in new architecture; live regression pending: Alphabetical hub ordering. |
 | [#20](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/20) | closed | 4 | Partially addressed or requiring dedicated test / feature: Use current Paper recipes; dried kelp regression pending. |
 | [#21](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/21) | closed | 7 | Partially addressed or requiring dedicated test / feature: Item-specific stack limits and metadata-aware transfer; other stacking plugins not tested. |
@@ -53,9 +53,9 @@ Reference repository: https://github.com/ChestsPlusPlus/ChestsPlusPlus. Default 
 | [#51](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/51) | open | 2 | Implemented in new architecture; live regression pending: Transactional crafting with full-output refusal; Wolfy not tested. |
 | [#52](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/52) | closed | 3 | Outside selected scope or third-party dependency: Old version-specific NMS no longer used. |
 | [#53](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/53) | closed | 1 | Outside selected scope or third-party dependency: Paper 1.17 not targeted. |
-| [#54](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/54) | closed | 4 | Implemented in new architecture; live regression pending: Non-persistent displays. |
-| [#55](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/55) | open | 4 | Implemented in new architecture; live regression pending: Display ownership plus chunk cleanup. |
-| [#56](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/56) | open | 4 | Implemented in new architecture; live regression pending: Cancel native transfer and schedule checked explicit move. |
+| [#54](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/54) | closed | 4 | Alpha.17 actual non-persistent owned item displays, update in place and immediate removal on relevant feature disable. |
+| [#55](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/55) | open | 4 | Alpha.17 fixes reproduced duplicate displays on actual chunk reload: wait for loaded entities and reconcile exact namespaced ownership tags; foreign display preserved. |
+| [#56](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/56) | open | 4 | Alpha.17 actual native fallback after canceled event; fix reproduced queued-transfer mutation after persistence quarantine, recheck settings generation/readiness and exact physical node. |
 | [#58](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/58) | closed | 0 | Implemented in new architecture; live regression pending: No dependency on legacy AnvilGUI; current trust command. |
 | [#59](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/59) | closed | 1 | Implemented in new architecture; live regression pending: Bounded processing and validation. |
 | [#61](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/61) | open | 9 | Partial mitigation; clean restart and abrupt-stop quarantine tested on Paper 26.3 in alpha.2. Cross-file inventory conservation and original reproduction remain open. |
@@ -70,7 +70,7 @@ Reference repository: https://github.com/ChestsPlusPlus/ChestsPlusPlus. Default 
 | [#74](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/74) | open | 0 | Implemented in new architecture; live regression pending: Loaded coordinates, no legacy NMS node lookup. |
 | [#77](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/77) | closed | 4 | Implemented in new architecture; live regression pending: Paper recipe result API; actual crafting regression planned. |
 | [#78](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/78) | closed | 0 | Implemented in new architecture; live regression pending: Hopper filters independently toggleable. |
-| [#79](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/79) | closed | 2 | Implemented in new architecture; live regression pending: Reload config without writing defaults over state. |
+| [#79](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/79) | closed | 2 | Alpha.17 actual reload preserves byte-identical saved state, closes stale ghost editors and invalidates pending/queued configuration actions. |
 | [#80](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/80) | closed | 0 | Implemented in new architecture; live regression pending: Per-player numeric permissions. |
 | [#81](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/81) | open | 2 | Implemented in new architecture; live regression pending: Trust command and group member access; no anvil dependency. |
 | [#84](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/84) | open | 0 | Partially addressed or requiring dedicated test / feature: Physical double chests intentionally refused; shared 54-slot inventory. |

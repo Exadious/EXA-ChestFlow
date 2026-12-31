@@ -1,3 +1,31 @@
+# Test report — 1.0.0-alpha.17
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `3d072678b6b60cabb9672d2e6bc3e827b68b44f7c93cab85c52c54f7b9a8aeed` (172,339 bytes).
+
+## Reproduced defects and fixes
+
+- On the exact published Alpha 16 distribution with native hopper search disabled, a real canceled hopper event queued a physical-event fallback. An actual write fault in the event window entered quarantine before the next tick, yet the queued callback still moved one emerald: physical hopper 4 / virtual storage 11 instead of 5 / 10. Alpha 17 invalidates queued work on reload and quarantine and rechecks readiness, configuration generation and exact safe loaded node before deferred transfer. The corrected actual test retains 5 / 10, empty raw container, exact last-durable bytes and dirty marker. Healthy fallback still transfers exactly once. Native routing refuses an unexpected raw item or locked raw barrel and resumes only when safe.
+- A real chunk-unload/reload probe reproduced duplicate ItemDisplays (two entities for one node). Alpha 17 waits for entity loading and reconciles exact namespaced ownership tags. Actual repeated tests now show exactly one ephemeral owned display after reload, updated in place, and the unrelated persistent decorative display remains untouched. Displays are removed on relevant feature disable or live quarantine; unmarked foreign decorations are never deleted.
+- Supported configuration reload preserves saved stock, independently toggles native chestlinks, AutoCraft and displays, closes stale ghost editors and invalid virtual views, and invalidates pending command-click configuration and delayed menu openings. Two real native protocol clients demonstrate stale link rejection and recipe editor closure even while the independent chestlink system remains available.
+
+## Actual tests
+
+- Clean Gradle build: **75 JUnit/MockBukkit tests passed**, no failures, errors or skips; 73 previous tests and two new configuration-generation and deferred-view tests.
+- **27 actual feature/display lifecycle assertions**, including independent toggles, byte-identical saved state on reload, healthy deferred fallback, locked/contaminated physical container refusal and recovery, chunk unload/reload, exact one owned display and unchanged foreign display. Script `scripts/feature-qa.sh` exited zero; clean marker removed.
+- **22 actual persistence-failure assertions** (8 structural, 7 periodic, 7 deferred fallback race), exact prior state plus retained dirty marker verified after every shutdown. Reproducible with `scripts/persistence-qa.sh`.
+- **34 actual native client/WorldGuard assertions**, WorldGuard 7.0.22 and WorldEdit 7.4.6 verified against pinned hashes, including eight new real configuration reload/pending-link/recipe editor checks and prior concurrent extraction.
+- **19 actual native Golem lifecycle assertions** (7 + 12), exact previous death fix retested; all carried 16 emeralds dropped without duplication after actual non-player death. **41 depot/restart/scale assertions** (25/4/12); 128 networks and 256 hoppers, exact 16,384 items conserved. 101 recent positive tick samples per window: baseline p50/95/99 1.263/3.738/16.848 ms, average 2.252 ms; loaded 0.947/5.389/13.789 ms, average 2.180 ms. Synthetic workload, not production TPS qualification.
+- **161 normal actual Paper assertions** across thirteen starts (8/6/13/4/14/7/15/16/10/12/12/19/25), including abrupt-stop/quarantine exact checksums; 2,000 transfer micro-benchmark 22.65 ms including harness. **27 migration/restart assertions** (16/11), all passed.
+- Total **331 actual Paper assertions**, all suite exit codes zero; the exact tested JAR hashes unchanged after full QA. No production data. Opt-in workflow includes new scripts; hosted push CI will be checked.
+
+## Remaining release gates
+
+Configuration and display lifecycle are qualified for the tested cases, not exhaustive feature combinations or arbitrary third-party interactions. Clean restart recommended when updating older alphas; unmarked old visual entities cannot safely be distinguished from someone else's decorations. Whole-world save/crash atomicity, full real Silk Touch break/relink and graphical GUI paths, actual historical migration backups, direct CraftBook and arbitrary third-party integration, dynamic recipes, larger mixed-player workloads, full original issue parity and upstream Paper dependency advisories remain unqualified.
+
+**Decision:** alpha/pre-release only. Use backed-up isolated test worlds, never the QA JAR in production.
+
+---
+
 # Test report — 1.0.0-alpha.16
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `2a113bd579309fdde2944447b8e75b52ab4ffa90c47a8653cfe2412c0018fc27` (170,661 bytes).

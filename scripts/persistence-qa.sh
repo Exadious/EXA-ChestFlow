@@ -6,7 +6,7 @@ qa="$(mktemp -d)"
 echo "Isolated persistence QA root: $qa"
 curl -fsSL --retry 2 -A 'EXA-ChestFlow-QA/1.0 (https://github.com/Exadious/EXA-ChestFlow)' https://fill-data.papermc.io/v1/objects/4f241ca112ac83c862ef6ccb06fa9b6f89a2e65a3ca20d0d3e0ab90815683a80/paper-26.3-278.jar -o "$qa/paper.jar"
 echo "4f241ca112ac83c862ef6ccb06fa9b6f89a2e65a3ca20d0d3e0ab90815683a80  $qa/paper.jar" | sha256sum -c -
-for phase in structural-failure periodic-failure; do
+for phase in structural-failure periodic-failure fallback-failure; do
   run="$qa/$phase"
   mkdir -p "$run/plugins/bStats"; cp "$qa/paper.jar" "$run/paper.jar"
   cp "$root"/build/libs/EXA-ChestFlow-*.jar "$run/plugins/"

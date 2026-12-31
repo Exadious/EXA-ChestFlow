@@ -54,3 +54,17 @@ Exact production JAR SHA-256 `2a113bd579309fdde2944447b8e75b52ab4ffa90c47a8653cf
 | Loaded | 1.121 | 9.927 | 13.973 | 2.882 |
 
 101 recent positive tick samples in each window; the same synthetic-test limitations apply.
+
+## Alpha 17 retest
+
+Exact production JAR SHA-256 `3d072678b6b60cabb9672d2e6bc3e827b68b44f7c93cab85c52c54f7b9a8aeed`.
+Same 128-network/256-hopper workload, all 12 assertions passed,
+16,384 items conserved; no group starved or used raw storage.
+
+| State | p50 ms | p95 ms | p99 ms | Paper average ms |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 1.263 | 3.738 | 16.848 | 2.252 |
+| Loaded | 0.947 | 5.389 | 13.789 | 2.180 |
+
+101 recent positive tick samples per window. Measurement variation in
+this isolated scenario is not a claim of overall performance improvement.

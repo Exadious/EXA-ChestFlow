@@ -98,6 +98,8 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("migration-restart")){migrationPhase(w,true);return;}
             if(phase.equals("structural-failure")){persistenceFailurePhase(w,false);return;}
             if(phase.equals("periodic-failure")){persistenceFailurePhase(w,true);return;}
+            if(phase.equals("fallback-failure")){fallbackFailurePhase(w);return;}
+            if(phase.equals("feature-lifecycle")){featurePhase(w);return;}
             if(phase.equals("pages")){pagesPhase(w);return;}
             if(phase.equals("furnace")){furnacePhase(w);return;}
             if(phase.equals("filter-overflow")){filterOverflowPhase(w);return;}
@@ -1052,6 +1054,156 @@ public final class RealPaperHarness extends JavaPlugin {
                 }
             }catch(Throwable error){task[0].cancel();fail(error);}
         },2,2);
+    }
+
+    private static final UUID FEATURE_CHEST=UUID.fromString("4259f351-4d15-445b-bccc-666666666682");
+    private static final UUID FEATURE_CRAFT=UUID.fromString("4259f351-4d15-445b-bccc-666666666683");
+    private List<org.bukkit.entity.ItemDisplay> nodeDisplays(Block block){
+        return block.getWorld().getNearbyEntities(block.getLocation().add(.5,1.08,.5),.7,.7,.7).stream()
+            .filter(e->e instanceof org.bukkit.entity.ItemDisplay&&e.isValid()).map(e->(org.bukkit.entity.ItemDisplay)e).toList();
+    }
+    private void featureReload(String key,boolean value){
+        plugin.getConfig().set("features."+key,value);plugin.saveConfig();
+        if(!Bukkit.dispatchCommand(Bukkit.getConsoleSender(),"chestflow reload"))throw new IllegalStateException("Reload command unavailable");
+    }
+    private void featurePhase(World w)throws Exception{
+        int cx=13,cz=13;w.setChunkForceLoaded(cx,cz,true);
+        Block link=w.getBlockAt(210,85,210),incoming=w.getBlockAt(211,85,210);
+        link.setType(Material.BARREL);incoming.setType(Material.HOPPER);w.getBlockAt(211,84,210).setType(Material.STONE);
+        var dir=(org.bukkit.block.data.Directional)incoming.getBlockData();dir.setFacing(BlockFace.WEST);incoming.setBlockData(dir);
+        Object n=make(FEATURE_CHEST,"CHEST","Feature Storage");attach(n,link);grant(incoming,FEATURE_CHEST,true);
+        virtual(n).setItem(0,new ItemStack(Material.DIAMOND,3));
+        Block table=w.getBlockAt(6,80,6),craftInput=w.getBlockAt(7,80,6),output=w.getBlockAt(6,79,6);
+        table.setType(Material.CRAFTING_TABLE);craftInput.setType(Material.BARREL);output.setType(Material.HOPPER);w.getBlockAt(6,78,6).setType(Material.STONE);
+        Object craft=make(FEATURE_CRAFT,"CRAFT","Feature Craft");attach(craft,table);
+        ItemStack[] recipe=new ItemStack[9];recipe[0]=new ItemStack(Material.OAK_LOG);set(craft,"recipe",recipe);
+        grant(craftInput,FEATURE_CRAFT,true);grant(output,FEATURE_CRAFT,true);
+        call(plugin,"structural",new Class<?>[0]);
+        Path data=plugin.getDataFolder().toPath().resolve("state.yml");byte[] last=Files.readAllBytes(data);
+        final int[] stage={0},reloadWait={0};final BukkitTask[] task={null};final UUID[] oldDisplay={null},foreignDisplay={null};
+        task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                switch(stage[0]++){
+                    case 0 -> {
+                        var displays=nodeDisplays(link);
+                        check(displays.size()==1&&!displays.getFirst().isPersistent()&&displays.getFirst().getItemStack().getType()==Material.DIAMOND,"Exactly one nonpersistent display representing virtual stock");
+                        oldDisplay[0]=displays.getFirst().getUniqueId();
+                        featureReload("item-displays",false);
+                        check(nodeDisplays(link).isEmpty(),"Reload immediately removes disabled displays");
+                        check(Arrays.equals(last,Files.readAllBytes(data))&&count(virtual(n),Material.DIAMOND)==3,"Reload changes config, not exact saved storage");
+                        inv(incoming).setItem(0,new ItemStack(Material.EMERALD,2));
+                    }
+                    case 1 -> {
+                        check(count(virtual(n),Material.EMERALD)==2&&count(inv(incoming),Material.EMERALD)==0&&nodeDisplays(link).isEmpty(),"Display toggle leaves native chestlink routing active");
+                        featureReload("item-displays",true);
+                        plugin.getConfig().set("native-hopper-search",false);plugin.saveConfig();
+                        check(Bukkit.dispatchCommand(Bukkit.getConsoleSender(),"chestflow reload"),"Reload selects explicit physical-event fallback mode");
+                        inv(incoming).setItem(0,new ItemStack(Material.EMERALD,1));
+                        virtual(n).setItem(0,new ItemStack(Material.IRON_INGOT,7));
+                    }
+                    case 2 -> {
+                        check(count(virtual(n),Material.EMERALD)==3&&inv(incoming).isEmpty()&&inv(link).isEmpty(),"Healthy deferred fallback transfers exactly one item without physical staging");
+                        var displays=nodeDisplays(link);check(displays.size()==1&&displays.getFirst().getItemStack().getType()==Material.IRON_INGOT&&!displays.getFirst().getUniqueId().equals(oldDisplay[0]),"Reenabled display has current representative material and no duplicate");
+                        oldDisplay[0]=displays.getFirst().getUniqueId();virtual(n).setItem(0,new ItemStack(Material.GOLD_INGOT,9));
+                        plugin.getConfig().set("native-hopper-search",true);plugin.saveConfig();Bukkit.dispatchCommand(Bukkit.getConsoleSender(),"chestflow reload");
+                    }
+                    case 3 -> {
+                        var displays=nodeDisplays(link);check(displays.size()==1&&displays.getFirst().getUniqueId().equals(oldDisplay[0])&&displays.getFirst().getItemStack().getType()==Material.GOLD_INGOT,"Existing display updates in place, no accumulating entities");
+                        featureReload("chestlinks",false);
+                        inv(incoming).setItem(0,new ItemStack(Material.DIAMOND,5));inv(craftInput).setItem(0,new ItemStack(Material.OAK_LOG,1));
+                    }
+                    case 4 -> {
+                        check(count(inv(incoming),Material.DIAMOND)==5&&countAll(n,Material.DIAMOND)==0&&inv(link).isEmpty(),"Disabled linked chest blocks native hopper without physical fallback");
+                        check(count(inv(output),Material.OAK_PLANKS)==4&&inv(craftInput).isEmpty(),"AutoCraft remains enabled and functional when chestlinks are disabled");
+                        check(nodeDisplays(link).isEmpty(),"Disabled chestlink does not display stale item");
+                        featureReload("autocraft",false);featureReload("chestlinks",true);
+                        inv(craftInput).setItem(0,new ItemStack(Material.OAK_LOG,1));
+                    }
+                    case 5 -> {
+                        check(count(virtual(n),Material.DIAMOND)==5&&inv(incoming).isEmpty(),"Reenabled chestlink resumes exact authorized hopper transfer");
+                        check(count(inv(craftInput),Material.OAK_LOG)==1&&count(inv(output),Material.OAK_PLANKS)==4,"Disabled AutoCraft independently retains ingredients");
+                        var displays=nodeDisplays(link);check(displays.size()==1,"Reenabled chestlink creates precisely one display");
+                        inv(link).setItem(0,new ItemStack(Material.STONE,1));inv(incoming).setItem(0,new ItemStack(Material.DIAMOND,1));
+                    }
+                    case 6 -> {
+                        check(count(inv(incoming),Material.DIAMOND)==1&&countAll(n,Material.DIAMOND)==5&&count(inv(link),Material.STONE)==1,"Unexpected physical contents block native routing without hiding or changing items");
+                        inv(link).clear();var barrel=(Barrel)link.getState();barrel.setLock("Test lock");barrel.update();
+                    }
+                    case 7 -> {
+                        check(count(inv(incoming),Material.DIAMOND)==1&&countAll(n,Material.DIAMOND)==5&&inv(link).isEmpty(),"Locked linked barrel blocks authorized native routing");
+                        var barrel=(Barrel)link.getState();barrel.setLock(null);barrel.update();
+                    }
+                    case 8 -> {
+                        check(count(virtual(n),Material.DIAMOND)==6&&inv(incoming).isEmpty(),"Unlock and restored empty raw node allow normal transfer again");
+                        var displays=nodeDisplays(link);check(displays.size()==1,"One display still exists before actual unload");
+                        oldDisplay[0]=displays.getFirst().getUniqueId();
+                        var foreign=w.spawn(link.getLocation().add(.5,1.08,.5),org.bukkit.entity.ItemDisplay.class,d->{d.setPersistent(true);d.setItemStack(new ItemStack(Material.BOOK));});
+                        foreignDisplay[0]=foreign.getUniqueId();
+                        check(nodeDisplays(link).size()==2,"Unrelated persistent decorative display coexists before unload");
+                        w.setChunkForceLoaded(cx,cz,false);w.unloadChunk(cx,cz,true);
+                    }
+                    case 9 -> {
+                        check(!w.isChunkLoaded(cx,cz),"Display-containing chunk actually unloaded");
+                        Entity old=Bukkit.getEntity(oldDisplay[0]);
+                        check(!((Map<?,?>)field(plugin,"displays")).containsValue(oldDisplay[0])&&(old==null||!old.isValid()),"Unloaded display is removed from world and plugin index");
+                        check(countAll(n,Material.GOLD_INGOT)==9&&countAll(n,Material.EMERALD)==3&&countAll(n,Material.DIAMOND)==6,"Virtual contents preserved while chunk is absent");
+                        w.setChunkForceLoaded(cx,cz,true);w.getChunkAt(cx,cz);
+                        check(w.isChunkLoaded(cx,cz)&&link.getType()==Material.BARREL,"Chunk and original physical node actually reloaded");
+                    }
+                    case 10 -> {
+                        var displays=nodeDisplays(link);
+                        var owned=displays.stream().filter(d->d.getPersistentDataContainer().has(new NamespacedKey(plugin,"display-node"),PersistentDataType.STRING)).toList();
+                        if(owned.isEmpty()&&reloadWait[0]++<3){stage[0]=10;break;}
+                        check(owned.size()==1&&!owned.getFirst().getUniqueId().equals(oldDisplay[0])&&!owned.getFirst().isPersistent(),"Loaded chunk recreates exactly one owned ephemeral display: count="+owned.size()+" total="+displays.size()+" loaded="+w.isChunkLoaded(cx,cz));
+                        check(displays.size()==2&&displays.stream().anyMatch(d->d.getUniqueId().equals(foreignDisplay[0])&&d.isPersistent()&&d.getItemStack().getType()==Material.BOOK),"Unrelated persistent display remains intact, no stray plugin displays");
+                        check(inv(link).isEmpty(),"Physical linked node remains empty throughout toggles and unload");
+                        task[0].cancel();getLogger().info("QA COMPLETE FEATURE_LIFECYCLE "+passes);Bukkit.shutdown();
+                    }
+                    default -> throw new IllegalStateException("Unexpected feature stage");
+                }
+            }catch(Throwable failure){task[0].cancel();fail(failure);}
+        },60,60);
+    }
+
+    private void fallbackFailurePhase(World w)throws Exception{
+        plugin.getConfig().set("native-hopper-search",false);
+        Block target=w.getBlockAt(1,80,1),incoming=w.getBlockAt(1,81,1);
+        target.setType(Material.CHEST);incoming.setType(Material.HOPPER);w.getBlockAt(1,79,1).setType(Material.STONE);
+        Object n=make(CHEST,"CHEST","QA Deferred Fallback");attach(n,target);grant(incoming,CHEST,true);
+        virtual(n).setItem(0,new ItemStack(Material.EMERALD,10));call(plugin,"structural",new Class<?>[0]);
+        Path data=plugin.getDataFolder().toPath().resolve("state.yml");byte[] last=Files.readAllBytes(data);
+        Files.createDirectories(getDataFolder().toPath());Files.write(getDataFolder().toPath().resolve("last-durable.yml"),last);
+        final boolean[] observed={false};
+        Bukkit.getPluginManager().registerEvents(new Listener(){
+            @EventHandler(priority=EventPriority.MONITOR)
+            public void moving(InventoryMoveItemEvent e){
+                if(observed[0]||e.getSource().getLocation()==null||e.getDestination().getLocation()==null
+                        ||!e.getSource().getLocation().getBlock().equals(incoming)||!e.getDestination().getLocation().getBlock().equals(target))return;
+                observed[0]=true;
+                try{
+                    check(e.isCancelled()&&!((Set<?>)field(plugin,"scheduledMoves")).isEmpty(),"Real native hopper event queues deferred virtual fallback before failure");
+                    Object original=field(plugin,"store");call(original,"close",new Class<?>[0]);
+                    Path blocker=plugin.getDataFolder().toPath().resolve("qa-write-blocker");Files.writeString(blocker,"untouched blocker");
+                    var constructor=original.getClass().getDeclaredConstructor(Path.class,java.util.logging.Logger.class);constructor.setAccessible(true);
+                    Object failing=constructor.newInstance(blocker.resolve("state.yml"),plugin.getLogger());set(plugin,"store",failing);
+                    boolean failed=false;try{call(failing,"flush",new Class<?>[]{String.class},"format: 1\n");}catch(InvocationTargetException expected){failed=true;}
+                    check(failed&&(boolean)call(failing,"failed",new Class<?>[0]),"Actual write failure occurs after fallback is queued");
+                    call(plugin,"observePersistenceFault",new Class<?>[0]);
+                    check((boolean)field(plugin,"quarantined")&&!(boolean)field(plugin,"ready"),"Quarantine activates before deferred callback");
+                    Bukkit.getScheduler().runTaskLater(RealPaperHarness.this,()->{
+                        try{
+                            int left=count(inv(incoming),Material.EMERALD),stored=count(virtual(n),Material.EMERALD);
+                            check(left==5&&stored==10&&inv(target).isEmpty(),"Previously queued fallback cannot drain or mutate virtual stock after quarantine: "+left+"/"+stored);
+                            check(Arrays.equals(last,Files.readAllBytes(data))&&Files.readString(blocker).equals("untouched blocker"),"Exact durable state and unrelated blocker unchanged");
+                            check(Files.isRegularFile(plugin.getDataFolder().toPath().resolve("state.running")),"Dirty marker remains after deferred fault");
+                            getLogger().info("QA COMPLETE FALLBACK_FAILURE "+passes);Bukkit.shutdown();
+                        }catch(Throwable failure){fail(failure);}
+                    },40);
+                }catch(Throwable failure){fail(failure);}
+            }
+        },this);
+        inv(incoming).setItem(0,new ItemStack(Material.EMERALD,5));
+        Bukkit.getScheduler().runTaskLater(this,()->{if(!observed[0])fail(new IllegalStateException("Native fallback event never observed"));},200);
     }
 
     private void persistenceFailurePhase(World w,boolean async)throws Exception{
