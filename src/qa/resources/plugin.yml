@@ -61,3 +61,12 @@ commands:
     usage: /qa-overflow-mode <mode>
   qa-overflow-state:
     usage: /qa-overflow-state
+
+  qa-marker-fixture:
+    usage: /qa-marker-fixture
+  qa-marker-set:
+    usage: /qa-marker-set <UUID>
+  qa-marker-save:
+    usage: /qa-marker-save
+  qa-marker-state:
+    usage: /qa-marker-state

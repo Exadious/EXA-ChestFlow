@@ -56,6 +56,60 @@ public final class RealPaperHarness extends JavaPlugin {
     private int overflowEvents;
     private final Map<UUID,org.bukkit.permissions.PermissionAttachment> qaPermissions=new HashMap<>();
     @Override public boolean onCommand(org.bukkit.command.CommandSender sender,org.bukkit.command.Command command,String label,String[] args){
+        String probePhase=System.getProperty("chestflow.qa.phase","");
+        if(Set.of("player-marker-probe","player-marker-restart").contains(probePhase)&&sender==Bukkit.getConsoleSender()
+                &&Set.of("qa-marker-fixture","qa-marker-set","qa-marker-save","qa-marker-state").contains(command.getName())){
+            try{
+                org.bukkit.entity.Player player=Bukkit.getPlayerExact("QAOwning");
+                if(player==null)return false;
+                String operation=command.getName();
+                NamespacedKey key=new NamespacedKey(this,"transfer-marker");
+                // The restart phase is read-only. This entire command family
+                // belongs to the separately packaged disposable QA harness.
+                if(operation.equals("qa-marker-state")&&args.length==0){
+                    Object vault=qaOverflowGroup("CrashVault");
+                    if(vault==null)return false;
+                    int exactPlayer=0,allPlayer=0,exactVirtual=0,allVirtual=0;
+                    ItemStack sample=qaMarkerItem(1);
+                    for(ItemStack item:player.getInventory().getStorageContents())if(item!=null&&item.getType()==Material.DIAMOND){
+                        allPlayer+=item.getAmount();if(item.isSimilar(sample))exactPlayer+=item.getAmount();
+                    }
+                    for(Object page:(List<?>)call(vault,"pages",new Class<?>[0]))for(ItemStack item:((Inventory)page).getStorageContents())
+                        if(item!=null&&item.getType()==Material.DIAMOND){allVirtual+=item.getAmount();if(item.isSimilar(sample))exactVirtual+=item.getAmount();}
+                    String marker=player.getPersistentDataContainer().get(key,PersistentDataType.STRING);
+                    String playerFingerprint=qaInventoryFingerprint(player.getInventory().getStorageContents());
+                    String virtualFingerprint=qaInventoryFingerprint(virtual(vault).getStorageContents());
+                    getLogger().info("QA MARKER STATE "+(marker==null?"none":marker)+" "+exactPlayer+" "+allPlayer+" "+exactVirtual+" "+allVirtual+" "+playerFingerprint+" "+virtualFingerprint);return true;
+                }
+                if(!probePhase.equals("player-marker-probe"))return false;
+                if(operation.equals("qa-marker-fixture")&&args.length==0){
+                    if(!player.getInventory().isEmpty())throw new IllegalStateException("QA player must start empty");
+                    player.getInventory().setItem(0,qaMarkerItem(16));getLogger().info("QA MARKER FIXTURE");return true;
+                }
+                if(operation.equals("qa-marker-set")&&args.length==1){
+                    String marker=UUID.fromString(args[0]).toString();
+                    player.getPersistentDataContainer().set(key,PersistentDataType.STRING,marker);
+                    getLogger().info("QA MARKER SET "+marker);return true;
+                }
+                if(operation.equals("qa-marker-save")&&args.length==0){
+                    player.saveData();
+                    // Pinned Paper 26.3 test worlds only. No path argument and
+                    // no arbitrary discovery or production save/force promise.
+                    Path root=Path.of("").toRealPath();
+                    Path directory=root.resolve("world/players/data");
+                    Path file=directory.resolve(player.getUniqueId()+".dat");
+                    if(!directory.toRealPath().equals(directory)||!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)
+                            ||!file.toRealPath().equals(file)||Files.size(file)>16L*1024*1024)
+                        throw new IllegalStateException("Unexpected disposable player data path");
+                    try(var channel=java.nio.channels.FileChannel.open(file,StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS)){channel.force(true);}
+                    try(var channel=java.nio.channels.FileChannel.open(directory,StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS)){channel.force(true);}
+                    String digest=HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
+                    getLogger().info("QA MARKER SAVED "+digest);return true;
+                }
+            }catch(Throwable failure){fail(failure);return true;}
+            return false;
+        }
+
         if("mixed-client".equals(System.getProperty("chestflow.qa.phase"))&&sender==Bukkit.getConsoleSender()&&args.length==0&&Set.of("qa-mixed-setup","qa-mixed-start","qa-mixed-state","qa-mixed-unblock","qa-mixed-finish","qa-mixed-sample").contains(command.getName())){
             try{
                 World w=Bukkit.getWorlds().getFirst();
@@ -302,6 +356,27 @@ public final class RealPaperHarness extends JavaPlugin {
         if(yes)tile.getPersistentDataContainer().set(k,PersistentDataType.BYTE,(byte)1);else tile.getPersistentDataContainer().remove(k);
         tile.update();
     }
+    private String qaInventoryFingerprint(ItemStack[] contents)throws Exception{
+        ItemStack[] normalized=new ItemStack[contents.length];
+        for(int i=0;i<contents.length;i++)if(contents[i]!=null&&!contents[i].getType().isAir())normalized[i]=contents[i].clone();
+        byte[] serialized=ItemStack.serializeItemsAsBytes(normalized);
+        ItemStack[] decoded=ItemStack.deserializeItemsFromBytes(serialized);
+        if(decoded.length!=normalized.length)throw new IllegalStateException("Inventory codec changed slot count");
+        for(int i=0;i<decoded.length;i++){
+            ItemStack item=decoded[i];if(item!=null&&item.getType().isAir())item=null;
+            if(!Objects.equals(normalized[i],item))throw new IllegalStateException("Inventory codec changed exact stack at "+i);
+        }
+        // Candidate fingerprint only: stable serialization on this fixture
+        // does not establish a canonical codec for all components/versions.
+        return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(serialized));
+    }
+    private ItemStack qaMarkerItem(int count){
+        ItemStack item=new ItemStack(Material.DIAMOND,count);var meta=item.getItemMeta();
+        meta.displayName(net.kyori.adventure.text.Component.text("QA Recovery Witness"));
+        meta.lore(List.of(net.kyori.adventure.text.Component.text("Exact metadata fixture")));
+        meta.getPersistentDataContainer().set(new NamespacedKey(this,"transfer-item"),PersistentDataType.STRING,"fixture");
+        item.setItemMeta(meta);return item;
+    }
     private ItemStack qaItem(Material m,int count,String name){
         ItemStack item=new ItemStack(m,count);if(!name.equals("-")){var meta=item.getItemMeta();meta.displayName(net.kyori.adventure.text.Component.text(name));item.setItemMeta(meta);}return item;
     }
@@ -351,6 +426,9 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("furnace-client")){getLogger().info("QA READY FURNACE_CLIENT");return;}
             if(phase.equals("browse-client")){getLogger().info("QA READY BROWSE_CLIENT");return;}
             if(phase.equals("overflow-client")){overflowClientPhase(w);getLogger().info("QA READY OVERFLOW_CLIENT");return;}
+            if(phase.equals("player-marker-probe")||phase.equals("player-marker-restart")){
+                getLogger().info("QA READY PLAYER_MARKER");return;
+            }
             if(phase.equals("sign-client")||phase.equals("furnace-sign-client")){
                 // A late protection/plugin veto or rewrite must invalidate an already queued sign action.
                 // Registered after production listeners; no normal production data or events use this harness.

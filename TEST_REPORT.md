@@ -58,6 +58,54 @@ cases only establish observed selected diamond conservation, not other item
 or world data consistency. **No crash outcome has been automatically
 reconciled or fixed.** See the [recovery audit guide](docs/RECOVERY_AUDIT.md).
 
+## Test-only recovery transaction prerequisites (same Alpha.30 distribution)
+
+The production JAR remains byte-identical to the released Alpha.30 SHA
+`eefa9e20cf9e9214adfa5b73a9e830d2a9e370d9799783b68d5c67eb297888a8`.
+New QA-only JAR SHA
+`2acbd32141b8a836c72e83a2c06106e4e7e9eb4e05e72bdd04733bf1561a641a`
+was identical before and after the dedicated native marker test. No production
+journal, marker schema, recovery replay or version change has been made.
+
+- **102 JUnit tests passed on the isolated Linux environment**, 84 existing
+  plus 10 test-only evidence classification and 8 test-only durable-intent
+  envelope checks, no failures, errors or skips. The classification requires
+  exact participant, marker and snapshot fingerprint; any unknown or wrong
+  evidence stays ambiguous, and no mixed evidence is automatically replayed.
+  The Linux-only bounded immutable-journal prototype forces its synthetic
+  file and directory, rejects an existing intent without overwriting it,
+  verifies envelope integrity and refuses corrupted, truncated, oversized,
+  unknown-format or invalid participant inputs. There is deliberately no
+  replay, acknowledgement or deletion method. This is not a production
+  write-ahead log or power-loss/Windows qualification.
+- **80 actual native Paper assertions passed** in four separately isolated
+  native deposit/withdrawal and saved/unsaved process-kill/restart probes.
+  Metadata-bearing fixture diamonds included a custom name, lore and item
+  PDC entry. Distinct QA-only player transaction UUIDs and the full relevant
+  inventory were verified together in actual Paper 26.3-278 player NBT under
+  `BukkitValues/exa-chestflow-qa:transfer-marker` and `Inventory`. The real
+  `Player.saveData()` call followed by strict file and parent directory force
+  on the tested Linux filesystem returned a readback SHA matching the
+  actual selected file. If not explicitly saved, both marker and inventory
+  remained the exact prior file bytes. Actual native player reload recovered
+  the correct selected paired marker and full item metadata in all cases.
+- Candidate Paper `ItemStack.serializeItemsAsBytes` serialization of both
+  complete selected slot arrays was round-tripped with exact slot equality
+  and SHA-256 fingerprints distinguished the changed arrays. After each
+  native restart the expected player and prior durable virtual page
+  fingerprints matched. This qualifies the single metadata-bearing fixture
+  and empty slots on this pinned runtime only; it is **not proof** of a
+  canonical full item codec across all components or versions.
+- The independent production plugin snapshot intentionally stayed prior,
+  so saved-player withdrawals/deposits still produced selected totals 32/0
+  instead of 16. Unsaved-player cases retained selected 16. Quarantine
+  refused normal linked access, retained independent state bytes and
+  remained during the actual quarantined shutdown. **No production recovery
+  repair was attempted.** See the test-only
+  [recovery transaction protocol design](docs/RECOVERY_PROTOCOL.md) for
+  required future intent durability, same-plugin-snapshot marker,
+  participant identity, replay and failure-boundary qualification.
+
 ## Remaining release gates
 
 The actual independently persisted vanilla player/world and plugin snapshots remain a cross-file crash consistency hazard. Quarantine/login containment is not recovery. Historical production backups, v2 config cleanup, arbitrary third-party integrations, graphical clients and broad remaining GUI combinations, special/dynamic recipes, longer mixed multiplayer workloads, exhaustive original regressions and full cross-file crash reconciliation remain unqualified. Stable release not approved.
