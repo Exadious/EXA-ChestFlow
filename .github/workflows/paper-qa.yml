@@ -56,3 +56,13 @@ jobs:
           python3 scripts/client-protection-qa.py "${args[@]}"
           python3 scripts/silk-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
           python3 scripts/permissions-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
+      - name: Native recipe remainders, filter conveyor and blocked crafter profile
+        shell: bash
+        env:
+          RUN_PAPER_QA_EULA: 'true'
+        run: |
+          set -euo pipefail
+          export PAPER_QA_RUNTIME_CACHE="$RUNNER_TEMP/chestflow-paper"
+          bash scripts/supplemental-qa.sh remainders
+          bash scripts/supplemental-qa.sh filter-conveyor
+          bash scripts/supplemental-qa.sh craft-profile

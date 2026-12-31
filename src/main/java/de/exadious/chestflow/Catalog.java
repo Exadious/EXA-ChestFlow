@@ -79,6 +79,8 @@ final class Catalog {
                 n.resize(y.getInt(count,1));if(n.pageCount()>1&&!y.isList(at+"items"))throw new IllegalArgumentException("Missing paginated inventory");n.setContents(array(y.getList(at+"items"),Network.PAGE_SIZE*n.pageCount()));
             }
             else {n.recipe=array(y.getList(at+"recipe"),9);String batch=at+"min-craft-output";if(y.contains(batch)&&!y.isInt(batch))throw new IllegalArgumentException("Invalid craft batch threshold");n.minimumCraftOutput=Network.validateMinimumCraftOutput(y.getInt(batch,1));
+                String remainders=at+"remainders-to-output";if(y.contains(remainders)&&!y.isBoolean(remainders))throw new IllegalArgumentException("Invalid craft remainder policy");
+                n.remaindersToOutput=y.getBoolean(remainders,false);
                 String variantKey=at+"recipe-variant-key",variantResult=at+"recipe-variant-result";
                 if(y.contains(variantKey)||y.contains(variantResult)){
                     if(!y.isString(variantKey)||!y.isItemStack(variantResult))throw new IllegalArgumentException("Invalid recipe variant binding");
@@ -127,7 +129,7 @@ final class Catalog {
             Network a=entry.getValue(),b=other.groups.get(entry.getKey());
             if(!a.owner.equals(b.owner)||a.kind!=b.kind||!a.name.equals(b.name)||a.publiclyAccessible!=b.publiclyAccessible
                     ||a.sort!=b.sort||!a.members.equals(b.members)||!a.nodes.equals(b.nodes)||a.pageCount()!=b.pageCount()
-                    ||a.hopperRate!=b.hopperRate||!Objects.equals(a.overflow,b.overflow)||a.minimumCraftOutput!=b.minimumCraftOutput
+                    ||a.hopperRate!=b.hopperRate||!Objects.equals(a.overflow,b.overflow)||a.minimumCraftOutput!=b.minimumCraftOutput||a.remaindersToOutput!=b.remaindersToOutput
                     ||!Objects.equals(a.recipeVariants,b.recipeVariants))return false;
             if(a.kind==Network.Kind.CHEST&&!Arrays.equals(InventoryOps.copy(a.contents()),InventoryOps.copy(b.contents())))return false;
             if(a.kind==Network.Kind.CRAFT&&!Arrays.equals(InventoryOps.copy(a.recipe),InventoryOps.copy(b.recipe)))return false;
@@ -152,7 +154,7 @@ final class Catalog {
             y.set(at+"members",n.members.stream().map(UUID::toString).toList());
             y.set(at+"nodes",n.nodes.stream().map(Network.Node::encode).toList());
             if(n.overflow!=null)y.set(at+"overflow",n.overflow.toString());
-            if(n.kind==Network.Kind.CRAFT){y.set(at+"min-craft-output",n.minimumCraftOutput);if(n.recipeVariants!=null){y.set(at+"recipe-variant-key",n.recipeVariants.key().toString());y.set(at+"recipe-variant-result",n.recipeVariants.result());}}else {y.set(at+"pages",n.pageCount());y.set(at+"hopper-rate",n.hopperRate);}
+            if(n.kind==Network.Kind.CRAFT){y.set(at+"min-craft-output",n.minimumCraftOutput);if(n.remaindersToOutput)y.set(at+"remainders-to-output",true);if(n.recipeVariants!=null){y.set(at+"recipe-variant-key",n.recipeVariants.key().toString());y.set(at+"recipe-variant-result",n.recipeVariants.result());}}else {y.set(at+"pages",n.pageCount());y.set(at+"hopper-rate",n.hopperRate);}
             y.set(at+(n.kind==Network.Kind.CHEST?"items":"recipe"),Arrays.asList(InventoryOps.copy(n.kind==Network.Kind.CHEST?n.contents():n.recipe)));
         }
         for(FilterGroup g:filterGroups.values()){String at="filter-groups."+g.id+".";y.set(at+"owner",g.owner.toString());y.set(at+"name",g.name);y.set(at+"materials",g.materials.stream().map(Material::name).toList());}

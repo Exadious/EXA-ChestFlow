@@ -36,6 +36,11 @@ class ManagementCommandTest {
         assertTrue(server.dispatchCommand(owner,"chestlink members remove New Group Member"));assertFalse(longName.members.contains(member.getUniqueId()));
         assertTrue(server.dispatchCommand(owner,"autocraft batch 64 Iron Blocks"));assertEquals(64,craft.minimumCraftOutput);
         assertTrue(server.dispatchCommand(member,"autocraft batch 1 Owner:Iron Blocks"));assertEquals(64,craft.minimumCraftOutput);
+        assertTrue(server.dispatchCommand(owner,"autocraft remainders output Iron Blocks"));assertTrue(craft.remaindersToOutput);
+        assertTrue(server.dispatchCommand(member,"autocraft remainders input Owner:Iron Blocks"));assertTrue(craft.remaindersToOutput);
+        assertTrue(server.dispatchCommand(owner,"autocraft remainders invalid Iron Blocks"));assertTrue(craft.remaindersToOutput);
+        assertTrue(server.dispatchCommand(owner,"autocraft remainders input Iron Blocks"));assertFalse(craft.remaindersToOutput);
+
         assertTrue(server.dispatchCommand(owner,"chestlink remove New Group"));assertFalse(c.groups.containsKey(longName.id));assertTrue(c.groups.containsKey(shortName.id));
         var folder=plugin.getDataFolder().toPath();server.getPluginManager().disablePlugin(plugin);
         assertTrue(java.nio.file.Files.isRegularFile(folder.resolve("state.yml")));

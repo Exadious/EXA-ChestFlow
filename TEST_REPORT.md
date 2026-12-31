@@ -1,3 +1,32 @@
+# Test report — 1.0.0-alpha.22
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `c96a9e378acede7d219705443f79e3ce13fbab9b9937dc7f6f4e3f73097a5ba4` (183,932 bytes).
+
+## Verified issue work
+
+- Reference #33: native built-in cake recipe, default input-first empty-bucket return and explicit per-crafter output remainder mode. If cake alone fits but buckets do not, or output filter permits cake but rejects buckets, the entire recipe is refused without ingredient or output change. Complete actual output-mode craft produces exactly one cake and three empty buckets, with empty source. Both policies and exact physical items survived clean restart. Existing state defaults to input-first, malformed persisted option rejected, multiword owner command and unauthorized mutation tested.
+- Reference #95: real east-facing three-hopper conveyor with three named-filter hoppers beneath and linked barrel collection. All 16 rejected stones flow to the terminal, accepted iron ore reaches virtual storage, total 16 iron ore conserved across virtual and terminal, raw linked barrels remain empty. No historical claim that original plugin bug reproduced.
+- Reference #45: early full-output check avoids detached source/recipe planning while every destination page is saturated. Paired actual Paper test with six powered crafters, two saturated output pages and two source pages each, after warmup, over 2,400 ticks. Exact stock conserved throughout and each crafter resumes precisely one recipe after room for four planks is restored.
+  - Exact published Alpha 21 baseline: elapsed 119,885 ms, overall server-main-thread allocations 238,677,616 B; after explicit GC heap 279,508,112 B before and 281,026,352 B after.
+  - Exact Alpha 22 candidate: elapsed 119,877 ms, overall server-main-thread allocations 96,031,864 B (**59.8% lower in this isolated blocked-output workload**); after explicit GC heap 281,946,896 B before and 283,834,600 B after. These are total server-thread allocations, not plugin-only or proof of a historical six-hour leak fix. No retained-heap improvement demonstrated in this short run. Longer-duration testing remains necessary.
+
+## Actual tests
+
+- Clean Gradle build: **79 JUnit/MockBukkit tests passed**, no failures, errors or skips.
+- **12 native cake/remainder/restart, 4 conveyor, 5 candidate craft-profile assertions**, all exit zero. The separate 5 baseline profile assertions are not included in the candidate total. Reproducible using `scripts/supplemental-qa.sh`.
+- **39 native permission/limit, 71 native two-client/WorldGuard, 12 block protection, 16 Silk Touch/client protection, 27 feature/display lifecycle, 22 persistence-failure, 19 Copper Golem lifecycle** assertions repeated, all passed.
+- **41 depot/restart/scale assertions** (25/4/12), 128 networks and 256 hoppers; 16,384 items conserved without starvation. 101 recent positive tick samples per window: baseline p50/95/99 2.629/5.698/7.902 ms, average 3.798 ms; loaded 1.822/6.086/7.722 ms, average 2.813 ms. Synthetic isolated workload, not production TPS qualification.
+- **168 normal actual Paper assertions** across thirteen starts (10/7/13/4/14/7/15/16/10/12/16/19/25), including exact abrupt-stop/quarantine checksum comparison; 2,000 transfer micro-benchmark 20.13 ms including harness. **27 migration/restart assertions**, all passed.
+- Total **463 actual candidate Paper assertions** and **79 unit/MockBukkit tests**; exact production/QA JAR digests unchanged across specialized and full regression. All disposable test worlds; no production data.
+
+## Remaining release gates
+
+Physical double-chest linking remains deliberately unsupported. Full graphical clients and broad GUI paths, exhaustive permission combinations, direct CraftBook and arbitrary third-party integrations, every historical migration backup, special/dynamic recipes, long-duration blocked-crafter memory profiling and large mixed-player load, full original issue parity, upstream Paper platform dependency advisories and whole-world save/crash atomicity remain open.
+
+**Decision:** alpha/pre-release only. Test in backed-up isolated worlds. Never install the QA JAR on a live server. Hosted build/release must be checked after publication; the opt-in Paper workflow remains a manually triggered test.
+
+---
+
 # Test report — 1.0.0-alpha.21
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `80d28128b5722810313d3d1d476d08cd84cd51f77381d739d26169420db4efef` (183,342 bytes).

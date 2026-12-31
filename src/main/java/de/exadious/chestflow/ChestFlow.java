@@ -1607,7 +1607,9 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         Block down=loadedRelative(b,BlockFace.DOWN);if(down==null||!authorizedPort(down,n))return;
         if(down.getType()!=Material.HOPPER&&!powered(b))return;
         if(down.getType()==Material.HOPPER&&powered(down))return;
-        List<Inventory> output=physicalPages(down);if(output.isEmpty())return;
+        // All full output pages cannot accept even one recipe result. Avoid copying
+        // source pages or asking Paper for a recipe repeatedly under back-pressure.
+        List<Inventory> output=physicalPages(down);if(output.isEmpty()||output.stream().allMatch(Overflow::full))return;
         LinkedHashMap<Network.Node,List<Inventory>> ports=new LinkedHashMap<>();
         for(BlockFace f:new BlockFace[]{BlockFace.UP,BlockFace.NORTH,BlockFace.SOUTH,BlockFace.EAST,BlockFace.WEST}){
             Block input=loadedRelative(b,f);if(!authorizedPort(input,n))continue;List<Inventory> in=physicalPages(input);if(!in.isEmpty())ports.put(Network.Node.of(input),in);
@@ -1684,7 +1686,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(!enabled(kind)){denied(p);return true;}
         String sub=args.length==0?"menu":args[0].toLowerCase(Locale.ROOT);
         if(sub.equals("party")){String[] list=new String[args.length];System.arraycopy(args,0,list,0,args.length);partyCommand(p,list);return true;}
-        if(sub.equals("help")){p.sendMessage("/"+label+" add <name> | open <name> | manage <name> | menu | list | port <name> | golem <name> | cart <load|unload|off> <name> | depot <collect|dispense|off> <name> | furnace <input|fuel|output|off> <name> | hopper-rate <1-64> <name> | resize <pages> <name> | pages <name> | page <number> <name> | unlink | remove <name> | rename <name> <new> | public <name> <true|false> | members <add|remove|list> <name> [player] | sort <name> <off|name|amount_asc|amount_desc> | batch <1-64> <name> | ingredients exact|choices <name> | overflow <source> -> <destination>");return true;}
+        if(sub.equals("help")){p.sendMessage("/"+label+" add <name> | open <name> | manage <name> | menu | list | port <name> | golem <name> | cart <load|unload|off> <name> | depot <collect|dispense|off> <name> | furnace <input|fuel|output|off> <name> | hopper-rate <1-64> <name> | resize <pages> <name> | pages <name> | page <number> <name> | unlink | remove <name> | rename <name> <new> | public <name> <true|false> | members <add|remove|list> <name> [player] | sort <name> <off|name|amount_asc|amount_desc> | batch <1-64> <name> | ingredients exact|choices <name> | remainders input|output <name> | overflow <source> -> <destination>");return true;}
         if(sub.equals("menu")||sub.equals("list")){
             if(!allowed(p,kind,"menu")){denied(p);return true;}
             if(sub.equals("menu"))hub(p,kind,0,args.length>1?String.join(" ",Arrays.copyOfRange(args,1,args.length)):"");else for(Network n:catalog.groups.values())if(n.kind==kind&&access(p,n))p.sendMessage(n.name+" ("+n.nodes.size()+")");return true;
@@ -1784,6 +1786,14 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
                     n.recipeVariants=binding;
                 }else{p.sendMessage("/ac ingredients exact|choices <name>");return true;}
                 structural();tell(p,"Recipe ingredients: "+args[1],"Rezeptzutaten: "+args[1]);return true;
+            }
+            if(sub.equals("remainders")){
+                if(kind!=Network.Kind.CRAFT||args.length<3||!allowed(p,kind,"members")){p.sendMessage("/ac remainders input|output <name>");return true;}
+                Network n=resolve(p,kind,CommandWords.join(args,2,args.length));
+                if(n==null||!n.owner.equals(p.getUniqueId())){denied(p);return true;}
+                if(!args[1].equalsIgnoreCase("input")&&!args[1].equalsIgnoreCase("output")){p.sendMessage("/ac remainders input|output <name>");return true;}
+                n.remaindersToOutput=args[1].equalsIgnoreCase("output");structural();
+                tell(p,"Craft remainders: "+(n.remaindersToOutput?"output":"input first"),"Rezeptreste: "+(n.remaindersToOutput?"Ausgabe":"zuerst Eingabe"));return true;
             }
             if(sub.equals("batch")){
                 if(kind!=Network.Kind.CRAFT||args.length<3||!allowed(p,kind,"members")){p.sendMessage("/ac batch <1-64> <name>");return true;}
@@ -1893,7 +1903,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     @Override public List<String> onTabComplete(CommandSender sender,Command cmd,String alias,String[] args){
         if(quarantined||!ready||args.length==0)return List.of();
         if(!(sender instanceof Player p))return List.of();List<String> candidates=new ArrayList<>();
-        if(args.length==1)candidates.addAll(cmd.getName().equals("chestflow")?List.of("version","reload","trust","party","filter","migrate","help"):List.of("add","open","manage","menu","list","party","port","golem","cart","depot","furnace","hopper-rate","resize","pages","page","unlink","remove","rename","public","members","sort","batch","ingredients","overflow","help"));
+        if(args.length==1)candidates.addAll(cmd.getName().equals("chestflow")?List.of("version","reload","trust","party","filter","migrate","help"):List.of("add","open","manage","menu","list","party","port","golem","cart","depot","furnace","hopper-rate","resize","pages","page","unlink","remove","rename","public","members","sort","batch","ingredients","remainders","overflow","help"));
         else if(args.length==2){
             if(args[0].equalsIgnoreCase("members")||args[0].equalsIgnoreCase("trust"))candidates.addAll(List.of("add","remove","list"));
             else if(args[0].equalsIgnoreCase("party"))candidates.addAll(List.of("create","invite","accept","leave","kick","delete","list","scope","grant","revoke","show","menu"));
@@ -1904,10 +1914,11 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             else if(args[0].equalsIgnoreCase("cart"))candidates.addAll(List.of("load","unload","off"));
             else if(args[0].equalsIgnoreCase("depot"))candidates.addAll(List.of("collect","dispense","off"));
             else if(args[0].equalsIgnoreCase("ingredients"))candidates.addAll(List.of("exact","choices"));
+            else if(args[0].equalsIgnoreCase("remainders"))candidates.addAll(List.of("input","output"));
             else if(args[0].equalsIgnoreCase("batch"))candidates.addAll(List.of("1","4","16","32","64"));
             else {Network.Kind kind=cmd.getName().equals("autocraft")?Network.Kind.CRAFT:Network.Kind.CHEST;for(Network n:catalog.groups.values())if(n.kind==kind&&(args[0].equalsIgnoreCase("manage")?mayManage(p,n,true):access(p,n)))candidates.add(n.name);}
         }
-        else if(args.length==3&&(args[0].equalsIgnoreCase("batch")||args[0].equalsIgnoreCase("ingredients"))){for(Network n:catalog.groups.values())if(n.kind==Network.Kind.CRAFT&&n.own(p))candidates.add(n.name);}
+        else if(args.length==3&&(args[0].equalsIgnoreCase("batch")||args[0].equalsIgnoreCase("ingredients")||args[0].equalsIgnoreCase("remainders"))){for(Network n:catalog.groups.values())if(n.kind==Network.Kind.CRAFT&&n.own(p))candidates.add(n.name);}
         else if(args.length==3&&(args[0].equalsIgnoreCase("cart")||args[0].equalsIgnoreCase("depot"))){for(Network n:catalog.groups.values())if(n.kind==Network.Kind.CHEST&&n.own(p))candidates.add(n.name);}
         else if(args.length==3&&args[0].equalsIgnoreCase("sort"))candidates.addAll(List.of("off","name","amount_asc","amount_desc"));
         else if(args.length==3&&args[0].equalsIgnoreCase("public"))candidates.addAll(List.of("true","false"));

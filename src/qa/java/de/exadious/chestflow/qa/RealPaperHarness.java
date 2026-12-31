@@ -114,6 +114,10 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("block-protection")){blockProtectionPhase(w);return;}
             if(phase.equals("silk-life")){silkLifePhase(w);return;}
             if(phase.equals("permission-client")){getLogger().info("QA READY PERMISSION_CLIENT");return;}
+            if(phase.equals("remainders")){remainderPhase(w,false);return;}
+            if(phase.equals("remainders-restart")){remainderPhase(w,true);return;}
+            if(phase.equals("filter-conveyor")){conveyorPhase(w);return;}
+            if(phase.equals("craft-profile")){craftProfilePhase(w);return;}
             if(phase.equals("pages")){pagesPhase(w);return;}
             if(phase.equals("furnace")){furnacePhase(w);return;}
             if(phase.equals("filter-overflow")){filterOverflowPhase(w);return;}
@@ -710,6 +714,150 @@ public final class RealPaperHarness extends JavaPlugin {
                 },40);
             }catch(Throwable ex){fail(ex);}
         },40);
+    }
+    private static final UUID CAKE_INPUT=UUID.fromString("92200000-0000-0000-0000-000000000033");
+    private static final UUID CAKE_OUTPUT=UUID.fromString("92200000-0000-0000-0000-000000000034");
+    private static final UUID CAKE_FILTER=UUID.fromString("92200000-0000-0000-0000-000000000035");
+    private ItemStack[] cakeRecipe(){
+        return new ItemStack[]{new ItemStack(Material.MILK_BUCKET),new ItemStack(Material.MILK_BUCKET),new ItemStack(Material.MILK_BUCKET),
+                new ItemStack(Material.SUGAR),new ItemStack(Material.EGG),new ItemStack(Material.SUGAR),
+                new ItemStack(Material.WHEAT),new ItemStack(Material.WHEAT),new ItemStack(Material.WHEAT)};
+    }
+    private void fillCake(Inventory in){in.clear();ItemStack[] contents=cakeRecipe();for(int i=0;i<contents.length;i++)in.setItem(i,contents[i]);}
+    private void checkCakeIngredients(Inventory in,String label){
+        check(count(in,Material.MILK_BUCKET)==3&&count(in,Material.SUGAR)==2&&count(in,Material.EGG)==1&&count(in,Material.WHEAT)==3&&count(in,Material.BUCKET)==0,label);
+    }
+    private void remainderPhase(World w,boolean restart)throws Exception{
+        Block tableA=w.getBlockAt(4,90,3),inA=w.getBlockAt(4,91,3),outA=w.getBlockAt(4,89,3);
+        Block tableB=w.getBlockAt(8,90,3),inB=w.getBlockAt(8,91,3),outB=w.getBlockAt(8,89,3);
+        if(restart){
+            Map<?,?> groups=(Map<?,?>)field(catalog,"groups");
+            Object a=groups.get(CAKE_INPUT),b=groups.get(CAKE_OUTPUT);
+            check(a!=null&&b!=null&&!(boolean)field(a,"remaindersToOutput")&&(boolean)field(b,"remaindersToOutput"),"Input-first and explicit output policy survive actual clean restart");
+            check(count(inv(inA),Material.BUCKET)==3&&count(inv(outA),Material.CAKE)==1&&count(inv(outA),Material.BUCKET)==0,"Input-first three empty buckets and actual cake persist");
+            check(inv(inB).isEmpty()&&count(inv(outB),Material.CAKE)==1&&count(inv(outB),Material.BUCKET)==3,"Output-mode exact cake and three buckets persist");
+            getLogger().info("QA COMPLETE REMAINDERS_RESTART "+passes);Bukkit.shutdown();return;
+        }
+        check(Bukkit.getCraftingRecipe(cakeRecipe(),w) instanceof ShapedRecipe&&Bukkit.getCraftingRecipe(cakeRecipe(),w).getResult().equals(new ItemStack(Material.CAKE)),"Actual built-in Paper cake recipe resolved");
+        for(Block table:List.of(tableA,tableB))table.setType(Material.CRAFTING_TABLE);
+        for(Block in:List.of(inA,inB)){in.setType(Material.BARREL);fillCake(inv(in));}
+        for(Block out:List.of(outA,outB)){out.setType(Material.HOPPER);w.getBlockAt(out.getX(),out.getY()-1,out.getZ()).setType(Material.STONE);inv(out).clear();}
+        Object a=make(CAKE_INPUT,"CRAFT","QA Input Cake"),b=make(CAKE_OUTPUT,"CRAFT","QA Output Cake");
+        attach(a,tableA);attach(b,tableB);set(a,"recipe",cakeRecipe());set(b,"recipe",cakeRecipe());set(b,"remaindersToOutput",true);
+        grant(inA,CAKE_INPUT,true);grant(outA,CAKE_INPUT,true);grant(inB,CAKE_OUTPUT,true);grant(outB,CAKE_OUTPUT,true);
+        for(int i=0;i<4;i++)inv(outB).setItem(i,new ItemStack(Material.DIRT,64));
+        call(plugin,"structural",new Class<?>[0]);
+        Class<?> groupType=plugin.getClass().getClassLoader().loadClass("de.exadious.chestflow.FilterGroup");
+        var constructor=groupType.getDeclaredConstructor(UUID.class,UUID.class,String.class);constructor.setAccessible(true);
+        Object group=constructor.newInstance(CAKE_FILTER,OWNER,"Cake Only");call(group,"add",new Class<?>[]{Material.class},Material.CAKE);
+        call(catalog,"addFilterGroup",new Class<?>[]{groupType},group);
+        NamespacedKey key=Objects.requireNonNull(NamespacedKey.fromString("exadious_chestflow:filter-group"));
+        int[] stage={0},time={0};BukkitTask[] task={null};
+        task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                time[0]+=2;
+                if(stage[0]==0&&time[0]>=40){
+                    check(count(inv(outA),Material.CAKE)==1&&count(inv(inA),Material.BUCKET)==3&&count(inv(outA),Material.BUCKET)==0&&count(inv(inA),Material.MILK_BUCKET)==0,"Input-first native cake craft preserves all three empty buckets in input");
+                    checkCakeIngredients(inv(inB),"Unstackable cake output fits but buckets do not: complete recipe refused");
+                    check(count(inv(outB),Material.CAKE)==0&&count(inv(outB),Material.DIRT)==4*64,"Insufficient remainder capacity changes no output slots");
+                    inv(outB).clear();TileState tile=(TileState)outB.getState();tile.getPersistentDataContainer().set(key,PersistentDataType.STRING,CAKE_FILTER+":"+OWNER+":allow");tile.update();
+                    stage[0]++;time[0]=0;
+                }else if(stage[0]==1&&time[0]>=40){
+                    checkCakeIngredients(inv(inB),"Cake-only output filter refuses whole recipe when bucket remainder is disallowed");
+                    check(inv(outB).isEmpty(),"Rejected remainder leaves output empty, no partial cake");
+                    TileState tile=(TileState)outB.getState();tile.getPersistentDataContainer().remove(key);tile.update();stage[0]++;time[0]=0;
+                }else if(stage[0]==2&&count(inv(outB),Material.CAKE)==1){
+                    check(inv(inB).isEmpty()&&count(inv(outB),Material.BUCKET)==3,"Output policy delivers exactly one cake and three buckets through native AutoCraft without input remainder");
+                    task[0].cancel();call(plugin,"structural",new Class<?>[0]);getLogger().info("QA COMPLETE REMAINDERS "+passes);Bukkit.shutdown();
+                }else if(time[0]>160)throw new IllegalStateException("Remainder phase timed out at "+stage[0]);
+            }catch(Throwable failure){task[0].cancel();fail(failure);}
+        },2,2);
+    }
+    private void conveyorPhase(World w)throws Exception{
+        UUID targetId=UUID.fromString("92200000-0000-0000-0000-000000000095"),filterId=UUID.fromString("92200000-0000-0000-0000-000000000096");
+        Object target=make(targetId,"CHEST","QA Conveyor Iron");
+        Class<?> groupType=plugin.getClass().getClassLoader().loadClass("de.exadious.chestflow.FilterGroup");
+        var constructor=groupType.getDeclaredConstructor(UUID.class,UUID.class,String.class);constructor.setAccessible(true);
+        Object group=constructor.newInstance(filterId,OWNER,"Conveyor Iron");call(group,"add",new Class<?>[]{Material.class},Material.IRON_ORE);call(catalog,"addFilterGroup",new Class<?>[]{groupType},group);
+        NamespacedKey key=Objects.requireNonNull(NamespacedKey.fromString("exadious_chestflow:filter-group"));
+        List<Block> row=new ArrayList<>(),lower=new ArrayList<>(),raw=new ArrayList<>();
+        for(int x=3;x<=5;x++){
+            Block upper=w.getBlockAt(x,90,10),below=w.getBlockAt(x,89,10),linked=w.getBlockAt(x,88,10);
+            upper.setType(Material.HOPPER);var dir=(org.bukkit.block.data.Directional)upper.getBlockData();dir.setFacing(BlockFace.EAST);upper.setBlockData(dir);
+            below.setType(Material.HOPPER);dir=(org.bukkit.block.data.Directional)below.getBlockData();dir.setFacing(BlockFace.DOWN);below.setBlockData(dir);
+            linked.setType(Material.BARREL);attach(target,linked);grant(below,targetId,true);
+            TileState tile=(TileState)below.getState();tile.getPersistentDataContainer().set(key,PersistentDataType.STRING,filterId+":"+OWNER+":allow");tile.update();
+            row.add(upper);lower.add(below);raw.add(linked);
+        }
+        Block terminal=w.getBlockAt(6,90,10);terminal.setType(Material.BARREL);inv(terminal).clear();
+        inv(row.getFirst()).setItem(0,new ItemStack(Material.IRON_ORE,16));inv(row.getFirst()).setItem(1,new ItemStack(Material.STONE,16));
+        call(plugin,"structural",new Class<?>[0]);
+        int[] time={0};BukkitTask[] task={null};
+        task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                time[0]+=5;
+                boolean empty=row.stream().allMatch(b->inv(b).isEmpty())&&lower.stream().allMatch(b->inv(b).isEmpty());
+                if(empty&&time[0]>=20){
+                    int accepted=count(virtual(target),Material.IRON_ORE),remaining=count(inv(terminal),Material.IRON_ORE);
+                    check(accepted>0&&accepted+remaining==16,"Native conveyor routes permitted iron while conserving every iron ore");
+                    check(count(virtual(target),Material.STONE)==0&&count(inv(terminal),Material.STONE)==16,"All rejected stone continues along native hopper row to terminal without disappearing");
+                    check(raw.stream().allMatch(b->inv(b).isEmpty()),"Filter conveyor uses no physical linked-barrel staging");
+                    task[0].cancel();call(plugin,"structural",new Class<?>[0]);getLogger().info("QA COMPLETE FILTER_CONVEYOR "+passes);Bukkit.shutdown();
+                }else if(time[0]>500)throw new IllegalStateException("Filter conveyor did not drain; terminal stone="+count(inv(terminal),Material.STONE)+" virtual iron="+count(virtual(target),Material.IRON_ORE));
+            }catch(Throwable failure){task[0].cancel();fail(failure);}
+        },5,5);
+    }
+    private void craftProfilePhase(World w)throws Exception{
+        int duration=Integer.getInteger("chestflow.qa.profile-ticks",2400);
+        if(duration<200||duration>72000||duration%2!=0)throw new IllegalArgumentException("Profile ticks must be even, 200–72000");
+        List<Object> sources=new ArrayList<>(),outputs=new ArrayList<>();
+        List<Block> tables=new ArrayList<>();
+        for(int i=0;i<6;i++){
+            int x=2+(i%3)*4,z=3+(i/3)*6;
+            Object source=make(UUID.randomUUID(),"CHEST","Profile Source "+i),out=make(UUID.randomUUID(),"CHEST","Profile Output "+i),craft=make(UUID.randomUUID(),"CRAFT","Profile Craft "+i);
+            resize(source,2);resize(out,2);sources.add(source);outputs.add(out);
+            Block table=w.getBlockAt(x,90,z),input=w.getBlockAt(x,91,z),output=w.getBlockAt(x,89,z);
+            table.setType(Material.CRAFTING_TABLE);input.setType(Material.BARREL);output.setType(Material.BARREL);
+            attach(source,input);attach(out,output);attach(craft,table);tables.add(table);w.getBlockAt(x+1,90,z).setType(Material.REDSTONE_BLOCK);
+            for(int page=0;page<2;page++)for(int slot=0;slot<54;slot++){
+                page(source,page).setItem(slot,new ItemStack(Material.DIRT,64));page(out,page).setItem(slot,new ItemStack(Material.DIRT,64));
+            }
+            page(source,1).setItem(53,new ItemStack(Material.OAK_LOG,64));
+            ItemStack[] recipe=new ItemStack[9];recipe[0]=new ItemStack(Material.OAK_LOG);set(craft,"recipe",recipe);
+        }
+        check(tables.stream().allMatch(b->b.isBlockPowered()||b.isBlockIndirectlyPowered()),"Six real linked crafters powered with fully saturated two-page outputs");
+        call(plugin,"structural",new Class<?>[0]);
+        var baseBean=java.lang.management.ManagementFactory.getThreadMXBean();
+        var bean=baseBean instanceof com.sun.management.ThreadMXBean ext?ext:null;
+        if(bean!=null&&bean.isThreadAllocatedMemorySupported()&&!bean.isThreadAllocatedMemoryEnabled())bean.setThreadAllocatedMemoryEnabled(true);
+        final long thread=Thread.currentThread().threadId();
+        int[] stage={0},time={0};long[] allocated={0},startNs={0},heapStart={0};BukkitTask[] task={null};
+        task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                time[0]+=2;
+                if(stage[0]==0&&time[0]>=100){
+                    for(int i=0;i<6;i++)if(countAll(sources.get(i),Material.OAK_LOG)!=64||countAll(outputs.get(i),Material.DIRT)!=108*64)throw new IllegalStateException("Blocked profile warmup changed inventory");
+                    check(true,"All six saturated crafters retain exact stock after warmup");
+                    System.gc();heapStart[0]=java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
+                    allocated[0]=bean!=null&&bean.isThreadAllocatedMemoryEnabled()?bean.getThreadAllocatedBytes(thread):-1;
+                    startNs[0]=System.nanoTime();stage[0]++;time[0]=0;
+                    getLogger().info("QA PROFILE START ticks="+duration+" heapBytes="+heapStart[0]);
+                }else if(stage[0]==1&&time[0]>=duration){
+                    long elapsed=System.nanoTime()-startNs[0];
+                    long bytes=allocated[0]<0?-1:bean.getThreadAllocatedBytes(thread)-allocated[0];
+                    System.gc();long heap=java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
+                    getLogger().info("QA PROFILE END ticks="+duration+" elapsedMs="+(elapsed/1_000_000)+" serverThreadAllocatedBytes="+bytes+" heapBeforeBytes="+heapStart[0]+" heapAfterBytes="+heap);
+                    for(int i=0;i<6;i++)if(countAll(sources.get(i),Material.OAK_LOG)!=64||countAll(outputs.get(i),Material.DIRT)!=108*64)throw new IllegalStateException("Blocked profile consumed stock");
+                    check(true,"All six saturated crafters retain exact stock throughout measured run");
+                    for(Object out:outputs)page(out,0).setItem(0,new ItemStack(Material.OAK_PLANKS,60));
+                    stage[0]++;time[0]=0;
+                }else if(stage[0]==2&&time[0]>=40){
+                    for(int i=0;i<6;i++)if(countAll(sources.get(i),Material.OAK_LOG)!=63||countAll(outputs.get(i),Material.OAK_PLANKS)!=64)throw new IllegalStateException("Crafter did not resume exactly once when capacity returned");
+                    check(true,"All six crafters resume exactly one recipe when output gains four slots of stack space");
+                    task[0].cancel();call(plugin,"structural",new Class<?>[0]);getLogger().info("QA COMPLETE CRAFT_PROFILE "+passes);Bukkit.shutdown();
+                }
+            }catch(Throwable failure){task[0].cancel();fail(failure);}
+        },2,2);
     }
     private void grantGolem(Block block,UUID id,boolean yes){
         TileState tile=(TileState)block.getState();NamespacedKey k=new NamespacedKey(plugin,"golem-"+id);

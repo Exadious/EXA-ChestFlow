@@ -49,6 +49,7 @@ final class Network {
     ItemStack[] recipe=new ItemStack[9];
     RecipeVariants.Binding recipeVariants;
     int minimumCraftOutput=1;
+    boolean remaindersToOutput; // false preserves input-first legacy behavior
     UUID overflow;
     int hopperRate=1;
     static int validateHopperRate(int value){if(value<1||value>64)throw new IllegalArgumentException("Hopper transfer rate must be 1–64");return value;}

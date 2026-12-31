@@ -28,7 +28,9 @@ final class Crafting {
         if(network.kind!=Network.Kind.CRAFT||sources.isEmpty()||outputs.isEmpty()||!stillAllowed.getAsBoolean())return false;
         List<Inventory> destinations=new ArrayList<>();
         for(Inventory i:outputs)if(destinations.stream().noneMatch(i::equals))destinations.add(i);
+        if(destinations.stream().allMatch(Overflow::full))return false;
         int minimum=Network.validateMinimumCraftOutput(network.minimumCraftOutput);
+        boolean remaindersToOutput=network.remaindersToOutput;
         ArrayList<Inventory> unique=new ArrayList<>();
         for(Inventory i:sources)if(destinations.stream().noneMatch(i::equals)&&unique.stream().noneMatch(i::equals))unique.add(i);
         if(unique.isEmpty())return false;
@@ -71,12 +73,12 @@ final class Crafting {
             for(ItemStack rem:leftovers) {
                 if(InventoryOps.empty(rem))continue;
                 int left=rem.getAmount();
-                for(int i=0;i<after.size()&&left>0;i++)left=InventoryOps.insert(after.get(i),rem,left,unique.get(i).getMaxStackSize());
-                if(left>0){if(!allowedOutput.test(rem)||insertOutputs(nextOutput,destinations,rem,left)!=0)return false;addedToOutput.add(rem.clone());}
+                if(!remaindersToOutput)for(int i=0;i<after.size()&&left>0;i++)left=InventoryOps.insert(after.get(i),rem,left,unique.get(i).getMaxStackSize());
+                if(left>0){if(!allowedOutput.test(rem)||insertOutputs(nextOutput,destinations,rem,left)!=0)return false;addedToOutput.add(InventoryOps.withAmount(rem,left));}
             }
             produced+=result.getAmount();
         }
-        if(produced<minimum||expected==null||!stillAllowed.getAsBoolean()||!allowedResult.test(expected)||network.minimumCraftOutput!=minimum
+        if(produced<minimum||expected==null||!stillAllowed.getAsBoolean()||!allowedResult.test(expected)||network.minimumCraftOutput!=minimum||network.remaindersToOutput!=remaindersToOutput
                 ||!Objects.equals(binding,network.recipeVariants)||(binding!=null&&RecipeVariants.currentChoices(binding,configuredRecipe,world)==null)
                 ||!Arrays.equals(configuredRecipe,InventoryOps.copy(network.recipe))||addedToOutput.stream().anyMatch(x->!allowedOutput.test(x)))return false;
         // Bukkit recipe callbacks or other plugins may have changed a real inventory

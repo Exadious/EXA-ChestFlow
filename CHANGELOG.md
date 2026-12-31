@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.22 (2026-12-31)
+
+- Add persistent per-crafter input-first or direct-output policy for native recipe remainders, including milk buckets (reference #33); all-or-none capacity and output-filter checks.
+- Skip detached inventory planning and recipe resolution if all output pages are fully saturated. Add timed comparable six-crafter allocation/heap profile (reference #45), native filter-conveyor conservation regression (reference #95), and opt-in QA workflow coverage.
+
 ## 1.0.0-alpha.21 (2026-12-31)
 
 - Fix reproduced remote-open permission bypass via the browse menu (reference #46). Remote permission checked on command and deferred GUI routes; already remotely opened storage and editors are tracked per viewer, closed on permission loss and reject item movement immediately. Local block interaction remains available.
