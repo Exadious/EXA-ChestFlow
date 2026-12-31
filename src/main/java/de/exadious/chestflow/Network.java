@@ -49,6 +49,8 @@ final class Network {
     ItemStack[] recipe=new ItemStack[9];
     int minimumCraftOutput=1;
     UUID overflow;
+    int hopperRate=1;
+    static int validateHopperRate(int value){if(value<1||value>64)throw new IllegalArgumentException("Hopper transfer rate must be 1–64");return value;}
     static int validateMinimumCraftOutput(int value){if(value<1||value>64)throw new IllegalArgumentException("Craft batch output must be between 1 and 64");return value;}
     Network(UUID id,UUID owner,Kind kind,String name) {
         this.id=id;this.owner=owner;this.kind=kind;this.name=name;

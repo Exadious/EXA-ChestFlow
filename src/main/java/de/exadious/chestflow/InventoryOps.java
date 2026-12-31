@@ -70,6 +70,27 @@ final class InventoryOps {
         }
         return null;
     }
+    record TransferPlan(Inventory source,Inventory destination,ItemStack item,ItemStack[] sourceBefore,ItemStack[] destinationBefore,ItemStack[] sourceAfter,ItemStack[] destinationAfter){
+        boolean commit(){
+            if(!Arrays.equals(sourceBefore,copy(source.getStorageContents()))||!Arrays.equals(destinationBefore,copy(destination.getStorageContents())))return false;
+            try{source.setStorageContents(sourceAfter);destination.setStorageContents(destinationAfter);}
+            catch(RuntimeException failure){source.setStorageContents(sourceBefore);destination.setStorageContents(destinationBefore);throw failure;}
+            return true;
+        }
+    }
+    static TransferPlan planPages(List<Inventory> sources,List<Inventory> destinations,int max,java.util.function.Predicate<ItemStack> permits){
+        if(max<=0)return null;
+        Choice choice=choose(sources,destinations,permits,null);if(choice==null)return null;
+        Inventory src=choice.source(),dst=choice.destination();
+        ItemStack[] beforeSrc=copy(src.getStorageContents()),beforeDst=copy(dst.getStorageContents()),from=copy(beforeSrc),to=copy(beforeDst);
+        for(int i=0;i<from.length;i++){
+            ItemStack item=from[i];if(empty(item)||!choice.item().isSimilar(item)||!permits.test(item))continue;
+            int amount=Math.min(max,item.getAmount()),moved=amount-insert(to,item,amount,dst.getMaxStackSize());if(moved<=0)continue;
+            from[i]=withAmount(item,item.getAmount()-moved);
+            return new TransferPlan(src,dst,withAmount(item,moved),beforeSrc,beforeDst,from,to);
+        }
+        return null;
+    }
     static int transferPages(List<Inventory> sources,List<Inventory> destinations,int max,java.util.function.Predicate<ItemStack> permits,ItemStack requested){
         Choice choice=choose(sources,destinations,permits,requested);
         return choice==null?0:transfer(choice.source(),choice.destination(),max,permits,choice.item());

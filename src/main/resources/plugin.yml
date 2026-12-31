@@ -23,6 +23,7 @@ permissions:
   chestflow.chestlink.members: {default: true}
   chestflow.chestlink.sort: {default: true}
   chestflow.chestlink.resize: {default: true}
+  chestflow.chestlink.hopperrate: {default: true}
   chestflow.autocraft.create: {default: true}
   chestflow.autocraft.open: {default: true}
   chestflow.autocraft.remote: {default: true}

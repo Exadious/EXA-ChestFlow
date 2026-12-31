@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.10 (2026-12-31)
+
+- Configurable per-network hopper transfer amount 1–64, normal Paper-native rate at 1, exclusive direct boosted transfers with exact event amount, explicit grants, filter/power/capacity checks and atomic snapshot revalidation (upstream #89 throughput portion).
+- Supported material-family catalog and server-exact item membership commands (upstream #90).
+- Alpha only; actual clients, protection plugin compatibility, whole-world crash and large-scale tests remain pending.
+
 ## 1.0.0-alpha.9 (2026-12-31)
 
 - Configurable larger chest networks, 1–8 actual 54-slot pages; safe grow/shrink, stable page holders, page selector and whole-network sorting (upstream #89 storage portion).

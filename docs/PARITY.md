@@ -11,8 +11,8 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 | Owner-wide trust, named parties, invite/accept | Implemented; per-network selected party scope, invitation and persistence/authorization tests; multi-client GUI pending |
 | Group browsing, pagination and search parameter | Implemented; no live client test |
 | Recipe editor, shaped/shapeless automation, remainders | Implemented; atomic per-group minimum-output batches, bounded scheduler work; exact sample matching differs from all-choice recipe behavior |
-| Hopper input/output, explicit authorized ports | Implemented with Paper search event and safe fallback; see QA report |
-| Filters exact/type, allow/deny and frame/filter editor | Implemented; named material groups and fail-closed stable bindings also implemented; all family combinations and live editor/protection UI remain unqualified |
+| Hopper input/output, explicit authorized ports | Implemented with Paper search event, page selection, bounded per-network boosted mode and safe fallback; see QA report |
+| Filters exact/type, allow/deny and frame/filter editor | Implemented; named material groups, supported tag catalog and fail-closed stable bindings also implemented; all family combinations and live editor/protection UI remain unqualified |
 | Overflow routing | Same-owner acyclic one-way links, full source and loaded nodes, bounded direct virtual transfer; live external plugin/load qualification pending |
 | Display and Silk Touch relinking | Implemented; live visual/silk interaction tests pending |
 | Legacy command alias conflicts | Startup-only selective disabled aliases, canonical commands retained; no modification of other plugins’ command mapping |

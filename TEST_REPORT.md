@@ -1,3 +1,29 @@
+# Test report — 1.0.0-alpha.10
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `9fa7386260f92451a6c54767db8ff1242305c67d0ddb792413b507d2f3a46697` (135,550 bytes).
+
+## Verified issue work
+
+- [#89](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/89), throughput portion: owner-configurable 1–64 items per hopper transfer per network, subject to configurable cap and permission. Rate one retains native Paper handling. Boosted transfers stay direct, respect filters, redstone, orientation, grants and actual inventory capacity, and do not stage in the physical linked container. A disabled feature does not fall back to unintended native transfer.
+- Actual Paper: an ungranted hopper cannot transfer, an eight-item event veto or grant revocation inside the callback prevents transfer, mutated event payload is refused, two eight-item moves reach a later page, partial output respects four available slots and then stops, disabling boosted transfer blocks it, re-enabling moves the remaining items (4 + 8 + 4 conserved). Dirt rejected and no raw chest fallback. Rate one uses native one-item transfers. The rate and exact virtual contents survived the subsequent restart/quarantine.
+- [#90](https://github.com/ChestsPlusPlus/ChestsPlusPlus/issues/90): live Paper item-tag family listing and lookup via filter commands; uses the same item membership as the matcher. Actual Paper resolves oak logs. No invented custom category membership.
+
+## Actual tests
+
+- Clean Gradle build: **52 JUnit/MockBukkit tests passed**, no failures/errors/skips. All 48 prior tests repeated. Four additional tests cover hopper rate persistence/range, command authorization, exact bounded transfer and live family catalog.
+- **145 actual Paper assertions across twelve isolated starts**: first normal start 8, normal restart 6, single golem 13, multi-golem 4, cart 14, batch 7, filter/overflow/party/aliases 15, furnace 16, paginated storage 10, boosted hopper 12, abrupt-stop preparation 17, quarantine 23. Complete exact script exited zero; targeted exact boosted-hopper probe also passed 12/12.
+- Isolated SIGKILL exit 137, snapshot and dirty marker checksums unchanged after subsequent quarantine; persistent hopper rate and contents verified. No production data.
+- 2,000 transfer operations in 26.32 ms including harness overhead. Not a TPS/multi-client benchmark.
+- No dependency version change. Only the exact production JAR above is qualified.
+
+## Remaining release gates
+
+CraftBook collector compatibility, dynamic custom recipe choices, fuller filter GUI paths, actual concurrent clients and protection-plugin tests, full legacy migration corpus, multi-golem unload/death cases, full world/plugin crash reconciliation, XP bookkeeping, third-party compatibility and load tests remain incomplete. Prior dependency advisories still require review. No claim is made that every upstream issue is fixed.
+
+**Decision:** alpha/pre-release only. Hosted CI must be checked after publication. Do not install the QA JAR in production.
+
+---
+
 # Test report — 1.0.0-alpha.9
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `ead8f7bcc0c1285fd6dfaecebd52b1415e9e1ee5291a107051d9a312a0cd5b9b` (130,752 bytes).

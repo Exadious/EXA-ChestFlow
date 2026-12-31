@@ -33,6 +33,7 @@ public final class RealPaperHarness extends JavaPlugin {
     private static final UUID PAGES=UUID.fromString("4259f351-4d15-445b-bccc-666666666671");
     private static final UUID PAGES_CRAFT_INPUT=UUID.fromString("4259f351-4d15-445b-bccc-666666666672");
     private static final UUID PAGES_CRAFT_OUTPUT=UUID.fromString("4259f351-4d15-445b-bccc-666666666673");
+    private static final UUID BOOST=UUID.fromString("4259f351-4d15-445b-bccc-666666666674");
     private static final UUID OWNER=UUID.fromString("4259f351-4d15-445b-bccc-111111111111");
     private Plugin plugin;
     private Object catalog;
@@ -82,6 +83,7 @@ public final class RealPaperHarness extends JavaPlugin {
             String phase=System.getProperty("chestflow.qa.phase","");
             if(phase.equals("golem")){golemPhase(w);return;}
             if(phase.equals("cart")){cartPhase(w);return;}
+            if(phase.equals("boosted")){boostedPhase(w);return;}
             if(phase.equals("pages")){pagesPhase(w);return;}
             if(phase.equals("furnace")){furnacePhase(w);return;}
             if(phase.equals("filter-overflow")){filterOverflowPhase(w);return;}
@@ -92,6 +94,8 @@ public final class RealPaperHarness extends JavaPlugin {
                 check(chest!=null,"Known network loaded");
                 Object persistedBatch=groups.get(BATCH);check(persistedBatch!=null&&(int)field(persistedBatch,"minimumCraftOutput")==5,"Craft batch output threshold restored on restart");
                 Object source=groups.get(OVERFLOW_SRC);
+                Object boosted=groups.get(BOOST);
+                check(boosted!=null&&(int)field(boosted,"hopperRate")==8&&countAll(boosted,Material.IRON_INGOT)==2,"Boosted hopper rate and items restored");
                 Object paged=groups.get(PAGES);
                 check(paged!=null&&(int)call(paged,"pageCount",new Class<?>[0])==3&&count(page(paged,2),Material.EMERALD)==7&&count(page(paged,2),Material.DIAMOND)==5,"Three storage pages and last-page contents restored exactly");
                 check(countAll(paged,Material.DIRT)==108*64,"More than 54 occupied stacks restored intact");
@@ -160,6 +164,91 @@ public final class RealPaperHarness extends JavaPlugin {
             call(plugin,"structural",new Class<?>[0]);
             Bukkit.getScheduler().runTaskLater(this,this::phaseGrant,30);
         }catch(Throwable e){fail(e);}
+    }
+    private void boostedPhase(World w)throws Exception{
+        w.setChunkForceLoaded(3,1,true);
+        Object n=make(BOOST,"CHEST","QA Boosted Storage");resize(n,2);set(n,"hopperRate",8);
+        Block linked=w.getBlockAt(52,85,20),input=w.getBlockAt(53,85,20),output=w.getBlockAt(52,84,20);
+        linked.setType(Material.BARREL);attach(n,linked);input.setType(Material.HOPPER);output.setType(Material.HOPPER);w.getBlockAt(52,83,20).setType(Material.STONE);
+        var dir=(org.bukkit.block.data.Directional)input.getBlockData();dir.setFacing(BlockFace.WEST);input.setBlockData(dir);
+        for(int i=0;i<54;i++)page(n,0).setItem(i,new ItemStack(Material.DIRT,64));
+        inv(input).setItem(0,new ItemStack(Material.IRON_INGOT,16));
+        for(int i=0;i<5;i++)inv(output).setItem(i,new ItemStack(Material.DIRT,64));inv(output).setItem(0,new ItemStack(Material.IRON_INGOT,60));
+        if(!((Map<?,?>)field(catalog,"filterGroups")).containsKey(FILTER_GROUP)){
+            Class<?> type=plugin.getClass().getClassLoader().loadClass("de.exadious.chestflow.FilterGroup");
+            var constructor=type.getDeclaredConstructor(UUID.class,UUID.class,String.class);constructor.setAccessible(true);
+            Object group=constructor.newInstance(FILTER_GROUP,OWNER,"Iron Set");call(group,"add",new Class<?>[]{Material.class},Material.IRON_INGOT);call(catalog,"addFilterGroup",new Class<?>[]{type},group);
+        }
+        TileState tile=(TileState)output.getState();tile.getPersistentDataContainer().set(Objects.requireNonNull(NamespacedKey.fromString("exadious_chestflow:filter-group")),PersistentDataType.STRING,FILTER_GROUP+":"+OWNER+":allow");tile.update();
+        Inventory later=page(n,1);
+        final int[] stage={0},time={0},mode={0};final BukkitTask[] task={null};
+        List<Integer> inputAmounts=new ArrayList<>(),outputAmounts=new ArrayList<>();
+        Listener events=new Listener(){
+            @EventHandler(priority=EventPriority.NORMAL,ignoreCancelled=true)
+            public void moving(InventoryMoveItemEvent e){
+                if(e.getSource().equals(inv(input))&&e.getDestination().equals(later)){
+                    inputAmounts.add(e.getItem().getAmount());
+                    if(mode[0]==1)e.setCancelled(true);
+                    if(mode[0]==2)grant(input,BOOST,false);
+                    if(mode[0]==3)e.setItem(new ItemStack(Material.IRON_INGOT,1));
+                }else if(e.getSource().equals(later)&&e.getDestination().equals(inv(output)))outputAmounts.add(e.getItem().getAmount());
+            }
+        };
+        Bukkit.getPluginManager().registerEvents(events,this);call(plugin,"structural",new Class<?>[0]);
+        task[0]=Bukkit.getScheduler().runTaskTimer(this,()->{
+            try{
+                time[0]+=2;int incoming=count(inv(input),Material.IRON_INGOT),stored=countAll(n,Material.IRON_INGOT),out=count(inv(output),Material.IRON_INGOT);
+                switch(stage[0]){
+                    case 0 -> {if(time[0]>=24){
+                        check(incoming==16&&stored==0,"Boosted hopper without explicit grant cannot transfer");
+                        grant(input,BOOST,true);mode[0]=1;stage[0]++;time[0]=0;
+                    }}
+                    case 1 -> {if(time[0]>=24){
+                        check(incoming==16&&stored==0&&!inputAmounts.isEmpty()&&inputAmounts.stream().allMatch(x->x==8),"Boosted exact eight-item event veto leaves all items unchanged");
+                        mode[0]=2;stage[0]++;time[0]=0;
+                    }}
+                    case 2 -> {if(time[0]>=24){
+                        check(incoming==16&&stored==0,"Boosted port revoked during event transfers nothing");
+                        grant(input,BOOST,true);mode[0]=3;stage[0]++;time[0]=0;
+                    }}
+                    case 3 -> {if(time[0]>=24){
+                        check(incoming==16&&stored==0,"Mutated event item refuses complete boosted transfer");
+                        inputAmounts.clear();mode[0]=0;stage[0]++;time[0]=0;
+                    }}
+                    case 4 -> {
+                        if(stored==16){
+                            check(incoming==0&&inputAmounts.equals(List.of(8,8))&&count(later,Material.IRON_INGOT)==16,"Boosted input uses two batches of eight into later page, no native double transfer");
+                            grant(input,BOOST,false);grant(output,BOOST,true);stage[0]++;time[0]=0;
+                        }else if(time[0]>80)throw new IllegalStateException("Boosted input timeout "+stored+"/"+incoming);
+                    }
+                    case 5 -> {if(time[0]>=24){
+                        check(stored==12&&out==64&&outputAmounts.equals(List.of(4)),"Output moves only available capacity of four and then stops");
+                        plugin.getConfig().set("features.boosted-hoppers",false);inv(output).setItem(1,null);stage[0]++;time[0]=0;
+                    }}
+                    case 6 -> {if(time[0]>=24){
+                        check(stored==12&&out==64,"Disabled boosted mode does not silently revert to native transfers");
+                        plugin.getConfig().set("features.boosted-hoppers",true);stage[0]++;time[0]=0;
+                    }}
+                    case 7 -> {if(time[0]>=32){
+                        check(stored==0&&out==76&&outputAmounts.equals(List.of(4,8,4)),"Boosted output respects filters, exact capacity and conservation");
+                        check(count(page(n,0),Material.DIRT)==54*64&&inv(linked).isEmpty(),"Rejected first-page dirt and physical chest state preserved");
+                        grant(output,BOOST,false);set(n,"hopperRate",1);inputAmounts.clear();inv(input).setItem(0,new ItemStack(Material.IRON_INGOT,2));grant(input,BOOST,true);stage[0]++;time[0]=0;
+                    }}
+                    case 8 -> {
+                        if(stored==2){
+                            check(inputAmounts.equals(List.of(1,1))&&incoming==0,"Rate one restores actual native hopper movement");
+                            grant(input,BOOST,false);set(n,"hopperRate",8);
+                            Class<?> filters=plugin.getClass().getClassLoader().loadClass("de.exadious.chestflow.Filters");
+                            Method names=filters.getDeclaredMethod("familyNames");names.setAccessible(true);
+                            Method members=filters.getDeclaredMethod("familyMembers",String.class);members.setAccessible(true);
+                            check(((List<?>)names.invoke(null)).contains("minecraft:logs")&&((List<?>)members.invoke(null,"logs")).contains("minecraft:oak_log"),"Supported filter family catalogue lists exact Paper material members");
+                            task[0].cancel();HandlerList.unregisterAll(events);call(plugin,"structural",new Class<?>[0]);getLogger().info("QA COMPLETE BOOSTED "+passes);Bukkit.shutdown();
+                        }else if(time[0]>100)throw new IllegalStateException("Native rate fallback timeout "+stored);
+                    }
+                    default -> throw new IllegalStateException("Unexpected boosted stage");
+                }
+            }catch(Throwable ex){task[0].cancel();HandlerList.unregisterAll(events);fail(ex);}
+        },2,2);
     }
     private void pagesPhase(World w)throws Exception{
         w.setChunkForceLoaded(2,1,true);

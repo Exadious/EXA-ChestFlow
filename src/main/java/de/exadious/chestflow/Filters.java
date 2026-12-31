@@ -91,9 +91,15 @@ final class Filters {
         }
         return !allows||matched;
     }
+    static List<Tag<Material>> families(){return List.of(Tag.LOGS,Tag.PLANKS,Tag.WOODEN_DOORS,Tag.WOODEN_TRAPDOORS,Tag.WOODEN_FENCES,Tag.FENCE_GATES,Tag.WOODEN_STAIRS,Tag.WOODEN_SLABS,Tag.WOOL,Tag.WOOL_CARPETS,Tag.BEDS);}
+    static List<String> familyNames(){return families().stream().map(t->t.getKey().asString()).sorted().toList();}
+    static List<String> familyMembers(String name){
+        Tag<Material> tag=families().stream().filter(t->t.getKey().asString().equalsIgnoreCase(name)||t.getKey().getKey().equalsIgnoreCase(name)).findFirst().orElseThrow(()->new IllegalArgumentException("Unknown filter family"));
+        return tag.getValues().stream().filter(m->m.isItem()&&!m.isAir()).map(m->m.getKey().asString()).sorted().toList();
+    }
     static boolean family(Material a,Material b){
         if(a==b)return true;
-        for(Tag<Material> tag:List.of(Tag.LOGS,Tag.PLANKS,Tag.WOODEN_DOORS,Tag.WOODEN_TRAPDOORS,Tag.WOODEN_FENCES,Tag.FENCE_GATES,Tag.WOODEN_STAIRS,Tag.WOODEN_SLABS,Tag.WOOL,Tag.WOOL_CARPETS,Tag.BEDS)){
+        for(Tag<Material> tag:families()){
             if(tag.isTagged(a)&&tag.isTagged(b))return true;
         }
         return false;
