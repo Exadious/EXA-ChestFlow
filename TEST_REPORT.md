@@ -1,3 +1,31 @@
+# Test report — 1.0.0-alpha.19
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `aa4898aa8be3ba8d167d7f77ca1d321cd1c1d71015888d2393bc6a64e8469e7e` (175,366 bytes).
+
+## Verified issue work
+
+- Dedicated owner and direct-member management UI for reference issue #38: linked node, empty-hand sneak-right-click or remote manage command. Actual protocol-777 client enters the management inventory; an authorized non-owner sneak-click still reaches the storage-page selector. Chest pages and the AutoCraft recipe editor are accessible from the appropriate management inventory.
+- Actual two-client and WorldGuard test: ordinary left-click grants direct membership; a direct member can use storage but not the owner management UI. Revoking closes the newly unauthorized member's current virtual view. Shift-click cannot grant access. A stale grant icon cannot reverse a later command grant. Direct revocation leaves independent public access intact; making private closes now-unrelated viewers. An existing offline grant with unknown name is shown by UUID and revoked without a new grant. Ten actual player diamonds conserved through concurrent extraction and management actions.
+- Automated MockBukkit owner-menu test covers 46 preexisting offline grants plus an online candidate across two pages, owner exclusion, shift-click cancellation, offline revocation, stale grant refresh, unrelated denial, no mutation after closing queued control, and permission revocation before deferred execution. The initial test failure was a null closed-inventory assertion in MockBukkit; corrected assertion, production JAR unchanged. All automated tests passed on rerun.
+- No new third-party dependencies. Named parties and all remaining legacy UI paths are not claimed complete.
+
+## Actual tests
+
+- Gradle build: **76 JUnit/MockBukkit tests passed**, no failures, errors or skips.
+- **51 actual native two-client/WorldGuard assertions** (17 added), **12 block protection** and **16 Silk Touch/client protection** assertions, all exit zero. Reproducible with `scripts/client-protection-qa.py`, `scripts/block-qa.sh` and `scripts/silk-client-qa.py`.
+- **27 feature/display lifecycle**, **22 persistence-failure**, **19 Copper Golem lifecycle** assertions repeated, all passed. Previously reproduced deferred fallback race remained blocked; native non-player Golem death preserved exactly 16 carried emeralds.
+- **41 depot/restart/scale assertions** (25/4/12), 128 networks and 256 hoppers; 16,384 items conserved without starvation. 101 recent positive tick samples per window: baseline p50/95/99 2.289/4.597/8.652 ms, average 2.848 ms; loaded 1.532/6.048/7.953 ms, average 2.566 ms. Synthetic isolated workload, not production TPS qualification.
+- **161 normal actual Paper assertions** across thirteen starts (8/6/13/4/14/7/15/16/10/12/12/19/25), including exact abrupt-stop/quarantine checksum comparison; 2,000 transfer micro-benchmark 21.76 ms including harness. **27 migration/restart assertions**, all passed.
+- Total **376 actual Paper assertions** and **76 unit/MockBukkit tests**; exact production/QA JAR digests unchanged across complete regression run. All disposable test worlds; no production data.
+
+## Remaining release gates
+
+Physical double-chest linking remains deliberately unsupported. Full graphical clients and broad management GUI paths (including full party-management UI), direct CraftBook and arbitrary third-party integrations, every historical migration backup, special/dynamic recipes, large mixed-player load/memory profiling, full original issue parity, upstream Paper platform dependency advisories and whole-world save/crash atomicity remain open.
+
+**Decision:** alpha/pre-release only. Test in backed-up isolated worlds. Never install the QA JAR on a live server. Hosted CI must be checked after publication.
+
+---
+
 # Test report — 1.0.0-alpha.18
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `6430734e57a75ca47cca3ebbc56ad1040b0d0c08a7580b0a33ac81333cc9ecf2` (172,647 bytes).

@@ -104,6 +104,11 @@ class Client:
     def shift_click(self,slot):
         assert self.screen is not None
         self.send(0x12,vi(self.screen)+vi(self.state_ids[self.screen])+struct.pack('>hb',slot,0)+vi(1)+vi(0)+b'\x00')
+    def left_click(self,slot):
+        assert self.screen is not None
+        self.send(0x12,vi(self.screen)+vi(self.state_ids[self.screen])+struct.pack('>hb',slot,0)+vi(0)+vi(0)+b'\x00')
+    def sneak(self,enabled):
+        self.send(0x2b, bytes([32 if enabled else 0]))
     def right_click(self,x,y,z):
         self.seq+=1;sequence=self.seq
         packed=((x&0x3ffffff)<<38)|((z&0x3ffffff)<<12)|(y&0xfff)

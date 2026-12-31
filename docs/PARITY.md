@@ -5,7 +5,7 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 | Function | Implementation state |
 |---|---|
 | Shared 54–432-slot paginated group and multiple physical nodes | Implemented; configurable page count and safe resize, machine routing across pages, Paper QA covers cross-world nodes and restart |
-| Remote open, listing, owner and member access, public access | Implemented; mock access tests and actual native two-client page commands and revocation tests; broader GUI paths remain |
+| Remote open, listing, owner and member access, public access | Implemented; actual native two-client page commands, owner management (local sneak interaction, remote command, direct membership and public toggles), stale selection and revocation tests; broader GUI paths remain |
 | Create via commands, signs, named tags | Implemented; actual allowed/denied command-and-right-click linking verified; sign and named-tag interaction still need specific tests |
 | Unlink/deletion, rename, sorting | Implemented with safety changes; deletion requires empty contents |
 | Owner-wide trust, named parties, invite/accept | Implemented; per-network selected party scope, invitation and persistence/authorization tests; multi-client GUI pending |
@@ -25,7 +25,7 @@ Reference behavior: ChestsPlusPlus default and v3 branches, README and wiki; no 
 | Configurable chest link distance and craft result blacklist | Implemented; existing links are not retroactively altered, prohibited outputs refuse crafting before input changes |
 | Dynamic recipe choices, custom plugin-specific recipes | Optional registered shaped/shapeless item choices implemented with persistent key/result; special/predicate choices and arbitrary dynamic outcomes not qualified |
 | Multiword group management | Implemented; unambiguous or quoted/arrow rename, member/public/sort/remove/open and craft-batch commands tested with MockBukkit command dispatch |
-| Bulk member commands, legacy permission compatibility, every GUI path | Not complete |
+| Bulk member commands, legacy permission compatibility, every GUI path | Not complete; direct owner membership GUI and pagination now verified |
 | Data integrity during concurrent clicks and automation | Ordered synchronous structural checkpoint, periodic async snapshots, sticky writer failure quarantine; same-server-thread planning and bounded scheduler; two real native protocol-777 clients shared second page, actual shift-click transfer and simultaneous extraction; broader graphical and mixed-client load tests pending |
 | Shutdown and restart | Real Paper QA; acknowledged structural snapshot before SIGKILL and live write-failure quarantine, exact prior state retained |
 | Forced interruption / whole-world item conservation | Dirty-run marker, exclusive process lock and quarantine implemented; whole-world conservation remains a mandatory unmet gate |

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.19 (2026-12-31)
+
+- Add dedicated owner management inventory and paginated direct member controls (issue #38); local empty-hand sneak-right-click or remote manage command. Storage page and AutoCraft recipe entry points retained.
+- Recheck identity, access, permission, current view and displayed membership state before applying a ghost control. Ordinary left-click only; revoke direct access without altering independent grants.
+
 ## 1.0.0-alpha.18 (2026-12-31)
 
 - Fix reproduced false chest placement veto next to linked barrels/crafting tables. Continue to refuse potential same-material linked double chests and observed double states; do not force-load an adjacent linked chunk.
