@@ -37,6 +37,8 @@ Paper 26.3 (Build 278), Java 25 LTS. Keine NMS-Abhängigkeit, keine kostenpflich
 
 ## Verwendung
 
+- **Rezept- und Filtereditor:** Mit normalem Links-/Rechtsklick ein echtes Beispielitem aus dem eigenen Inventar aufnehmen und per Linksklick als nicht entnehmbares Ghost-Item in die Vorlage kopieren. Das echte Item kann ins Inventar zurückgelegt werden. Shift-Transfer, Doppelklick zum Einsammeln, Hotbar-Tausch und Ziehen sind im Ghost-Editor gesperrt; im Filter löscht ein Shift-Klick ausschließlich die Vorlage. Nach zwischenzeitlichen Änderungen den Editor erneut öffnen, da veraltete Bearbeitungen keine neu gespeicherten Regeln oder Rezepte überschreiben.
+
 - **Schilder und Namensschilder:** Wandschild mit `[ChestLink]` beziehungsweise `[AutoCraft]` in Zeile 1 und Gruppenname in Zeile 2 bearbeiten. Der tatsächliche Schildtext, die geladene Befestigung, Baurechte an beiden Blöcken und die Reichweite werden nach dem Editieren erneut geprüft. Bei abgebrochenen oder nachträglich veränderten Schildern wird nichts verknüpft. Ein benanntes Namensschild beim Schleichen verwenden; im Überlebensmodus wird bei erfolgreicher Verknüpfung genau eines verbraucht, sofern `consume-name-tags: true` gesetzt ist. Im Kreativmodus sowie bei Fehlern bleibt es erhalten.
 - Leere Einzeltruhe/Tonne ansehen: `/cl add "Eisen Lager"`, an weiterer Truhe wiederholen. Rechtsklick oder `/cl open "Eisen Lager"` öffnet 54 gemeinsame Plätze.
 - `/cl menu [Suche]` zeigt zugängliche Gruppen; `/cl members add <Gruppe> <Spieler>`, `/cl public <Gruppe> true` erlauben Zugriff. `/cl unlink` entfernt nur den Knoten, `/cl remove <Gruppe>` ist nur bei leerem Inventar möglich.

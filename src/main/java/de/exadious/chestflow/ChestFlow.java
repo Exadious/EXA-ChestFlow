@@ -75,6 +75,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         UUID partyId; Party.Scope partyScope; PartyRole partyRole;
         final Map<UUID,PartyRole> partyRoles=new HashMap<>(); final Set<UUID> selectedNetworks=new HashSet<>();
         Network.Node filterNode; String filterToken; final Filters.Rule[] filterRules=new Filters.Rule[8];
+        ItemStack[] recipeSnapshot;
         Editor(MenuType t,Player p,Network n,Network.Kind k){type=t;player=p.getUniqueId();network=n==null?null:n.id;kind=k;}
         @Override public Inventory getInventory(){return inv;}
     }
@@ -515,7 +516,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     private void recipeEditor(Player p,Network n,boolean remote){
         if(!mayOpen(p,n,remote)||!n.own(p)){denied(p);return;}
-        Editor h=new Editor(MenuType.RECIPE,p,n,n.kind);h.remoteView=remote;
+        Editor h=new Editor(MenuType.RECIPE,p,n,n.kind);h.remoteView=remote;h.recipeSnapshot=InventoryOps.copy(n.recipe);
         h.inv=Bukkit.createInventory(h,27,Component.text("Recipe | "+n.name));
         for(int i=0;i<9;i++)if(!InventoryOps.empty(n.recipe[i]))h.inv.setItem(i,n.recipe[i].clone());
         h.inv.setItem(22,icon(Material.LIME_DYE,"Save ghost recipe"));h.inv.setItem(26,icon(Material.BARRIER,"Cancel"));
@@ -584,7 +585,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(!mayEditFilter(p,b)){denied(p);return;}
         TileState tile=(TileState)b.getState();
         String token=tile.getPersistentDataContainer().get(Filters.TOKEN,PersistentDataType.STRING);
-        if(token==null){token=UUID.randomUUID().toString();tile.getPersistentDataContainer().set(Filters.TOKEN,PersistentDataType.STRING,token);tile.update();}
+        if(token==null){token=UUID.randomUUID().toString();tile.getPersistentDataContainer().set(Filters.TOKEN,PersistentDataType.STRING,token);if(!tile.update()){denied(p);return;}}
         Editor h=new Editor(MenuType.FILTER,p,null,null);h.filterNode=Network.Node.of(b);h.filterToken=token;
         h.inv=Bukkit.createInventory(h,27,Component.text("ChestFlow | Hopper rules"));
         try{var rules=Filters.readStored(b);for(int i=0;i<rules.size();i++)h.filterRules[i]=rules.get(i);}
@@ -600,21 +601,43 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             h.inv.setItem(9+i,icon(r==null?Material.GRAY_DYE:r.deny()?Material.RED_DYE:Material.LIME_DYE,r==null?"Click with item to set":(r.deny()?"Deny ":"Allow ")+(r.family()?"type/family":"exact item")+" (click to cycle)"));
         }
     }
+    private TileState filterEditorTile(Player p,Editor h){
+        Block b=h.filterNode==null?null:h.filterNode.loadedBlock();
+        if(!mayEditFilter(p,b)||!(b.getState() instanceof TileState tile)
+                ||!Objects.equals(h.filterToken,tile.getPersistentDataContainer().get(Filters.TOKEN,PersistentDataType.STRING))
+                ||!p.getWorld().equals(b.getWorld())||p.getLocation().distanceSquared(b.getLocation())>64)return null;
+        return tile;
+    }
+    private Network editableRecipe(Player p,Editor h){
+        Network n=catalog.groups.get(h.network);
+        return mayOpen(p,n,h.remoteView)&&n.own(p)&&Arrays.equals(h.recipeSnapshot,n.recipe)?n:null;
+    }
+    private boolean safeEditorPlayerClick(InventoryClickEvent e,Inventory top){
+        if(e.getRawSlot()<top.getSize()||e.getClickedInventory()==null
+                ||!e.getClickedInventory().equals(e.getView().getBottomInventory())
+                ||(e.getClick()!=ClickType.LEFT&&e.getClick()!=ClickType.RIGHT))return false;
+        return switch(e.getAction()){
+            case PICKUP_ALL,PICKUP_SOME,PICKUP_HALF,PICKUP_ONE,PLACE_ALL,PLACE_SOME,PLACE_ONE,SWAP_WITH_CURSOR,NOTHING -> true;
+            default -> false;
+        };
+    }
     private void editFilterClick(Player p,Editor h,int slot,InventoryClickEvent e){
-        Block b=h.filterNode.loadedBlock();
-        if(!mayEditFilter(p,b)||!(b.getState() instanceof TileState tile)||!Objects.equals(h.filterToken,tile.getPersistentDataContainer().get(Filters.TOKEN,PersistentDataType.STRING))||!p.getWorld().equals(b.getWorld())||p.getLocation().distanceSquared(b.getLocation())>64){Bukkit.getScheduler().runTask(this,()->p.closeInventory());return;}
+        TileState tile=filterEditorTile(p,h);
+        if(tile==null){tell(p,"Hopper or rules changed; reopen the editor.","Trichter oder Regeln wurden verändert; öffne den Editor erneut.");closeIfCurrent(p,h.inv);return;}
         if(slot<8){
+            if(e.getClick()!=ClickType.LEFT&&e.getClick()!=ClickType.SHIFT_LEFT&&e.getClick()!=ClickType.SHIFT_RIGHT)return;
             if(e.isShiftClick()||InventoryOps.empty(e.getCursor()))h.filterRules[slot]=null;
             else h.filterRules[slot]=new Filters.Rule(InventoryOps.withAmount(e.getCursor(),1),false,false);
             updateFilterEditor(h);
-        }else if(slot>=9&&slot<17){
+        }else if(e.getClick()!=ClickType.LEFT)return;
+        else if(slot>=9&&slot<17){
             int i=slot-9;Filters.Rule r=h.filterRules[i];if(r==null)return;
             int mode=(((r.family()?2:0)+(r.deny()?1:0))+1)%4;
             h.filterRules[i]=new Filters.Rule(r.sample(),mode==1||mode==3,mode>=2);updateFilterEditor(h);
         }else if(slot==22){
-            Filters.saveStored(tile,Arrays.stream(h.filterRules).filter(Objects::nonNull).toList());
-            Bukkit.getScheduler().runTask(this,()->p.closeInventory());
-        }else if(slot==26)Bukkit.getScheduler().runTask(this,()->p.closeInventory());
+            if(!Filters.saveStored(tile,Arrays.stream(h.filterRules).filter(Objects::nonNull).toList()))tell(p,"Hopper changed; reopen the editor.","Trichter wurde verändert; öffne den Editor erneut.");
+            closeIfCurrent(p,h.inv);
+        }else if(slot==26)closeIfCurrent(p,h.inv);
     }
 
     private void hub(Player p,Network.Kind kind){hub(p,kind,0,"");}
@@ -985,9 +1008,17 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             else changed();return;
         }
         if(!(top.getHolder() instanceof Editor ed))return;
-        e.setCancelled(true);if(!ed.player.equals(p.getUniqueId()))return;
-        if(ed.remoteView&&!allowed(p,ed.kind,"remote")){closeIfCurrent(p,top);return;}
+        if(!ed.player.equals(p.getUniqueId())||p.getOpenInventory().getTopInventory()!=ed.inv){e.setCancelled(true);return;}
+        if(ed.remoteView&&!allowed(p,ed.kind,"remote")){e.setCancelled(true);closeIfCurrent(p,top);return;}
+        // Ghost recipe/filter samples come from the player's real cursor.
+        // Permit ONLY ordinary safe clicks wholly inside their own inventory,
+        // never cross-inventory shift, collect, hotbar swap, drop or drag.
         int slot=e.getRawSlot();
+        if(slot>=top.getSize()&&(ed.type==MenuType.RECIPE||ed.type==MenuType.FILTER)){
+            if(ed.type==MenuType.RECIPE?editableRecipe(p,ed)==null:filterEditorTile(p,ed)==null){e.setCancelled(true);closeIfCurrent(p,top);return;}
+            if(safeEditorPlayerClick(e,top))return;
+        }
+        e.setCancelled(true);
         if(slot<0||slot>=top.getSize())return;
         if(ed.type==MenuType.HUB){hubClick(p,ed,slot,e);
         }else if(ed.type==MenuType.PAGES){
@@ -1001,7 +1032,8 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         }else if(ed.type==MenuType.MANAGE||ed.type==MenuType.MEMBERS){manageClick(p,ed,slot,e);
         }else if(ed.type==MenuType.FILTER){editFilterClick(p,ed,slot,e);
         }else if(ed.type==MenuType.RECIPE){
-            Network n=catalog.groups.get(ed.network);if(!mayOpen(p,n,ed.remoteView)||!n.own(p)){closeIfCurrent(p,top);return;}
+            Network n=editableRecipe(p,ed);if(n==null){tell(p,"Recipe changed or access revoked; reopen the editor.","Rezept geändert oder Zugriff entzogen; öffne den Editor erneut.");closeIfCurrent(p,top);return;}
+            if(e.getClick()!=ClickType.LEFT)return;
             if(slot<9){ItemStack held=e.getCursor();top.setItem(slot,InventoryOps.empty(held)?null:InventoryOps.withAmount(held,1));}
             else if(slot==22){
                 ItemStack[] matrix=Arrays.copyOf(InventoryOps.copy(top.getContents()),9);
@@ -1009,8 +1041,8 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
                 if(!(r instanceof ShapedRecipe||r instanceof ShapelessRecipe)){tell(p,"Set a valid shaped or shapeless recipe.","Gib ein gültiges Rezept an.");return;}
                 if(!craftResultAllowed(r.getResult())){tell(p,"This result is disabled for AutoCraft.","Dieses Ergebnis ist für AutoCraft gesperrt.");return;}
                 if(n.recipeVariants!=null){try{n.recipeVariants=RecipeVariants.bind(matrix,p.getWorld());}catch(IllegalArgumentException ex){p.sendMessage(ex.getMessage());return;}}
-                n.recipe=matrix;structural();Bukkit.getScheduler().runTask(this,()->p.closeInventory());
-            }else if(slot==26)Bukkit.getScheduler().runTask(this,()->p.closeInventory());
+                n.recipe=matrix;structural();closeIfCurrent(p,top);
+            }else if(slot==26)closeIfCurrent(p,top);
         }
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)

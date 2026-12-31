@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.25 (2026-12-31)
+
+- Fix reproduced ghost-editor usability: normal left/right clicks inside the player inventory are allowed in authorized recipe and filter editors, so real samples can be picked up and returned. Ghost copies remain non-transferable; shift/collect/hotbar/drag/drop movement cannot extract ghost items.
+- Reject stale simultaneous filter saves using a new revision token committed with rules; preserve current recipe on stale edit, validate current view, permissions and exact target and close only the editor being used.
+- Add actual native player recipe/filter flow and exact custom metadata filter regression (reference #71).
+
 ## 1.0.0-alpha.24 (2026-12-31)
 
 - Fix reproduced stale sign registration: a late cancelled or rewritten native sign edit previously linked the originally submitted group. Recheck final actual side text, event cancellation, exact loaded attachment, sign and target build rights, player world/range and reload generation before registration.

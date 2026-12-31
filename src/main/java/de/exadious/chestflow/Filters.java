@@ -73,13 +73,18 @@ final class Filters {
         }
         return out;
     }
-    static void saveStored(TileState tile,List<Rule> rules){
+    static boolean saveStored(TileState tile,List<Rule> rules){
         StringJoiner text=new StringJoiner("\n");
         for(Rule r:rules){
             int mode=(r.family()?2:0)+(r.deny()?1:0);
             text.add(mode+":"+Base64.getEncoder().encodeToString(InventoryOps.withAmount(r.sample(),1).serializeAsBytes()));
         }
-        tile.getPersistentDataContainer().set(RULES,PersistentDataType.STRING,text.toString());tile.update();
+        // Rules and revision belong to the same block-state update. An older
+        // open editor cannot overwrite this saved set using a stale token.
+        var data=tile.getPersistentDataContainer();
+        data.set(RULES,PersistentDataType.STRING,text.toString());
+        data.set(TOKEN,PersistentDataType.STRING,UUID.randomUUID().toString());
+        return tile.update();
     }
     static boolean accepts(List<Rule> rules,ItemStack item){
         if(InventoryOps.empty(item))return false;

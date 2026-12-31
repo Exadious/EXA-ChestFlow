@@ -47,9 +47,56 @@ public final class RealPaperHarness extends JavaPlugin {
     private int passes;
     private final Map<UUID,org.bukkit.permissions.PermissionAttachment> qaPermissions=new HashMap<>();
     @Override public boolean onCommand(org.bukkit.command.CommandSender sender,org.bukkit.command.Command command,String label,String[] args){
-        if(Set.of("double-client","sign-client").contains(System.getProperty("chestflow.qa.phase",""))&&sender instanceof org.bukkit.command.ConsoleCommandSender){
+        if(!command.getName().equals("qa-perm")&&Set.of("double-client","sign-client","editor-client").contains(System.getProperty("chestflow.qa.phase",""))&&sender instanceof org.bukkit.command.ConsoleCommandSender){
             try{
                 World world=Bukkit.getWorlds().getFirst();
+                if("editor-client".equals(System.getProperty("chestflow.qa.phase"))){
+                    if(command.getName().equals("qa-item")&&args.length==5&&Set.of("QAOwning","QAVisitor").contains(args[0])){
+                        var player=Bukkit.getPlayerExact(args[0]);int slot=Integer.parseInt(args[1]),amount=Integer.parseInt(args[3]);
+                        Material material=Material.matchMaterial(args[2]);if(player==null||material==null||slot<0||slot>=36||amount<1||amount>64)return false;
+                        player.getInventory().setItem(slot,qaItem(material,amount,args[4]));getLogger().info("QA ITEM "+args[0]+" "+slot);return true;
+                    }
+                    if(command.getName().equals("qa-view")&&args.length==3&&Set.of("QAOwning","QAVisitor").contains(args[0])){
+                        var player=Bukkit.getPlayerExact(args[0]);Material m=Material.matchMaterial(args[1]);int slot=Integer.parseInt(args[2]);
+                        if(player==null||m==null||slot<0)return false;var view=player.getOpenInventory();
+                        ItemStack cursor=view.getCursor(),ghost=slot<view.getTopInventory().getSize()?view.getTopInventory().getItem(slot):null;
+                        getLogger().info("QA VIEW "+args[0]+" "+m.name()+" "+(cursor!=null&&cursor.getType()==m?cursor.getAmount():0)+" "+count(player.getInventory(),m)+" "+(ghost!=null&&ghost.getType()==m?ghost.getAmount():0));return true;
+                    }
+                    if(command.getName().equals("qa-rawitem")&&args.length==7){
+                        int x=Integer.parseInt(args[0]),y=Integer.parseInt(args[1]),z=Integer.parseInt(args[2]),slot=Integer.parseInt(args[3]),amount=Integer.parseInt(args[5]);
+                        Material m=Material.matchMaterial(args[4]);if(m==null||amount<1||amount>64||!world.isChunkLoaded(x>>4,z>>4))return false;
+                        Inventory i=inv(world.getBlockAt(x,y,z));if(slot<0||slot>=i.getSize())return false;
+                        i.setItem(slot,qaItem(m,amount,args[6]));getLogger().info("QA RAWITEM "+x+" "+y+" "+z+" "+slot);return true;
+                    }
+                    if(command.getName().equals("qa-stockname")&&args.length==5){
+                        int x=Integer.parseInt(args[0]),y=Integer.parseInt(args[1]),z=Integer.parseInt(args[2]);Material m=Material.matchMaterial(args[3]);
+                        if(m==null||!world.isChunkLoaded(x>>4,z>>4))return false;
+                        getLogger().info("QA STOCKNAME "+x+" "+y+" "+z+" "+m.name()+" "+args[4]+" "+qaCountNamed(inv(world.getBlockAt(x,y,z)),m,args[4]));return true;
+                    }
+                    if(command.getName().equals("qa-networkname")&&args.length==3){
+                        Material m=Material.matchMaterial(args[1]);if(m==null)return false;
+                        for(Object n:((Map<?,?>)field(catalog,"groups")).values())if(field(n,"name").equals(args[0])){
+                            int total=0;for(Object page:(List<?>)call(n,"pages",new Class<?>[0]))total+=qaCountNamed((Inventory)page,m,args[2]);
+                            getLogger().info("QA NETWORKNAME "+args[0]+" "+m.name()+" "+args[2]+" "+total);return true;
+                        }return false;
+                    }
+                    if(command.getName().equals("qa-filter")&&args.length==3){
+                        int x=Integer.parseInt(args[0]),y=Integer.parseInt(args[1]),z=Integer.parseInt(args[2]);
+                        if(!world.isChunkLoaded(x>>4,z>>4))return false;
+                        Class<?> f=plugin.getClass().getClassLoader().loadClass("de.exadious.chestflow.Filters");
+                        Method read=f.getDeclaredMethod("readStored",Block.class);read.setAccessible(true);
+                        List<?> rules=(List<?>)read.invoke(null,world.getBlockAt(x,y,z));StringBuilder info=new StringBuilder("QA FILTER "+x+" "+y+" "+z+" "+rules.size());
+                        for(Object r:rules){ItemStack sample=(ItemStack)call(r,"sample",new Class<?>[0]);info.append(" ").append(sample.getType()).append(":").append(qaName(sample)).append(":").append(call(r,"deny",new Class<?>[0])).append(":").append(call(r,"family",new Class<?>[0]));}
+                        getLogger().info(info.toString());return true;
+                    }
+                    if(command.getName().equals("qa-recipe")&&args.length==1){
+                        for(Object n:((Map<?,?>)field(catalog,"groups")).values())if(field(n,"name").equals(args[0])){
+                            ItemStack[] matrix=(ItemStack[])field(n,"recipe");
+                            StringJoiner line=new StringJoiner(",");for(ItemStack stack:matrix)if(stack!=null&&!stack.getType().isAir())line.add(stack.getType()+":"+stack.getAmount());
+                            getLogger().info("QA RECIPE "+args[0]+" "+line);return true;
+                        }return false;
+                    }
+                }
                 if("sign-client".equals(System.getProperty("chestflow.qa.phase"))&&command.getName().equals("qa-tag")&&args.length==2&&Set.of("QAOwning","QAVisitor").contains(args[0])){
                     var player=Bukkit.getPlayerExact(args[0]);if(player==null)return false;
                     ItemStack tag=new ItemStack(Material.NAME_TAG,2);var meta=tag.getItemMeta();
@@ -85,7 +132,7 @@ public final class RealPaperHarness extends JavaPlugin {
             }catch(Exception e){fail(e);return true;}
             return false;
         }
-        if(!"permission-client".equals(System.getProperty("chestflow.qa.phase"))||!(sender instanceof org.bukkit.command.ConsoleCommandSender)
+        if(!Set.of("permission-client","editor-client").contains(System.getProperty("chestflow.qa.phase",""))||!(sender instanceof org.bukkit.command.ConsoleCommandSender)
                 ||args.length!=3||!Set.of("QAOwning","QAVisitor").contains(args[0])||!args[1].matches("chestflow[.][a-z0-9.]+")
                 ||!Set.of("true","false","unset").contains(args[2]))return false;
         org.bukkit.entity.Player player=Bukkit.getPlayerExact(args[0]);if(player==null)return false;
@@ -124,6 +171,16 @@ public final class RealPaperHarness extends JavaPlugin {
         if(yes)tile.getPersistentDataContainer().set(k,PersistentDataType.BYTE,(byte)1);else tile.getPersistentDataContainer().remove(k);
         tile.update();
     }
+    private ItemStack qaItem(Material m,int count,String name){
+        ItemStack item=new ItemStack(m,count);if(!name.equals("-")){var meta=item.getItemMeta();meta.displayName(net.kyori.adventure.text.Component.text(name));item.setItemMeta(meta);}return item;
+    }
+    private String qaName(ItemStack item){
+        if(!item.hasItemMeta()||!item.getItemMeta().hasDisplayName())return "-";
+        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(item.getItemMeta().displayName());
+    }
+    private int qaCountNamed(Inventory i,Material m,String name){
+        int total=0;for(ItemStack item:i.getStorageContents())if(item!=null&&item.getType()==m&&qaName(item).equals(name))total+=item.getAmount();return total;
+    }
     private Path marker(){return getDataFolder().toPath().resolve("phase1");}
     @SuppressWarnings("unchecked")
     private void begin(){
@@ -153,6 +210,7 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("silk-life")){silkLifePhase(w);return;}
             if(phase.equals("permission-client")){getLogger().info("QA READY PERMISSION_CLIENT");return;}
             if(phase.equals("double-client")){getLogger().info("QA READY DOUBLE_CLIENT");return;}
+            if(phase.equals("editor-client")){getLogger().info("QA READY EDITOR_CLIENT");return;}
             if(phase.equals("sign-client")){
                 // A late protection/plugin veto or rewrite must invalidate an already queued sign action.
                 // Registered after production listeners; no normal production data or events use this harness.

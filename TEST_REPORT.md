@@ -1,3 +1,27 @@
+# Test report — 1.0.0-alpha.25
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `746c55033ae80bc7200eb41adfeaff002b6835909366665d75603169c1f16f28` (190,802 bytes).
+
+## Reproduced defects and verified issue work
+
+- Actual native connected player on the exact published Alpha.24 was unable to pick up items in its own inventory while the recipe and filter ghost editors were open, despite their cursor-sample instructions. The five baseline assertions are not included in the candidate count. Alpha.25 allows only ordinary checked left/right clicks entirely in the player's own inventory for these two editors; all ghost movement remains cancelled. Connected-player checks verify real pickup, right-click place-one, return of all samples, blocked shift/hotbar/collect-to-cursor movements, and intentional filter shift-clear only removing a ghost copy. Only ordinary left-click saves/cycles ghost controls. Current permissions, view, recipe snapshot, loaded target/token and build/range are rechecked.
+- Native concurrent filter edits: the first player's exact metadata rule is saved, with a new token committed in the same block-state update. A second player's stale save closes rather than replacing the rule. Actual native hopper routing accepts all three matching named iron ingots and rejects three differently named and two ordinary ingots (reference #71). No raw hopper residue or sample loss. Adding an exact deny rule through the actual editor refuses even the matching allowed metadata (reference #14). Cycling to log-family allow via the real editor admits three spruce and two oak logs; all seven rejected iron ingots remain in source and the player retains both real log samples (reference #40/#90).
+- Native AutoCraft editor: unauthorized foreign player cannot open; a deliberately authorized test administrator can open a concurrent recipe editor but stale save cannot replace the owner's newer one-log recipe. Ghost sample count is one with the exact four real player logs retained. Actual port-authorized scheduled crafting of two separate logs yields eight planks from the player-saved recipe and leaves the four player samples intact. Test-only QA commands are not packaged in the distributed plugin.
+
+## Actual tests
+
+- Clean Gradle build: **81 JUnit/MockBukkit tests passed**, no failures, errors or skips.
+- **33 new actual native recipe/filter editor and conservation assertions**, **22 native sign/name-tag**, **40 native double-chest**, **39 native permission/limit**, **71 native two-client/WorldGuard**, **16 Silk Touch/client protection**, **12 block protection**.
+- **27 feature/display lifecycle**, **22 persistence-failure**, **19 Copper Golem lifecycle**, **41 depot/restart/scale** assertions. 128 networks and 256 hoppers; 16,384 items conserved. 101 recent positive tick samples per window: baseline p50/95/99 1.322/5.287/5.453 ms, average 2.037 ms; loaded 0.963/7.788/11.018 ms, average 2.390 ms. Synthetic isolated workload, not production TPS qualification.
+- **168 normal actual Paper assertions**, including exact abrupt-stop/quarantine checksum comparison; 2,000 transfer micro-benchmark 26.65 ms including harness. **27 migration/restart**, **12 native remainders**, **4 filter conveyor**, **5 blocked-crafter profile** assertions. 2,400 tick candidate profile: elapsed 119,757 ms, overall server-main-thread allocations 110,560,312 B; after explicit GC heap 288,037,720 B before and 290,037,976 B after. Exact stock conserved and all six crafters resumed after output capacity freed; no claim of a long-duration leak fix.
+- Total **558 actual candidate Paper assertions and 81 unit/MockBukkit tests**, all successful, exact production and QA JAR SHA-256 digests verified unchanged before and after the full suite. All disposable test worlds; no production data.
+
+## Remaining release gates
+
+Physical double-chests remain experimental and opt-in. Full graphical clients and broad remaining GUI paths, exhaustive permission combinations, direct CraftBook and arbitrary third-party integrations, every historical migration backup, special/dynamic recipes, long-duration blocked-crafter memory profiling and large mixed-player load, full original-issue reproduction and whole-world cross-file crash reconciliation remain unqualified. Stable release not approved.
+
+---
+
 # Test report — 1.0.0-alpha.24
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `8fac162bf4422a65a9cb2098c247f1573c22c4708aa5b38b1a085f194a2b94f0` (189,321 bytes).

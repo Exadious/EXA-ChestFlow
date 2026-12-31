@@ -16,3 +16,17 @@ commands:
     usage: /qa-tag <test-player> <test-tag-name>
   qa-sign:
     usage: /qa-sign <x> <y> <z>
+  qa-item:
+    usage: /qa-item <test-player> <slot> <material> <amount> <name-or-dash>
+  qa-view:
+    usage: /qa-view <test-player> <material> <ghost-slot>
+  qa-rawitem:
+    usage: /qa-rawitem <x> <y> <z> <slot> <material> <amount> <name-or-dash>
+  qa-stockname:
+    usage: /qa-stockname <x> <y> <z> <material> <name-or-dash>
+  qa-networkname:
+    usage: /qa-networkname <test-network> <material> <name-or-dash>
+  qa-filter:
+    usage: /qa-filter <x> <y> <z>
+  qa-recipe:
+    usage: /qa-recipe <test-network>

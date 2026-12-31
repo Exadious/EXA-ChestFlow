@@ -58,6 +58,7 @@ jobs:
           python3 scripts/permissions-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
           python3 scripts/double-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
           python3 scripts/sign-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
+          python3 scripts/editor-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
       - name: Native recipe remainders, filter conveyor and blocked crafter profile
         shell: bash
         env:
