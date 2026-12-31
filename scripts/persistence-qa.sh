@@ -30,6 +30,9 @@ PROPERTIES
   marker="$(printf '%s' "$phase" | tr '[:lower:]-' '[:upper:]_')"
   grep -q "QA COMPLETE $marker" "$run/qa-$phase.log"
   ! grep -q 'QA FAIL' "$run/qa-$phase.log"
+  if [[ "$phase" != fallback-failure ]]; then
+    grep -q 'Source: frozen in-memory catalog; may differ from the last durable state.yml.' "$run/qa-$phase.log"
+  fi
   test -f "$run/plugins/EXA-ChestFlow/state.running"
   cmp "$run/plugins/EXA-ChestFlow/state.yml" "$run/plugins/EXA-ChestFlow-QA/last-durable.yml"
   echo "QA verified last-durable bytes and dirty marker after shutdown: $phase"

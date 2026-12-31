@@ -1,3 +1,26 @@
+# Test report — 1.0.0-alpha.26
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `4237ef3305bf065b23f466ff2719a47017b107b3f5d5c5a6acac30b3cc6a7949` (197,096 bytes). QA-only JAR SHA-256: `23977173d7d3fdd75f234c85c8648ea1b01ebc4554914854ab2aa8afd9625a43`. Both unchanged before and after the full suite.
+
+## Recovery inspection
+
+- Added local console-only, read-only `chestflow recovery list [page]` and `chestflow recovery inspect <network UUID> [page]`, available solely in quarantine. Stable group IDs, virtual page/occupied-slot/item counts and per-node loaded physical snapshot diagnostics are paginated 20 entries at a time. Never opens live inventories, generates loot, loads chunks, writes state, clears the dirty marker or automatically reconciles items.
+- **14 real recovery assertions**: deliberately killed isolated server after a structural checkpoint and world save, then restarted in dirty quarantine. Two groups, 32 known storage nodes split across two pages; five raw diamonds and thirteen virtual emeralds retained, locked/changed/empty/raw-containing blocks and pending loot table recognized, unloaded chunk, absent world and invalid height reported without guessing or loading; craft node and invalid page handled. Actual regular and operator protocol clients denied private diagnostics. Loot table, raw and virtual stock unchanged; state and dirty marker byte-identical before/during/after quarantined stop.
+- **4 additional live writer-fault assertions** in the structural/periodic failure suites: local console report remains accessible, explicitly labels its potentially divergent frozen in-memory source, durable bytes, dirty marker and virtual contents intact. This is diagnostic assistance, **not** an atomic transaction across plugin, world and player saves. Corrupt/unloadable catalog still requires offline analysis.
+
+## Actual tests
+
+- Clean Gradle build: **84 JUnit/MockBukkit tests passed**, no failures, errors or skips.
+- **616 real Paper assertions passed**, across 19 suites: 168 normal/native Paper (including abrupt-stop/quarantine), 71 two-client WorldGuard, 16 Silk Touch, 39 native permissions, 40 double chest, 22 sign/name-tag, 33 recipe/filter editor, 29 furnace with XP, 11 browse/search, 12 block protection, 27 feature/display lifecycle, 26 persistence fault, 14 recovery inspection, 19 Copper Golem lifecycle, 41 depot/restart/scale, 27 migration, 12 recipe remainders, 4 filter conveyor, and 5 blocked-crafter profile.
+- Scale: 128 networks and 256 hoppers; 16,384 items conserved. 101 recent positive tick samples per window: baseline p50/95/99 1.092/3.492/5.050 ms, average 1.640 ms; loaded 0.898/9.755/32.456 ms, average 3.008 ms. Serial isolated scale test, not a production TPS qualification. Normal 2,000 transfer micro-benchmark 25.34 ms including harness, run alongside independent isolated suites and not directly comparable.
+- Serial 2,400-tick blocked-crafter profile: elapsed 119,866 ms, overall server-main-thread allocations 110,674,360 B; explicit-GC retained heap 278,873,976 B before, 280,613,552 B after. Exact stock conserved and all six crafters resumed once when output capacity became available. No claim of long-duration leak freedom; the separate Alpha.25 one-hour hosted test remains independent.
+
+## Remaining release gates
+
+Physical double-chests remain experimental and opt-in. The recovery report does not restore state, prove whole-world crash conservation, inspect unloaded vanilla data, or validate arbitrary external plugins. Full graphical clients and broad remaining GUI paths, exhaustive permission combinations, direct CraftBook and arbitrary third-party integrations, every historical migration backup, special/dynamic recipes, long-duration blocked-crafter memory profiling and large mixed-player load, full original-issue reproduction and whole-world cross-file crash reconciliation remain unqualified. Stable release not approved.
+
+---
+
 # Test report — 1.0.0-alpha.25
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `746c55033ae80bc7200eb41adfeaff002b6835909366665d75603169c1f16f28` (190,802 bytes).

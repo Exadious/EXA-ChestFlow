@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.26 (2026-12-31)
+
+- Add console-only, read-only recovery inspection for quarantined networks: bounded group/node pagination, exact virtual item counts and loaded raw inventory diagnostics, unresolved worlds/chunks, locks, changed types and uninspected loot tables. Never repairs data or clears quarantine.
+- Add isolated native abrupt-stop and recovery regression checks, including actual player denial and unchanged state/marker checksums.
+
 ## 1.0.0-alpha.25 (2026-12-31)
 
 - Fix reproduced ghost-editor usability: normal left/right clicks inside the player inventory are allowed in authorized recipe and filter editors, so real samples can be picked up and returned. Ghost copies remain non-transferable; shift/collect/hotbar/drag/drop movement cannot extract ghost items.

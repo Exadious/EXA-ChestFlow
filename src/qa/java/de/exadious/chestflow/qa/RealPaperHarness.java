@@ -39,6 +39,8 @@ public final class RealPaperHarness extends JavaPlugin {
     private static final UUID STRUCTURAL=UUID.fromString("4259f351-4d15-445b-bccc-666666666677");
     private static final UUID BOOST=UUID.fromString("4259f351-4d15-445b-bccc-666666666674");
     private static final UUID OWNER=UUID.fromString("4259f351-4d15-445b-bccc-111111111111");
+    private static final UUID RECOVERY=UUID.fromString("4259f351-4d15-445b-bccc-666666666690");
+    private static final UUID RECOVERY_MISSING=UUID.fromString("4259f351-4d15-445b-bccc-666666666691");
     private Plugin plugin;
     private Object catalog;
     private Class<?> network,kind,node;
@@ -47,6 +49,14 @@ public final class RealPaperHarness extends JavaPlugin {
     private int passes;
     private final Map<UUID,org.bukkit.permissions.PermissionAttachment> qaPermissions=new HashMap<>();
     @Override public boolean onCommand(org.bukkit.command.CommandSender sender,org.bukkit.command.Command command,String label,String[] args){
+        if(command.getName().equals("qa-recovery-state")&&"recovery-inspect".equals(System.getProperty("chestflow.qa.phase"))&&sender==Bukkit.getConsoleSender()&&args.length==0){
+            try{
+                World w=Bukkit.getWorlds().getFirst();
+                Object n=((Map<?,?>)field(catalog,"groups")).get(RECOVERY);
+                Chest loot=(Chest)w.getBlockAt(6,90,2).getState();
+                getLogger().info("QA RECOVERY STATE "+field(plugin,"quarantined")+" "+w.isChunkLoaded(2000,2000)+" "+(loot.getLootTable()!=null)+" "+count(inv(w.getBlockAt(2,90,2)),Material.DIAMOND)+" "+countAll(n,Material.EMERALD));
+            }catch(Exception e){fail(e);}return true;
+        }
         if(!command.getName().equals("qa-perm")&&Set.of("double-client","sign-client","editor-client","furnace-client","browse-client").contains(System.getProperty("chestflow.qa.phase",""))&&sender instanceof org.bukkit.command.ConsoleCommandSender){
             try{
                 World world=Bukkit.getWorlds().getFirst();
@@ -194,6 +204,32 @@ public final class RealPaperHarness extends JavaPlugin {
         var g=c.newInstance(UUID.randomUUID(),owner,value,name);set(g,"publiclyAccessible",publiclyAccessible);
         call(catalog,"add",new Class<?>[]{network},g);
     }
+    private void recoverySeed(World w)throws Exception{
+        Object n=make(RECOVERY,"CHEST","Recovery Fixture");
+        resize(n,2);page(n,1).setItem(0,new ItemStack(Material.EMERALD,13));
+        for(int x=2;x<=6;x++){
+            Block b=w.getBlockAt(x,90,2);b.setType(x==4||x==6?Material.CHEST:Material.BARREL);attach(n,b);
+        }
+        inv(w.getBlockAt(2,90,2)).setItem(0,new ItemStack(Material.DIAMOND,5));
+        Chest locked=(Chest)w.getBlockAt(4,90,2).getState();locked.setLock("QA lock");locked.update();
+        w.getBlockAt(5,90,2).setType(Material.STONE);
+        Chest loot=(Chest)w.getBlockAt(6,90,2).getState();
+        loot.setLootTable(Objects.requireNonNull(Bukkit.getLootTable(NamespacedKey.minecraft("chests/simple_dungeon"))));loot.update();
+        for(int z=3;z<=4;z++)for(int x=2;x<=13;x++){
+            Block b=w.getBlockAt(x,90,z);b.setType(Material.BARREL);attach(n,b);
+        }
+        Constructor<?> nc=node.getDeclaredConstructor(UUID.class,int.class,int.class,int.class);nc.setAccessible(true);
+        call(catalog,"attach",new Class<?>[]{network,node},n,nc.newInstance(w.getUID(),32000,90,32000));
+        call(catalog,"attach",new Class<?>[]{network,node},n,nc.newInstance(RECOVERY_MISSING,0,90,0));
+        call(catalog,"attach",new Class<?>[]{network,node},n,nc.newInstance(w.getUID(),2,1000,2));
+        Object crafted=make(UUID.fromString("4259f351-4d15-445b-bccc-666666666692"),"CRAFT","Recovery Craft");
+        Block table=w.getBlockAt(2,90,5);table.setType(Material.CRAFTING_TABLE);attach(crafted,table);
+        call(plugin,"structural",new Class<?>[0]);
+        w.save();
+        check(!w.isChunkLoaded(2000,2000),"Unloaded recovery fixture is not forced into memory");
+        Bukkit.dispatchCommand(Bukkit.getConsoleSender(),"chestflow recovery list");
+        getLogger().info("QA READY RECOVERY_SEED");
+    }
     private void attach(Object n,Block b)throws Exception{
         Method m=node.getDeclaredMethod("of",Block.class);m.setAccessible(true);
         call(catalog,"attach",new Class<?>[]{network,node},n,m.invoke(null,b));
@@ -223,6 +259,8 @@ public final class RealPaperHarness extends JavaPlugin {
             network=cl.loadClass("de.exadious.chestflow.Network");kind=cl.loadClass("de.exadious.chestflow.Network$Kind");node=cl.loadClass("de.exadious.chestflow.Network$Node");
             World w=Bukkit.getWorlds().getFirst();w.setChunkForceLoaded(0,0,true);
             String phase=System.getProperty("chestflow.qa.phase","");
+            if(phase.equals("recovery-seed")){recoverySeed(w);return;}
+            if(phase.equals("recovery-inspect")){getLogger().info("QA READY RECOVERY_INSPECT");return;}
             if(phase.equals("golem")){golemPhase(w);return;}
             if(phase.equals("golem-life")){golemLifePhase(w,false);return;}
             if(phase.equals("golem-life-restart")){golemLifePhase(w,true);return;}
@@ -1764,6 +1802,8 @@ public final class RealPaperHarness extends JavaPlugin {
                 if(time[0]>=70){
                     check(count(inv(incoming),Material.EMERALD)==5&&count(virtual(n),Material.EMERALD)==10&&inv(target).isEmpty(),"Native hopper and virtual network remain frozen after persistence failure");
                     check(Bukkit.dispatchCommand(Bukkit.getConsoleSender(),"chestflow version"),"Version command remains available in live quarantine");
+                    check(Bukkit.dispatchCommand(Bukkit.getConsoleSender(),"chestflow recovery list")&&Bukkit.dispatchCommand(Bukkit.getConsoleSender(),"chestflow recovery inspect "+CHEST),"Local console recovery inspection available after live writer fault");
+                    check(Arrays.equals(last,Files.readAllBytes(data))&&count(virtual(n),Material.EMERALD)==10&&Files.isRegularFile(plugin.getDataFolder().toPath().resolve("state.running")),"Live quarantine inspection leaves durable bytes, dirty marker and virtual contents intact");
                     task[0].cancel();getLogger().info("QA COMPLETE "+(async?"PERIODIC_FAILURE":"STRUCTURAL_FAILURE")+" "+passes);Bukkit.shutdown();
                 }
             }catch(Throwable failure){task[0].cancel();fail(failure);}

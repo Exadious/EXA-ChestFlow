@@ -1754,6 +1754,12 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
         observePersistenceFault();
+        if(cmd.getName().equals("chestflow")&&args.length>0&&args[0].equalsIgnoreCase("recovery")){
+            if(sender!=Bukkit.getConsoleSender()){denied(sender);return true;}
+            if(!quarantined){sender.sendMessage("Recovery inspection is available only in quarantine.");return true;}
+            RecoveryInspection.report(sender,catalog,store==null,args);
+            return true;
+        }
         if(quarantined){
             if(cmd.getName().equals("chestflow")&&args.length==1&&args[0].equalsIgnoreCase("version"))sender.sendMessage(getPluginMeta().getName()+" "+getPluginMeta().getVersion()+" (quarantined)");
             else quarantineMessage(sender);

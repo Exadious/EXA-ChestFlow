@@ -36,3 +36,5 @@ commands:
     usage: /qa-xp <test-player>
   qa-browse-seed:
     usage: /qa-browse-seed
+  qa-recovery-state:
+    usage: /qa-recovery-state
