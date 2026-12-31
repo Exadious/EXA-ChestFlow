@@ -1,3 +1,27 @@
+# Test report — 1.0.0-alpha.27
+
+Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `5a54cd08edb8f1e786664b4fabb727c762267500ad93e961d7613af2134e9b5a` (197,993 bytes). QA-only SHA-256: `b4864e7f1bc03b0598358e1fa235b7821e3bd71362c168d8b9967a3cfdf06c2b`. Both unchanged before and after the full qualification.
+
+## Experimental paired legacy migration
+
+- Validates loaded raw snapshot contents, locks, pending loot tables, world blacklist and correct node types. A preformed ordinary or trapped double chest is only eligible with the experimental feature enabled, both actual reciprocal halves explicitly listed in the same legacy group; no inferred half, no chunk load, no raw inventory staging. Player-issued migration also checks WorldGuard build permission at each listed node (general WorldGuard regressions passed; no dedicated native player-issued migration scenario in this run).
+- Dry-run confirmation now binds the exact physical block data map as well as the original source checksum and equivalent resolved catalog. A changed valid reciprocal facing is a stale preview, even if the group positions and all YAML values are identical.
+- **34 real Paper pair-specific assertions passed across two normal server runs (24 import/refusal + 10 restart).** Default-off, unlisted partner, different group, unloaded distant node without chunk loading, occupied raw five diamonds unchanged, locked half, pending loot unchanged, blacklisted world, nonreciprocal geometry and stale valid geometry all refused. A new valid preview allowed two ordinary/trapped pairs (four physical halves in a single storage group), all seven exact populated item slots including nested metadata, and the original source and byte-identical archive retained. Each half routed to the same virtual inventory without raw staging; exact state and source fingerprint restored after restart, repeated import refused. This is a synthetic documented v2 corpus, not proof for every historical backup.
+
+## Actual tests
+
+- Clean Gradle build: **84 JUnit/MockBukkit tests passed**, no failures, errors or skips.
+- **661 actual Paper assertions passed**: 168 normal/native Paper (including abrupt-stop/quarantine), 71 two-client WorldGuard, 16 Silk Touch, 39 native permissions, 40 double chest, 22 sign/name-tag, 33 recipe/filter editor, 29 furnace with XP, 11 browse/search, 12 block protection, 27 feature/display lifecycle, 26 persistence fault, 14 recovery inspection, 19 Copper Golem lifecycle, 41 depot/restart/scale, 27 original migration, 34 paired migration, 12 recipe remainders, 4 filter conveyor, 5 blocked-crafter profile, 11 mixed two-client automation.
+- Mixed workload: 64 networks, 128 hoppers, six crafters, two native survival clients. Exact 14,336 iron ingots, 192 player diamonds and all recipe stocks conserved; live access revoke and blocked recipe resume verified. 101 tick samples per window: baseline p50/95/99 3.011/4.693/6.794 ms (mean 3.257); loaded 3.378/9.278/15.070 ms (mean 4.108); drained 2.517/6.647/17.133 ms (mean 3.564).
+- Serial scale: 128 networks and 256 hoppers; 16,384 items conserved. 101 recent positive tick samples: baseline p50/95/99 1.404/7.753/19.778 ms (mean 3.079); loaded 0.899/5.378/17.388 ms (mean 2.101). Normal 2,000 transfer micro-benchmark 42.20 ms including harness, run alongside independent suites (not directly comparable). Bounded isolated synthetic workloads, not a production player/TPS guarantee.
+- Serial 2,400 tick blocked-crafter profile: 119,895 ms, overall server-main-thread allocations 110,887,840 B; explicit-GC whole-server heap 282,307,952 B before and 284,006,672 B after. Six exact saturated stocks retained, each resumed one recipe after capacity became available. The previously documented one-hour profile used **Alpha.25**, not this distribution. No general memory leak freedom claim.
+
+## Remaining release gates
+
+Physical double chests and migration remain opt-in and experimental. Missing/implicit legacy halves are never guessed. Historical production backups, v2 config cleanup, arbitrary third-party integrations, graphical clients and broad remaining GUI combinations, special/dynamic recipes, longer mixed multiplayer workloads, exhaustive original regressions and whole-world cross-file crash reconciliation remain unqualified. Stable release not approved.
+
+---
+
 # Test report — 1.0.0-alpha.26
 
 Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**. Exact distribution JAR SHA-256: `4237ef3305bf065b23f466ff2719a47017b107b3f5d5c5a6acac30b3cc6a7949` (197,096 bytes). QA-only JAR SHA-256: `23977173d7d3fdd75f234c85c8648ea1b01ebc4554914854ab2aa8afd9625a43`. Both unchanged before and after the full suite.

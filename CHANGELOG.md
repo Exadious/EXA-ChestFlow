@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.27 (2026-12-31)
+
+- Experimental opt-in v2 migration for explicit ordinary and trapped reciprocal double-chest halves in the same legacy group. Refuse missing, conflicting, unloaded, occupied, locked or loot-bearing halves and blacklisted worlds; never infer or load a partner. Player-issued migration checks WorldGuard build access where installed.
+- Bind the dry-run to exact physical block data at all listed nodes, in addition to the source checksum and resolved state. Changed topology requires a new preview; preserve the original source and byte-identical backup.
+- Add isolated Paper pair-import, refusal and restart qualification, plus mixed-client and one-hour profile reports.
+
 ## 1.0.0-alpha.26 (2026-12-31)
 
 - Add console-only, read-only recovery inspection for quarantined networks: bounded group/node pagination, exact virtual item counts and loaded raw inventory diagnostics, unresolved worlds/chunks, locks, changed types and uninspected loot tables. Never repairs data or clears quarantine.

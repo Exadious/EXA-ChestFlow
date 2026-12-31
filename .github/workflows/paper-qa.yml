@@ -30,6 +30,7 @@ jobs:
       - run: RUN_PAPER_QA_EULA=true scripts/block-qa.sh
       - run: RUN_PAPER_QA_EULA=true scripts/persistence-qa.sh
       - run: RUN_PAPER_QA_EULA=true scripts/migration-qa.sh
+      - run: RUN_PAPER_QA_EULA=true scripts/migration-qa.sh pair
       - name: Native test runtime and pinned protection plugins
         shell: bash
         run: |

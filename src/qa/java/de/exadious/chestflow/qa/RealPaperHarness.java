@@ -291,6 +291,8 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("variants")){variantsPhase(w);return;}
             if(phase.equals("migration")){migrationPhase(w,false);return;}
             if(phase.equals("migration-restart")){migrationPhase(w,true);return;}
+            if(phase.equals("migration-pair")){migrationPairPhase(w,false);return;}
+            if(phase.equals("migration-pair-restart")){migrationPairPhase(w,true);return;}
             if(phase.equals("structural-failure")){persistenceFailurePhase(w,false);return;}
             if(phase.equals("periodic-failure")){persistenceFailurePhase(w,true);return;}
             if(phase.equals("fallback-failure")){fallbackFailurePhase(w);return;}
@@ -1926,14 +1928,20 @@ public final class RealPaperHarness extends JavaPlugin {
     private Map<String,Object> legacyLocation(Block b){
         return Map.of("==","LocationInfo","Location",Map.of("==","org.bukkit.Location","world",b.getWorld().getName(),"x",(double)b.getX(),"y",(double)b.getY(),"z",(double)b.getZ(),"yaw",0.0,"pitch",0.0));
     }
-    private String fixture(World w,Block a,Block b,Block table){
+    private String fixture(World w,Block a,Block b,Block table){return fixture(List.of(a,b),table,null);}
+    private String fixture(List<Block> locations,Block table,Block conflicting){
         List<Object> serialized=new ArrayList<>(Arrays.asList(migrationItems()));
         // Representative old Bukkit item map plus current Paper-serialized nested components.
         serialized.set(0,Map.of("==","org.bukkit.inventory.ItemStack","v",2230,"type","DIAMOND","amount",17));
         Map<String,Object> chest=new LinkedHashMap<>();
         chest.put("==","ChestLinkStorage");chest.put("inventoryName","Warehouse");chest.put("playerUUID",OWNER.toString());chest.put("isPublic",false);
         chest.put("members",List.of(MIGRATION_MEMBER.toString()));chest.put("sortMethod","AMOUNT_DESC");chest.put("inventory",serialized);
-        chest.put("locationInfo",List.of(legacyLocation(a),legacyLocation(b)));
+        chest.put("locationInfo",locations.stream().map(this::legacyLocation).toList());
+        Map<String,Object> chestGroups=new LinkedHashMap<>();chestGroups.put("Warehouse",chest);
+        if(conflicting!=null){
+            Map<String,Object> other=new LinkedHashMap<>(chest);other.put("inventoryName","Other");other.put("inventory",List.of());
+            other.put("locationInfo",List.of(legacyLocation(conflicting)));chestGroups.put("Other",other);
+        }
         Map<String,Object> crafter=new LinkedHashMap<>();
         crafter.put("==","AutoCraftingStorage");crafter.put("identifier","Oak Craft");crafter.put("playerUUID",OWNER.toString());crafter.put("isPublic",true);crafter.put("members",List.of());
         crafter.put("locationInfo",List.of(legacyLocation(table)));
@@ -1942,7 +1950,7 @@ public final class RealPaperHarness extends JavaPlugin {
         Map<String,Object> party=Map.of("==","PlayerParty","owner",OWNER.toString(),"partyName","Farm Workers","members",List.of(MIGRATION_PARTY_MEMBER.toString()));
         Map<String,Object> ownerParty=Map.of("==","PlayerPartyStorage","owner",OWNER.toString(),"ownedParties",Map.of("Farm Workers",party));
         var legacy=new org.bukkit.configuration.file.YamlConfiguration();
-        legacy.set("chests++",Map.of("==","ConfigStorage","chests",Map.of(OWNER.toString(),Map.of("Warehouse",chest)),
+        legacy.set("chests++",Map.of("==","ConfigStorage","chests",Map.of(OWNER.toString(),chestGroups),
                 "autocraftingtables",Map.of(OWNER.toString(),Map.of("Oak Craft",crafter)),"parties",Map.of(OWNER.toString(),ownerParty)));
         return legacy.saveToString();
     }
@@ -1988,6 +1996,79 @@ public final class RealPaperHarness extends JavaPlugin {
         runMigration("");runMigration(" confirm");check(((Map<?,?>)field(catalog,"groups")).size()==2&&Files.mismatch(source,backup)==-1,"Repeat import refused and original source still untouched");
         getLogger().info("QA COMPLETE "+(restart?"MIGRATION_RESTART":"MIGRATION")+" "+passes);Bukkit.shutdown();
     }
+    private void legacyPair(Block west,Block east,Material material,boolean reversed){
+        west.setType(material,false);east.setType(material,false);
+        var left=(org.bukkit.block.data.type.Chest)west.getBlockData();
+        var right=(org.bukkit.block.data.type.Chest)east.getBlockData();
+        left.setFacing(reversed?BlockFace.SOUTH:BlockFace.NORTH);right.setFacing(left.getFacing());
+        left.setType(reversed?org.bukkit.block.data.type.Chest.Type.RIGHT:org.bukkit.block.data.type.Chest.Type.LEFT);
+        right.setType(reversed?org.bukkit.block.data.type.Chest.Type.LEFT:org.bukkit.block.data.type.Chest.Type.RIGHT);
+        west.setBlockData(left,false);east.setBlockData(right,false);
+    }
+    private boolean migrationRefused()throws Exception{
+        return ((Map<?,?>)field(catalog,"groups")).isEmpty()&&((Map<?,?>)field(plugin,"migrationPreviews")).isEmpty();
+    }
+    private boolean migrationPreviewed()throws Exception{
+        return ((Map<?,?>)field(catalog,"groups")).isEmpty()&&!((Map<?,?>)field(plugin,"migrationPreviews")).isEmpty();
+    }
+    private void migrationPairPhase(World w,boolean restart)throws Exception{
+        Block a=w.getBlockAt(2,80,2),b=w.getBlockAt(3,80,2),c=w.getBlockAt(5,80,2),d=w.getBlockAt(6,80,2),table=w.getBlockAt(8,80,2);
+        List<Block> halves=List.of(a,b,c,d);
+        Path source=plugin.getDataFolder().toPath().getParent().resolve("ChestsPlusPlus/data/storage.yml");
+        if(!restart){
+            legacyPair(a,b,Material.CHEST,false);legacyPair(c,d,Material.TRAPPED_CHEST,false);table.setType(Material.CRAFTING_TABLE);
+            check(!plugin.getConfig().getBoolean("features.double-chests",false),"Double chest migration starts opt-in disabled");
+            Files.createDirectories(source.getParent());String complete=fixture(halves,table,null);Files.writeString(source,complete);
+            Path target=plugin.getDataFolder().toPath().resolve("state.yml");
+            byte[] baseline=Files.exists(target)?Files.readAllBytes(target):null;
+            runMigration("");runMigration(" confirm");check(migrationRefused(),"Default-off paired migration refuses even a complete explicit pair");
+            plugin.getConfig().set("features.double-chests",true);plugin.saveConfig();
+            Files.writeString(source,fixture(List.of(a,c,d),table,null));
+            runMigration("");runMigration(" confirm");check(migrationRefused(),"Unlisted reciprocal half is never inferred");
+            Files.writeString(source,fixture(List.of(a,c,d),table,b));
+            runMigration("");runMigration(" confirm");check(migrationRefused(),"Reciprocal halves assigned to separate groups refuse migration");
+            check(!w.isChunkLoaded(2000,2000),"Distant legacy chunk starts unloaded");
+            Files.writeString(source,fixture(List.of(a,b,c,d,w.getBlockAt(32000,80,32000)),table,null));
+            runMigration("");runMigration(" confirm");check(migrationRefused()&&!w.isChunkLoaded(2000,2000),"Unloaded referenced node refuses import without loading its chunk");
+            Files.writeString(source,complete);
+            ((org.bukkit.block.Chest)b.getState()).getBlockInventory().setItem(0,new ItemStack(Material.DIAMOND,5));
+            runMigration("");runMigration(" confirm");
+            check(migrationRefused()&&count(((org.bukkit.block.Chest)b.getState()).getBlockInventory(),Material.DIAMOND)==5,"Occupied half refuses import without moving its five raw diamonds");
+            ((org.bukkit.block.Chest)b.getState()).getBlockInventory().clear();
+            var locked=(org.bukkit.block.Chest)d.getState();locked.setLock("QA locked pair");locked.update();
+            runMigration("");runMigration(" confirm");check(migrationRefused()&&((org.bukkit.block.Chest)d.getState()).isLocked(),"One locked half refuses import without unlocking");
+            locked=(org.bukkit.block.Chest)d.getState();locked.setLock(null);locked.update();
+            var loot=(org.bukkit.block.Chest)b.getState();loot.setLootTable(Objects.requireNonNull(Bukkit.getLootTable(NamespacedKey.minecraft("chests/simple_dungeon"))));loot.update();
+            runMigration("");runMigration(" confirm");check(migrationRefused()&&((org.bukkit.block.Chest)b.getState()).getLootTable()!=null,"Pending loot table refuses import without generating loot");
+            loot=(org.bukkit.block.Chest)b.getState();loot.setLootTable(null);loot.update();
+            plugin.getConfig().set("world-blacklist",List.of(w.getName()));
+            runMigration("");runMigration(" confirm");check(migrationRefused(),"Blacklisted world prevents pair import");
+            plugin.getConfig().set("world-blacklist",List.of());plugin.saveConfig();
+            var malformed=(org.bukkit.block.data.type.Chest)b.getBlockData();malformed.setType(org.bukkit.block.data.type.Chest.Type.SINGLE);b.setBlockData(malformed,false);
+            runMigration("");runMigration(" confirm");check(migrationRefused(),"Non-reciprocal pair refuses import");
+            legacyPair(a,b,Material.CHEST,false);
+            runMigration("");check(migrationPreviewed(),"Complete opted-in ordinary and trapped pair dry-run succeeds without importing");
+            legacyPair(a,b,Material.CHEST,true);
+            runMigration(" confirm");
+            check(migrationRefused()&&Files.readString(source).equals(complete)&&Arrays.equals(baseline,Files.exists(target)?Files.readAllBytes(target):null),"Changed valid reciprocal facing rejects stale preview and preserves source and target");
+            runMigration("");check(migrationPreviewed(),"New dry-run binds changed reciprocal topology");
+            runMigration(" confirm");
+        }
+        byte[] sourceBytes=Files.readAllBytes(source);String fingerprint=sha(sourceBytes);
+        @SuppressWarnings("unchecked") Map<UUID,Object> groups=(Map<UUID,Object>)field(catalog,"groups");
+        check(groups.size()==2,"Exactly expected storage and recipe networks exist");
+        Object stored=groups.values().stream().filter(n->{try{return "Warehouse".equals(field(n,"name"));}catch(Exception e){throw new RuntimeException(e);}}).findFirst().orElseThrow();
+        check(((Set<?>)field(stored,"nodes")).size()==4&&((Map<?,?>)field(catalog,"blocks")).size()==5,"Both explicit ordinary and trapped halves registered in one group without inventing nodes");
+        check(Arrays.equals(migrationItems(),virtual(stored).getStorageContents()),"Exact legacy slot metadata and quantities survive pair import");
+        for(Block half:halves){
+            check(((org.bukkit.block.Chest)half.getState()).getBlockInventory().isEmpty()&&call(plugin,"physical",new Class<?>[]{Block.class},half)==virtual(stored),"Imported half routes to same virtual inventory without raw staging");
+        }
+        Path backup=plugin.getDataFolder().toPath().resolve("legacy-"+fingerprint+".yml");
+        check(Files.isRegularFile(backup)&&Files.mismatch(source,backup)==-1&&fingerprint.equals(field(catalog,"legacyFingerprint")),"Exact source and backup retained; fingerprint survives restart");
+        runMigration("");runMigration(" confirm");check(((Map<?,?>)field(catalog,"groups")).size()==2,"Repeat pair import refused");
+        getLogger().info("QA COMPLETE "+(restart?"MIGRATION_PAIR_RESTART":"MIGRATION_PAIR")+" "+passes);Bukkit.shutdown();
+    }
+
     private Object variantBinding(ItemStack[] recipe,World w)throws Exception{
         Class<?> variants=plugin.getClass().getClassLoader().loadClass("de.exadious.chestflow.RecipeVariants");
         Method method=variants.getDeclaredMethod("bind",ItemStack[].class,World.class);method.setAccessible(true);

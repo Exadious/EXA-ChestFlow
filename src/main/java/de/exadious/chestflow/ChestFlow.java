@@ -36,7 +36,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     private long settingsGeneration;
     private final Map<Network.Node,Long> cooldown=new HashMap<>();
     private final Map<UUID,PendingLink> pending=new HashMap<>();
-    private record MigrationPreview(String sourceHash,String snapshot,long expires){}
+    private record MigrationPreview(String sourceHash,String snapshot,Map<String,String> physicalTopology,long expires){}
     private final Map<String,MigrationPreview> migrationPreviews=new HashMap<>();
     private record PendingLink(Network.Kind kind,String name,long expires){}
     private record PendingPort(UUID network,long expires){}
@@ -1975,6 +1975,40 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
 
 
+    /** Validate only explicitly listed nodes in currently loaded chunks, without opening raw inventories.
+     * The preview binds the exact physical block data as well as the resolved catalog. */
+    private Map<String,String> migrationTopology(Catalog imported,CommandSender sender){
+        Map<String,String> topology=new TreeMap<>();
+        for(var e:imported.blocks.entrySet()){
+            Network.Node node=e.getKey();Network network=e.getValue();Block block=node.loadedBlock();
+            String invalid="Load the correct empty, unlocked legacy node to import safely: "+node.encode();
+            if(block==null||!worldAllowed(block.getWorld()))throw new IllegalArgumentException(invalid);
+            if(sender instanceof Player player&&!worldGuardProtection.canModify(player,block))
+                throw new IllegalArgumentException("No build permission at legacy node: "+node.encode());
+            if(network.kind==Network.Kind.CRAFT){
+                if(block.getType()!=Material.CRAFTING_TABLE)throw new IllegalArgumentException(invalid);
+            }else{
+                var state=block.getState();
+                if(!(state instanceof Chest||state instanceof Barrel)||!(state instanceof Container container)
+                        ||container.isLocked()||!(state instanceof org.bukkit.loot.Lootable lootable)||lootable.getLootTable()!=null
+                        ||!container.getSnapshotInventory().isEmpty())throw new IllegalArgumentException(invalid);
+                if(state instanceof Chest){
+                    if(!(block.getBlockData() instanceof org.bukkit.block.data.type.Chest data))
+                        throw new IllegalArgumentException(invalid);
+                    if(data.getType()!=org.bukkit.block.data.type.Chest.Type.SINGLE){
+                        Block partner=doubleChests()?DoubleChests.reciprocal(block):null;
+                        if(partner==null||imported.blocks.get(Network.Node.of(partner))!=network)
+                            throw new IllegalArgumentException("Legacy double chest requires enabled reciprocal halves explicitly listed in the same group: "+node.encode());
+                        // The other listed half is independently validated by this same loop, including raw stock,
+                        // lock, loot, world restrictions and any applicable player build permission.
+                    }
+                }
+            }
+            topology.put(node.encode(),block.getBlockData().getAsString());
+        }
+        return Map.copyOf(topology);
+    }
+
     private void migrate(CommandSender sender,boolean confirm){
         if(!sender.hasPermission("chestflow.admin.migrate")){denied(sender);return;}
         String actor=sender instanceof Player p?"player:"+p.getUniqueId():"console:"+sender.getName();
@@ -1987,9 +2021,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         Path source=getDataFolder().toPath().getParent().resolve("ChestsPlusPlus").resolve("data").resolve("storage.yml");
         try{
             LegacyImport.Plan plan=LegacyImport.read(source);
-            for(var e:plan.catalog().blocks.entrySet()){
-                Block b=e.getKey().loadedBlock();if(b==null||!validLink(b,e.getValue().kind))throw new IllegalArgumentException("Load the correct empty legacy node to import safely: "+e.getKey().encode());
-            }
+            Map<String,String> topology=migrationTopology(plan.catalog(),sender);
             String finalSnapshot=plan.catalog().snapshot();
             Catalog verified=new Catalog();verified.loadSnapshot(finalSnapshot);
             if(!plan.catalog().sameState(verified))throw new IllegalArgumentException("Legacy state did not survive exact snapshot round-trip");
@@ -1997,12 +2029,12 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
                 sender.sendMessage("Dry-run: "+plan.catalog().groups.size()+" groups, "+plan.catalog().blocks.size()+" nodes, "+plan.catalog().parties.size()+" parties. Source SHA-256 "+plan.fingerprint());
                 for(String line:plan.report())sender.sendMessage(line);
                 if(migrationPreviews.size()>=8)throw new IllegalArgumentException("Too many pending migration previews; retry when another preview expires");
-                migrationPreviews.put(actor,new MigrationPreview(plan.fingerprint(),finalSnapshot,now+600_000));
+                migrationPreviews.put(actor,new MigrationPreview(plan.fingerprint(),finalSnapshot,topology,now+600_000));
                 sender.sendMessage("No data changed. Re-run /chestflow migrate confirm within ten minutes to import this exact preview. Keep an independent full server backup.");return;
             }
             Catalog previewState=new Catalog();previewState.loadSnapshot(preview.snapshot());
-            if(!preview.sourceHash().equals(plan.fingerprint())||!previewState.sameState(verified))
-                throw new IllegalArgumentException("Source or resolved migration preview changed; run /chestflow migrate again");
+            if(!preview.sourceHash().equals(plan.fingerprint())||!previewState.sameState(verified)||!preview.physicalTopology().equals(topology))
+                throw new IllegalArgumentException("Source, physical topology or resolved migration preview changed; run /chestflow migrate again");
             Path backup=getDataFolder().toPath().resolve("legacy-"+plan.fingerprint()+".yml");
             if(!Files.exists(backup))Files.write(backup,plan.original(),StandardOpenOption.CREATE_NEW);
             if(Files.size(backup)!=plan.original().length||!Arrays.equals(Files.readAllBytes(backup),plan.original()))throw new IllegalArgumentException("Backup does not match the source");
