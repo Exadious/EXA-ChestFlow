@@ -359,6 +359,25 @@ def inspect_intent(blob: bytes) -> dict:
             "assessment": "envelope_only; embedded item bytes and participant consistency NOT verified"}
 
 
+def inspect_receipt(blob: bytes) -> dict:
+    """Bounded latest completion receipt; checks only canonical structure and its own checksum."""
+    if len(blob)>512:
+        raise AuditError("Oversized completion witness")
+    text=blob.decode("ascii")
+    match=re.fullmatch(r"version=1\ntransaction=([0-9a-f-]{36})\njournal-sha256=([0-9a-f]{64})\n"
+                       r"state-sha256=([0-9a-f]{64})\nplayer-sha256=([0-9a-f]{64})\nreceipt-sha256=([0-9a-f]{64})\n",text)
+    if not match:
+        raise AuditError("Malformed completion witness")
+    tx,journal,state,player,checksum=match.groups()
+    if canonical_uuid(tx)!=tx:
+        raise AuditError("Noncanonical completion transaction ID")
+    body=blob[:blob.rindex(b"receipt-sha256=")]
+    if hashlib.sha256(body).hexdigest()!=checksum:
+        raise AuditError("Completion witness checksum mismatch")
+    return {"transaction_id":tx,"journal_sha256":journal,"state_sha256":state,"player_sha256":player,
+            "assessment":"receipt_only; matching selected hashes do NOT prove later save or whole-world consistency"}
+
+
 def snapshot(state: Path, players: list[Path], groups: list[str], material: str):
     inputs = []
     blob, stamp, digest = read_file(state)
@@ -412,6 +431,20 @@ def audit(args):
             raise AuditError("Pending intent participants/page not included in selected copies")
         inputs.append((intent_path, stamp, digest))
         result["pending_intent"] = intent | {"sha256": digest}
+    receipt_path = getattr(args, "receipt", None)
+    if receipt_path is not None:
+        blob, stamp, digest = read_file(receipt_path)
+        receipt = inspect_receipt(blob)
+        inputs.append((receipt_path, stamp, digest))
+        pending = result.get("pending_intent")
+        result["completion_receipt"] = receipt | {
+            "sha256": digest,
+            "storage_marker_matches": receipt["transaction_id"] == current["storage_transaction_id"],
+            "selected_state_sha256_matches": receipt["state_sha256"] == current["state_sha256"],
+            "matching_selected_player_sha256_ids": [p["player_id"] for p in current["players"] if p["sha256"] == receipt["player_sha256"]],
+            "pending_transaction_matches": None if pending is None else receipt["transaction_id"] == pending["transaction_id"],
+            "pending_sha256_matches": None if pending is None else receipt["journal_sha256"] == pending["sha256"]
+        }
     expected = args.expected_total
     if args.baseline_state is not None:
         baseline, previous = snapshot(args.baseline_state, args.baseline_player, groups, material)
@@ -445,6 +478,7 @@ def main():
     parser.add_argument("--player", required=True, action="append", type=Path, help="Explicit UUID.dat; repeat")
     parser.add_argument("--material", required=True)
     parser.add_argument("--intent", type=Path, help="Optional explicitly selected pending intent copy; envelope only, no item verification or replay")
+    parser.add_argument("--receipt", type=Path, help="Optional explicitly selected latest completion witness; hash comparisons only, never restore/replay")
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--expected-total", type=int, help="Known independent selected material total")
     choice.add_argument("--baseline-state", type=Path, help="Previously captured state.yml copy")

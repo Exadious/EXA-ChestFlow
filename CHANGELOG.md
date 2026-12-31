@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.32 (2026-12-31)
+
+- Add a default-off, explicit controlled single-stack player/storage transaction for the pinned Linux ext4/Paper 26.3-278 scope. Require one survival owner, ordinary permissions and explicit empty destination; reject equipment, open views, overflow and pending automation. Verify actual player-save location with a unique save nonce, preserve full typed item evidence and durable participant markers.
+- Add a bounded private latest completion witness and strict receipt/marker gate; revalidate actual durable hashes before and after the pending intent is removed. Read-only console and stopped-copy audit report receipt evidence, not automatic recovery. Normal GUI, hopper and world transfers remain outside this experimental protocol.
+
 ## 1.0.0-alpha.31 (2026-12-31)
 
 - Prepare versioned storage-side transaction identity in the exact plugin snapshot. Format 1 remains unchanged until a marker is recorded; format 2 requires a canonical UUID and cannot be loaded by prior releases. Pending or indeterminate transfer intent evidence forces quarantine even if an earlier run was clean. Neither the marker nor the gate attempts automatic recovery.

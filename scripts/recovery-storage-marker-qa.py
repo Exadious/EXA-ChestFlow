@@ -110,6 +110,7 @@ def main():
     shutil.copy2(args.qa_jar,validwork/'plugins')
     validstate=validdata/'state.yml';validdirty=validdata/'state.running';validpending=validdata/'transfer-intent.pending'
     shutil.copy2(state,validstate)
+    shutil.copy2(data/'transfer-completion.last',validdata/'transfer-completion.last')
     tx=str(uuid.uuid4())
     log=validwork/'valid-create.log';p=run_server(validwork,'player-marker-probe',log);a=None
     try:

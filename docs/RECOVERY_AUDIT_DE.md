@@ -114,3 +114,7 @@ Dateien.
 Die Informationen zu den gezielten, ausschließlich isolierten Crash-Tests
 stehen in der [englischen Anleitung](RECOVERY_AUDIT.md#verification) und im
 [Testbericht](../TEST_REPORT.md).
+
+## Optionaler Abschlussnachweis (Alpha.32)
+
+Die Datei `transfer-completion.last` als Nachweis unverändert sichern. Optional `--receipt /kopien/transfer-completion.last` zu den ausdrücklich ausgewählten Kopien übergeben. Das Werkzeug überprüft Struktur und Prüfsumme der begrenzten Datei sowie Übereinstimmungen der aufgezeichneten Journal-, Katalog- und Spielerdatei-Hashes. Es meldet auch, ob der Katalogmarker und ein gegebenenfalls angegebenes Journal passen. Der Abschlussnachweis beschreibt nur den Zeitpunkt des Abschlusses, nicht spätere gewöhnliche Speicherungen. Ein Vergleich ist keine automatische Wiederherstellung oder Garantie für die Konsistenz der gesamten Welt.

@@ -35,6 +35,10 @@ work-per-tick: 64
 craft-batch-work-budget: 64
 save-interval-ticks: 100
 recovery:
+  # Experimental controlled transfer, off by default. Qualified Linux ext4/Paper only.
+  experimental-controlled-transfer: false
+  # Explicit relative player-data path, e.g. world/players/data; verify on isolated test server.
+  experimental-player-data-directory: ""
   # Optional server-wide player containment when an existing catalog enters quarantine.
   # All players (including operators) are disconnected/refused; local console remains available.
   # This is NOT cross-file recovery. Normal kicks may save player data; reconcile offline.

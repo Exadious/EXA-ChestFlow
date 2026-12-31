@@ -81,6 +81,11 @@ def intent_frame(group=GROUP, player=OWNER, prior=None, page=0, version=1, direc
     return struct.pack(">I",len(body)) + body + hashlib.sha256(body).digest()
 
 
+def receipt_frame(tx=TX,journal="0"*64,state="1"*64,player="2"*64):
+    body=f"version=1\ntransaction={tx}\njournal-sha256={journal}\nstate-sha256={state}\nplayer-sha256={player}\n".encode("ascii")
+    return body+b"receipt-sha256="+hashlib.sha256(body).hexdigest().encode("ascii")+b"\n"
+
+
 class RecoveryAuditTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -97,6 +102,41 @@ class RecoveryAuditTests(unittest.TestCase):
         base = dict(state=self.state, player=[self.player], group=[GROUP], material=DIAMOND,
                     expected_total=16, baseline_state=None, baseline_player=None)
         return argparse.Namespace(**(base | kw))
+
+    def test_receipt_structure_and_hash_matches_are_not_consistency_claim(self):
+        rr=module["inspect_receipt"](receipt_frame())
+        self.assertEqual(rr["transaction_id"],TX)
+        self.assertIn("NOT prove",rr["assessment"])
+        path=self.root/"transfer-completion.last"
+        fixture=catalog([plugin_stack()])|{"format":2,"last-recovery-transaction":TX}
+        self.state.write_text(yaml.safe_dump(fixture))
+        path.write_bytes(receipt_frame(state=hashlib.sha256(self.state.read_bytes()).hexdigest(),
+                                       player=hashlib.sha256(self.player.read_bytes()).hexdigest()))
+        before=path.read_bytes()
+        out=audit(self.args(receipt=path))["completion_receipt"]
+        self.assertTrue(out["storage_marker_matches"]);self.assertTrue(out["selected_state_sha256_matches"])
+        self.assertEqual(out["matching_selected_player_sha256_ids"],[OWNER])
+        self.assertIsNone(out["pending_sha256_matches"])
+        self.assertEqual(path.read_bytes(),before)
+        self.player.write_bytes(player_file(items=[nbt_stack(0,DIAMOND,1)]))
+        out=audit(self.args(receipt=path))["completion_receipt"]
+        self.assertEqual(out["matching_selected_player_sha256_ids"],[])
+
+    def test_receipt_corrupt_noncanonical_oversized_refused(self):
+        inspect=module["inspect_receipt"]
+        valid=receipt_frame()
+        for bad in [valid[:-1],valid[:-10]+b"0"*10,receipt_frame(tx=TX.upper()),b"x"*513,valid+b"junk"]:
+            with self.subTest(bad=bad[:32]),self.assertRaises(AuditError):inspect(bad)
+
+    def test_receipt_pending_match_only_comparisons(self):
+        path=self.root/"transfer-completion.last";pending=self.root/"transfer-intent.pending"
+        pending.write_bytes(intent_frame())
+        path.write_bytes(receipt_frame(journal=hashlib.sha256(pending.read_bytes()).hexdigest()))
+        result=audit(self.args(receipt=path,intent=pending))["completion_receipt"]
+        self.assertTrue(result["pending_transaction_matches"]);self.assertTrue(result["pending_sha256_matches"])
+        self.assertFalse(result["storage_marker_matches"])
+        path.write_bytes(receipt_frame(journal="5"*64))
+        self.assertFalse(audit(self.args(receipt=path,intent=pending))["completion_receipt"]["pending_sha256_matches"])
 
     def test_cli_selected_total_equal_and_no_writes(self):
         before = {p.name: p.read_bytes() for p in self.root.iterdir()}

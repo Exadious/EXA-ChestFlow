@@ -76,3 +76,8 @@ commands:
 
   qa-intent-create:
     usage: /qa-intent-create <UUID>
+
+  qa-controlled-execute:
+    usage: /qa-controlled-execute <direction> <barrier>
+  qa-controlled-state:
+    usage: /qa-controlled-state

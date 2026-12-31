@@ -62,6 +62,15 @@ final class RecoveryInspection {
             sender.sendMessage("Pending intent envelope: unreadable, unsupported or corrupt; preserve it unchanged. No replay.");
         }
     }
+    static void reportCompletion(CommandSender sender,java.nio.file.Path directory,UUID storageMarker){
+        try{
+            var witness=RecoveryCompletionReceipt.load(directory);
+            if(witness==null){sender.sendMessage("Completion witness: absent; storage marker "+(storageMarker==null?"absent":"present")+".");return;}
+            sender.sendMessage("Completion witness: valid checksum; transaction="+witness.transaction()
+                    +"; storage marker "+(witness.transaction().equals(storageMarker)?"matches":"DOES NOT MATCH")
+                    +". Later state and player changes NOT verified; no replay.");
+        }catch(java.io.IOException|RuntimeException ex){sender.sendMessage("Completion witness: unreadable, unsupported or corrupt; preserve it unchanged. No replay.");}
+    }
     static void report(CommandSender sender,Catalog catalog,boolean startupSnapshot,String[] args){
         sender.sendMessage("ChestFlow recovery: READ ONLY; quarantine remains enabled. No items or files will be changed.");
         sender.sendMessage(startupSnapshot?"Source: catalog loaded at startup, NOT a reconciliation with world or player files."

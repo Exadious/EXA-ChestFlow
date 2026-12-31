@@ -1,11 +1,11 @@
-# Recovery transaction protocol: experimental design, not enabled
+# Recovery transaction protocol: narrow experimental opt-in (default off)
 
 The independent-save matrix in the [test report](../TEST_REPORT.md) proves
 that item counts can diverge in either direction when exactly one participant
 is saved. Quarantine and the [offline audit](RECOVERY_AUDIT.md) help contain and
 inspect this problem, but do not repair it. This document and the separately
 packaged QA prototypes specify a candidate **narrow player-storage
-transaction**. Alpha.31 adds the storage marker schema and a bounded immutable journal prerequisite, but no normal transfer writes an intent yet. There is no automatic recovery feature.
+transaction**. Alpha.31 added the storage marker schema and a bounded immutable journal prerequisite. Alpha.32 wires the explicit controlled command described in the README; normal player GUI and automation transfers remain outside this protocol. There is no automatic recovery feature.
 
 ## Required invariants
 
@@ -42,7 +42,7 @@ For the initial scope:
 4. Save the virtual inventory and transaction UUID in the **same atomic
    plugin snapshot**, then check the exact durable evidence. The UUID must
    not live in a separate independent marker file.
-5. The player's transaction UUID would be stored alongside the relevant
+5. The player's transaction UUID is stored alongside the relevant
    inventory via the Paper PersistentDataContainer and explicit
    [Player.saveData()](https://jd.papermc.io/paper/26.3/org/bukkit/entity/Player.html#saveData()).
    The API returns no durable-write receipt. Qualify the actual file location,
@@ -105,10 +105,7 @@ strict file and directory force and exact readback. A pending file, including
 truncated, unreadable or unsupported evidence, blocks normal startup even
 after a previously clean shutdown. Local console inspection reports envelope
 structure and identity only. The optional stopped-copy audit accepts the same
-format without interpreting the item payload. The writer is exercised by the
-separate disposable QA harness, not normal player transfers. No completion,
-replay or delete path is implemented. Filesystem qualification must be
-repeated before enabling a transaction on other hosts or storage.
+format without interpreting the item payload. In Alpha.31 the writer was exercised only by the separate disposable QA harness; no completion/replay/delete path existed. In Alpha.32 only the controlled opt-in command writes an intent. Filesystem qualification must be repeated before supporting other hosts or storage.
 
 ## Native player marker prerequisite
 
@@ -130,8 +127,43 @@ the expected arrays after restart for this fixture. Do not generalize
 this to other metadata, runtime versions, crashes during the file write
 or power failure.
 
-Next proof: wire a controlled transfer to the durable intent and paired
-markers, qualify exact player-save and storage readback for each supported
-host, and test all failure boundaries and separate recovery replay. Do not
-treat these prerequisites as a qualified transaction or enable automatic
-restoration.
+## Alpha.32 controlled executor and completion witness
+
+The production command is opt-in and deliberately narrow. It constructs a
+detached exact before/after plan, acquires the pre-existing exclusive run
+lock's global mutation freeze, verifies the explicit relative path using a
+unique player PDC nonce and actual save, removes the nonce and forces exact
+before evidence for player and catalog. It then writes the immutable
+pending intent, verifies both durable before hashes again and saves the
+storage after state and transaction UUID in one catalog snapshot. The
+player's after slots and production `exa-chestflow:transfer-marker` are saved
+and checked against exact typed NBT. The parser is bounded, pinned to
+DataVersion 5023 and refuses unsupported equipment, duplicate slots, unknown
+representations and stale/ambiguous markers.
+
+The single bounded latest witness `transfer-completion.last` is written to
+an owner-only temporary file, forced and atomically moved to its final
+name, with exact readback and directory force. It records SHA-256 hashes
+of the immutable journal and exact acknowledged state/player files.
+Both actual after snapshots and current markers are verified again before
+deleting the pending intent, and again after removal and directory force,
+before acknowledging success. A pending intent, dirty run marker, or
+receipt/storage marker mismatch or unreadable receipt gates startup.
+An uncertain failure before journal creation also leaves sticky quarantine.
+A valid receipt does not prove that the player's later save or ordinary
+automation is consistent; the receipt is not a replay command.
+
+The actual command and separate QA-only callback-based process-kill tests
+exercise the same production executor without bundling any crash hook.
+The initial controlled boundaries include before journal persistence, after
+intent, after the storage save only, after both saves, after receipt
+publication but before journal removal, and after journal removal. Mixed
+states are still possible until separate recovery logic exists, so all
+dirty restarts stay quarantined even when both participants are already
+After. There is no automatic acknowledgement on restart and no replay.
+
+Next proof: exact read-only before/after classification and a separately
+qualified, explicit reconciliation operation with new crash/idempotence
+tests, before considering ordinary GUI or world/automation paths. Even the
+controlled command must not be presented as a general crash-safe server or
+as qualified for Windows, other filesystems/versions or actual power loss.

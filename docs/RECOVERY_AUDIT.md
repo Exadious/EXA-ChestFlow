@@ -3,7 +3,7 @@
 [Deutsche Anleitung](RECOVERY_AUDIT_DE.md)
 
 ChestFlow and vanilla Paper save different files. A clean plugin snapshot can
-belong to a different moment from a player or world snapshot. As of Alpha.31,
+belong to a different moment from a player or world snapshot. As of Alpha.32,
 quarantine prevents access to known linked storage after an unsafe stop; it
 does **not** reconcile lost or duplicated items. This tool is a forensic aid,
 not a recovery transaction.
@@ -12,7 +12,7 @@ not a recovery transaction.
 
 1. Stop the affected server. Preserve the entire plugin data directory and all
    relevant world and player data in an untouched backup. Do not remove
-   `state.running` or `transfer-intent.pending`, edit the original YAML/NBT files or start the affected
+   `state.running`, `transfer-intent.pending` or `transfer-completion.last`, edit the original YAML/NBT files or start the affected
    server to "try a fix".
 2. Use **copies** of the exact snapshots to inspect. This tool cannot check
    whether a server is stopped or that several files were captured at the same
@@ -84,6 +84,15 @@ reports the transaction ID, direction, prior marker IDs and SHA-256 digests
 of the embedded opaque snapshot bytes. It neither interprets the Paper
 item payload nor classifies participants as before/after. A valid envelope
 does not authorize replay. Corrupt or mismatched evidence is refused.
+
+If the bounded latest Alpha.32 completion witness exists, additionally supply
+`--receipt /copies/crash/transfer-completion.last`. The tool verifies its
+strict checksum/structure and compares the recorded journal, state and
+player-file hashes against the explicitly selected copies. It reports which
+selected hashes and storage transaction marker match, and separately whether
+a supplied pending envelope matches the receipt. A receipt describes the
+completion moment, not a later ordinary save. Mismatches do not locate items;
+matching hashes do not justify replay or prove whole-world consistency.
 
 ## Interpret the JSON
 

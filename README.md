@@ -171,18 +171,59 @@ While quarantined, the **local server console** can run `chestflow recovery list
 
 **Optional read-only offline material audit:** [recovery audit guide](docs/RECOVERY_AUDIT.md). On explicitly selected stopped-server copies, compare a known material count in exact storage group UUIDs and player main-inventory files against an independent baseline or expected count. It reports fingerprints and slot counts without modifying the files. Nested items, equipment, other groups/players and world data are excluded; equal selected counts are not proof of consistency. This is diagnostic only, never automatic restoration.
 
-**Experimental transaction evidence (Alpha.31):** A pending or unreadable
-`transfer-intent.pending` file forces quarantine even if the previous stop
-was clean. The local console and optional offline audit can inspect its
-bounded checksum envelope without replaying it. Storage format 2 binds a
-recorded transaction UUID to the same snapshot as virtual stock; older
-releases refuse this format. Normal transfers still do not create intents
-or record these markers. Keep all evidence, including pending files, in an
-untouched stopped-server backup. See [protocol and limitations](docs/RECOVERY_PROTOCOL.md).
+**Experimental controlled transfers (Alpha.32; disabled by default):** A narrowly
+scoped explicit command can move **one entire item stack** between one
+survival player's main inventory and one owned, unsorted, single-page
+virtual storage group. It refuses merges, nonempty destination slots,
+equipment, open inventories/cursor items, other online players, overflow
+routes and pending work. It requires the owner, ordinary open/remote
+permissions, and `chestflow.experimental.transfer` (operator by default).
+Only the pinned Paper **26.3-278** runtime, local Linux ext4/POSIX files and
+an explicitly configured relative player-data directory under the server
+root are accepted. Test it on an isolated copy with:
 
-**Do not simply delete `state.running` or `transfer-intent.pending`.** Shut down the server, back up the entire plugin data directory and all relevant world and player data, then reconcile the last complete snapshot with physical and player inventories. Restore a consistent backup or reconcile manually offline; only then remove the marker and start again. If data cannot be reconciled, keep the server offline. Never remove the lock file while another instance may be running.
+```yaml
+recovery:
+  experimental-controlled-transfer: true
+  experimental-player-data-directory: "world/players/data"
+```
 
-This is a conservative safety guard and journal prerequisite, not a completed transaction across Paper's separate player, chunk and plugin saves. Acknowledged structural changes are now recorded immediately, reducing unknown newly linked nodes. An unacknowledged operation or a node absent from the last snapshot cannot be identified by a subsequent quarantine, and a crash after a normal plugin disable but before vanilla saves finish is not detected. The guard reduces the risk of continuing with uncertain state; it does not guarantee crash-proof item conservation.
+The example directory is specific to the tested Paper layout; a unique
+save nonce must prove that the configured file actually receives the exact
+player save. The command is
+`/chestflow transfer <deposit|withdraw> <owned network UUID> 1 <player slot 0–35> <storage slot 0–53>`.
+Use owned network UUID tab completion. Slots are zero-based; page must be 1.
+The exact inventory snapshots, typed item bytes, participant markers,
+durability checks and bounded latest completion witness must all succeed
+before acknowledgement. Access is temporarily frozen during the synchronous
+operation; an uncertain result retains quarantine and evidence. This may
+block the server thread while saving; it is **not recommended for production**
+or a general replacement for normal GUI/hopper/world transfers.
+
+A pending or unreadable `transfer-intent.pending`, or a missing, mismatched
+or corrupt `transfer-completion.last` paired with the persisted storage marker,
+forces quarantine even if the previous stop appeared clean. A receipt records
+hashes at completion, not the consistency of later ordinary saves. Storage
+format 2 binds a transaction UUID to the same snapshot as virtual stock;
+older releases may refuse it or may not enforce the new receipt gate. Do not
+downgrade after using the experimental protocol. Normal GUI/automation
+transfers remain outside it. See [protocol and limitations](docs/RECOVERY_PROTOCOL.md).
+
+**Do not simply delete `state.running`, `transfer-intent.pending` or
+`transfer-completion.last`.** Shut down the server, back up the entire plugin
+data directory and all relevant world and player data, then reconcile the
+last complete snapshot with physical and player inventories. Restore a
+consistent complete backup or reconcile manually offline; only when the
+whole affected data set and its witnesses are consistent may the server
+resume. If data cannot be reconciled, keep it offline. Never remove the
+lock file while another instance may be running.
+
+This is a conservative safety guard and a narrow experimental two-participant
+transaction, not whole-world crash reconciliation. An unacknowledged
+operation or a node absent from the last snapshot cannot be identified by a
+subsequent quarantine, and a crash after a normal plugin disable but before
+vanilla saves finish is not detected. There is **no automatic recovery**,
+and a crash between participant saves can still leave different totals.
 
 ## WorldGuard compatibility
 

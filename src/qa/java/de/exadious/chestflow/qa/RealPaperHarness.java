@@ -57,6 +57,39 @@ public final class RealPaperHarness extends JavaPlugin {
     private final Map<UUID,org.bukkit.permissions.PermissionAttachment> qaPermissions=new HashMap<>();
     @Override public boolean onCommand(org.bukkit.command.CommandSender sender,org.bukkit.command.Command command,String label,String[] args){
         String probePhase=System.getProperty("chestflow.qa.phase","");
+        if(Set.of("controlled-executor-probe","controlled-executor-restart").contains(probePhase)
+                &&sender==Bukkit.getConsoleSender()&&Set.of("qa-controlled-execute","qa-controlled-state").contains(command.getName())){
+            try{
+                org.bukkit.entity.Player player=Bukkit.getPlayerExact("QAOwning");
+                Object vault=qaOverflowGroup("CrashVault");
+                if(player==null||vault==null)return false;
+                if(command.getName().equals("qa-controlled-state")&&args.length==0&&probePhase.equals("controlled-executor-restart")){
+                    ItemStack sample=qaMarkerItem(1);int exactPlayer=0,allPlayer=0,exactVirtual=0,allVirtual=0;
+                    for(ItemStack item:player.getInventory().getStorageContents())if(item!=null&&item.getType()==Material.DIAMOND){
+                        allPlayer+=item.getAmount();if(item.isSimilar(sample))exactPlayer+=item.getAmount();
+                    }
+                    for(ItemStack item:virtual(vault).getStorageContents())if(item!=null&&item.getType()==Material.DIAMOND){
+                        allVirtual+=item.getAmount();if(item.isSimilar(sample))exactVirtual+=item.getAmount();
+                    }
+                    String marker=player.getPersistentDataContainer().get(new NamespacedKey(plugin,"transfer-marker"),PersistentDataType.STRING);
+                    String stateMarker=Objects.toString(call(catalog,"lastRecoveryTransaction",new Class<?>[0]),"none");
+                    // Production bounded typed parser, read-only on the isolated save.
+                    Path dataFile=Path.of("").toRealPath().resolve("world/players/data").resolve(player.getUniqueId()+".dat");
+                    Class<?> evidence=plugin.getClass().getClassLoader().loadClass("de.exadious.chestflow.RecoveryPlayerEvidence");
+                    Method read=evidence.getDeclaredMethod("player",byte[].class,UUID.class,String.class);read.setAccessible(true);
+                    Object proof=read.invoke(null,Files.readAllBytes(dataFile),player.getUniqueId(),new NamespacedKey(plugin,"transfer-marker").toString());
+                    Method slots=evidence.getDeclaredMethod("paperBytes",byte[].class);slots.setAccessible(true);
+                    Object expected=slots.invoke(null,(Object)ItemStack.serializeItemsAsBytes(player.getInventory().getStorageContents()));
+                    if(!Objects.equals(expected,call(proof,"slots",new Class<?>[0]))
+                            ||!Objects.equals(Objects.toString(call(proof,"marker",new Class<?>[0]),"none"),Objects.toString(marker,"none")))
+                        throw new IllegalStateException("QA actual reload differs from typed saved evidence");
+                    getLogger().info("QA EXECUTOR STATE "+exactPlayer+" "+allPlayer+" "+exactVirtual+" "+allVirtual+" "+Objects.toString(marker,"none")+" "+stateMarker);
+                    return true;
+                }
+                if(!probePhase.equals("controlled-executor-probe")||!command.getName().equals("qa-controlled-execute")||args.length!=2)return false;
+                qaExecuteAtBarrier(player,vault,args[0],args[1]);return true;
+            }catch(Throwable failure){fail(failure);return true;}
+        }
         if(Set.of("player-marker-probe","player-marker-restart").contains(probePhase)&&sender==Bukkit.getConsoleSender()
                 &&Set.of("qa-marker-fixture","qa-marker-set","qa-marker-save","qa-marker-state","qa-storage-marker","qa-intent-create").contains(command.getName())){
             try{
@@ -125,7 +158,22 @@ public final class RealPaperHarness extends JavaPlugin {
                 }
                 if(operation.equals("qa-storage-marker")&&args.length==1){
                     UUID id=UUID.fromString(args[0]);call(catalog,"recordRecoveryTransaction",new Class<?>[]{UUID.class},id);
-                    call(plugin,"structural",new Class<?>[0]);getLogger().info("QA STORAGE MARKER "+id);return true;
+                    call(plugin,"structural",new Class<?>[0]);
+                    // Synthetic schema-only witness for this legacy marker fixture.
+                    // Actual production controlled commands are tested separately.
+                    ClassLoader loader=plugin.getClass().getClassLoader();
+                    Class<?> receipt=loader.loadClass("de.exadious.chestflow.RecoveryCompletionReceipt");
+                    Class<?> value=loader.loadClass(receipt.getName()+"$Receipt");
+                    var constructor=value.getDeclaredConstructor(UUID.class,String.class,String.class,String.class);constructor.setAccessible(true);
+                    var synthetic=constructor.newInstance(id,"0".repeat(64),"1".repeat(64),"2".repeat(64));
+                    var encode=receipt.getDeclaredMethod("encode",value);encode.setAccessible(true);
+                    Path receiptPath=plugin.getDataFolder().toPath().resolve("transfer-completion.last");
+                    if(Files.exists(receiptPath,LinkOption.NOFOLLOW_LINKS))throw new IllegalStateException("QA fixture refuses to overwrite a receipt");
+                    try(var channel=java.nio.channels.FileChannel.open(receiptPath,Set.of(StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE),
+                            java.nio.file.attribute.PosixFilePermissions.asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")))){
+                        var content=java.nio.ByteBuffer.wrap((byte[])encode.invoke(null,synthetic));while(content.hasRemaining())channel.write(content);channel.force(true);
+                    }
+                    getLogger().info("QA STORAGE MARKER "+id);return true;
                 }
                 if(operation.equals("qa-marker-save")&&args.length==0){
                     player.saveData();
@@ -323,6 +371,49 @@ public final class RealPaperHarness extends JavaPlugin {
     private Object field(Object o,String name)throws Exception{Field f=o.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(o);}
     private void set(Object o,String name,Object v)throws Exception{Field f=o.getClass().getDeclaredField(name);f.setAccessible(true);f.set(o,v);}
     private Object call(Object o,String method,Class<?>[] args,Object... vals)throws Exception{Method m=o.getClass().getDeclaredMethod(method,args);m.setAccessible(true);return m.invoke(o,vals);}
+    /** QA-only deterministic external process-kill barrier. No test hooks in the production JAR;
+     * this invokes the actual executor with its ordinary validating callback interface. */
+    private void qaExecuteAtBarrier(org.bukkit.entity.Player player,Object vault,String direction,String barrier)throws Exception{
+        if(!Set.of("deposit","withdraw").contains(direction)||!Bukkit.isPrimaryThread()||Bukkit.getOnlinePlayers().size()!=1
+                ||!player.getInventory().isEmpty()||!virtual(vault).isEmpty()||!virtual(vault).getViewers().isEmpty())
+            throw new IllegalStateException("Unexpected disposable executor participants");
+        int stopAt=switch(barrier){case "baseline"->3;case "intent"->4;case "storage"->5;case "both"->6;case "receipt"->7;case "removed"->8;default->throw new IllegalArgumentException("Unknown QA barrier");};
+        if(direction.equals("deposit"))player.getInventory().setItem(0,qaMarkerItem(16));else virtual(vault).setItem(0,qaMarkerItem(16));
+        ClassLoader loader=plugin.getClass().getClassLoader();
+        Class<?> planType=loader.loadClass("de.exadious.chestflow.RecoveryTransferPlan");
+        Class<?> planDirection=loader.loadClass(planType.getName()+"$Direction");
+        Object enumDirection=Arrays.stream(planDirection.getEnumConstants()).filter(x->x.toString().equalsIgnoreCase(direction)).findFirst().orElseThrow();
+        Method factory=planType.getDeclaredMethod("plan",planDirection,int.class,int.class,ItemStack[].class,ItemStack[].class);factory.setAccessible(true);
+        Object plan=factory.invoke(null,enumDirection,0,0,player.getInventory().getStorageContents(),virtual(vault).getStorageContents());
+        Class<?> executor=loader.loadClass("de.exadious.chestflow.RecoveryControlledTransfer");
+        Class<?> guardType=loader.loadClass(executor.getName()+"$Guard"),ackType=loader.loadClass(executor.getName()+"$CatalogAck");
+        Object[] operation={null};int[] calls={0};
+        Object guard=Proxy.newProxyInstance(loader,new Class<?>[]{guardType},(proxy,method,values)->{
+            if(!method.getName().equals("validate"))throw new IllegalStateException("Unexpected QA callback");
+            if(!Bukkit.isPrimaryThread()||!player.isOnline()||Bukkit.getOnlinePlayers().size()!=1||!virtual(vault).getViewers().isEmpty())
+                throw new java.io.IOException("QA participant guard changed");
+            if(++calls[0]==stopAt){
+                Object tx=field(operation[0],"tx");
+                getLogger().info("QA EXECUTOR BARRIER "+direction+" "+barrier+" "+tx);
+                // Only this test-only process is killed externally by the QA launcher.
+                new java.util.concurrent.CountDownLatch(1).await();
+                throw new IllegalStateException("QA barrier unexpectedly resumed");
+            }
+            return null;
+        });
+        Object ack=Proxy.newProxyInstance(loader,new Class<?>[]{ackType},(proxy,method,values)->{
+            if(!method.getName().equals("acknowledged"))throw new IllegalStateException("Unexpected QA ack");
+            set(plugin,"previous",values[0]);set(plugin,"dirty",false);return null;
+        });
+        Object store=field(plugin,"store");Path data=(Path)field(plugin,"data");
+        Path playerFile=Path.of("").toRealPath().resolve("world/players/data").resolve(player.getUniqueId()+".dat");
+        var constructor=executor.getDeclaredConstructor(Plugin.class,Path.class,Path.class,store.getClass(),catalog.getClass(),vault.getClass(),int.class,
+                org.bukkit.entity.Player.class,planType,guardType,ackType);constructor.setAccessible(true);
+        operation[0]=constructor.newInstance(plugin,data,playerFile,store,catalog,vault,0,player,plan,guard,ack);
+        set(plugin,"controlledTransferActive",true);set(plugin,"ready",false);set(plugin,"quarantined",true);
+        call(operation[0],"execute",new Class<?>[0]);
+        throw new IllegalStateException("QA process passed its requested crash barrier");
+    }
     private void check(boolean ok,String name){if(!ok)throw new IllegalStateException(name);passes++;getLogger().info("QA PASS "+name);}
     private void fail(Throwable ex){getLogger().log(java.util.logging.Level.SEVERE,"QA FAIL",ex);Bukkit.shutdown();}
     private int count(Inventory i,Material m){int total=0;for(ItemStack s:i.getStorageContents())if(s!=null&&s.getType()==m)total+=s.getAmount();return total;}
@@ -462,7 +553,7 @@ public final class RealPaperHarness extends JavaPlugin {
             if(phase.equals("furnace-client")){getLogger().info("QA READY FURNACE_CLIENT");return;}
             if(phase.equals("browse-client")){getLogger().info("QA READY BROWSE_CLIENT");return;}
             if(phase.equals("overflow-client")){overflowClientPhase(w);getLogger().info("QA READY OVERFLOW_CLIENT");return;}
-            if(phase.equals("player-marker-probe")||phase.equals("player-marker-restart")){
+            if(phase.equals("player-marker-probe")||phase.equals("player-marker-restart")||phase.equals("controlled-executor-probe")||phase.equals("controlled-executor-restart")){
                 getLogger().info("QA READY PLAYER_MARKER");return;
             }
             if(phase.equals("sign-client")||phase.equals("furnace-sign-client")){

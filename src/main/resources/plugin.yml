@@ -37,3 +37,5 @@ permissions:
   chestflow.admin.bypass: {default: op}
   chestflow.admin.reload: {default: op}
   chestflow.admin.migrate: {default: op}
+
+  chestflow.experimental.transfer: {default: op}

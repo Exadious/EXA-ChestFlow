@@ -26,7 +26,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     private Catalog catalog=new Catalog();
     private StateFile store;
     private RunGuard runGuard;
-    private boolean quarantined;
+    private boolean quarantined,controlledTransferActive;
     // Published only on the server thread; pre-login may execute asynchronously.
     private volatile boolean quarantineLoginLockdown;
     private Path data;
@@ -99,6 +99,11 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             quarantined=true;
             getLogger().severe("ChestFlow recovery: pending or unreadable transfer intent; preserve it and both participant records. No automatic replay.");
         }
+        try{RecoveryCompletionReceipt.requireMarker(data.getParent(),catalog.lastRecoveryTransaction());}
+        catch(Exception e){
+            quarantined=true;
+            getLogger().log(Level.SEVERE,"ChestFlow recovery: completion witness and storage marker disagree or are unreadable. Preserve evidence; no automatic replay.",e);
+        }
         if(quarantined){
             getLogger().severe("ChestFlow quarantine: prior run was not confirmed clean or marker could not be written. Known linked inventories are blocked. Back up and reconcile plugin, world and player inventories offline before removing state.running.");
             activateQuarantineLoginLockdown();
@@ -134,6 +139,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             closeChestFlowViews();
             for(UUID id:displays.values()){Entity ent=Bukkit.getEntity(id);if(ent!=null)ent.remove();}displays.clear();
             if(clean&&store!=null){
+                RecoveryCompletionReceipt.requireMarker(data.getParent(),catalog.lastRecoveryTransaction());
                 store.flush(catalog.snapshot());store.close();runGuard.markClean();
             }
         }catch(Exception e){getLogger().log(Level.SEVERE,"Final persistence failed; unclean-session marker retained.",e);}
@@ -1834,6 +1840,69 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             if(n==null||!enabled(n.kind)||!getConfig().getBoolean("features.item-displays",true)||block==null||!worldAllowed(block.getWorld()))removeDisplay(node);
         }
     }
+    /** Deliberately narrow opt-in experimental operation; no ordinary click, hopper,
+     * entity or world mutation uses this protocol. Quarantine is the common
+     * temporary mutation gate while the synchronous participant proof executes. */
+    private void controlledTransfer(Player p,String[] args){
+        if(!getConfig().getBoolean("recovery.experimental-controlled-transfer",false)||!p.hasPermission("chestflow.experimental.transfer")){
+            denied(p);return;
+        }
+        if(args.length!=6){p.sendMessage("/chestflow transfer <deposit|withdraw> <owned network UUID> <page 1> <player slot 0–35> <storage slot 0–53>");return;}
+        // An external stale or torn witness is evidence of uncertainty, not
+        // merely an invalid command. Freeze even if the server is already live.
+        try{
+            if(RecoveryIntentGate.pending(data.getParent()))throw new java.io.IOException("Pending controlled transfer evidence");
+            RecoveryCompletionReceipt.requireMarker(data.getParent(),catalog.lastRecoveryTransaction());
+        }catch(Exception e){persistenceQuarantine(e);quarantineMessage(p);return;}
+        RecoveryControlledTransfer operation;
+        try{
+            RecoveryTransferPlan.Direction direction=RecoveryTransferPlan.Direction.valueOf(args[1].toUpperCase(Locale.ROOT));
+            UUID id=UUID.fromString(args[2]);if(!id.toString().equals(args[2]))throw new IllegalArgumentException("Expected canonical UUID");
+            int pageIndex=Integer.parseInt(args[3])-1,playerSlot=Integer.parseInt(args[4]),storageSlot=Integer.parseInt(args[5]);
+            Network n=catalog.groups.get(id);if(n==null||!n.owner.equals(p.getUniqueId())||n.kind!=Network.Kind.CHEST||pageIndex!=0||n.pageCount()!=1)throw new IllegalArgumentException("An owned single-page storage group is required");
+            long generation=settingsGeneration;
+            RecoveryControlledTransfer.Guard guard=()->{
+                boolean phase=controlledTransferActive?!ready&&quarantined:ready&&!quarantined;
+                InventoryView view=p.getOpenInventory();
+                if(!phase||!isEnabled()||runGuard==null||store==null||store.failed()||generation!=settingsGeneration
+                        ||!getConfig().getBoolean("recovery.experimental-controlled-transfer",false)||!p.hasPermission("chestflow.experimental.transfer")
+                        ||!p.isOnline()||p.isDead()||p.getGameMode()!=GameMode.SURVIVAL||p.isInsideVehicle()||p.isSleeping()
+                        ||Bukkit.getOnlinePlayers().size()!=1||!worldAllowed(p.getWorld())||!enabled(Network.Kind.CHEST)
+                        ||!allowed(p,Network.Kind.CHEST,"open")||!allowed(p,Network.Kind.CHEST,"remote")
+                        ||catalog.groups.get(id)!=n||!n.owner.equals(p.getUniqueId())||n.pageCount()!=1||n.sort!=Network.Sort.OFF
+                        ||n.overflow!=null||catalog.groups.values().stream().anyMatch(g->id.equals(g.overflow))||!n.viewers().isEmpty()
+                        ||view.getTopInventory().getType()!=InventoryType.CRAFTING||!view.getTopInventory().isEmpty()||!InventoryOps.empty(view.getCursor())
+                        ||Arrays.stream(p.getInventory().getArmorContents()).anyMatch(i->!InventoryOps.empty(i))||!InventoryOps.empty(p.getInventory().getItemInOffHand())
+                        ||!pending.isEmpty()||!pendingPorts.isEmpty()||!pendingGolems.isEmpty()||!pendingFilters.isEmpty()||!pendingCarts.isEmpty()
+                        ||!pendingDepots.isEmpty()||!pendingFurnaces.isEmpty()||!migrationPreviews.isEmpty()||!scheduledMoves.isEmpty()||!golemTransfers.isEmpty()
+                        ||!depotInFlight.isEmpty()||!furnaceInFlight.isEmpty()||!boostedInFlight.isEmpty()||!stationInFlight.isEmpty())
+                    throw new java.io.IOException("Controlled transfer requires an idle single survival owner, empty open/cursor/equipment state, and an owned unsorted single page with no overflow or pending work");
+            };
+            guard.validate();
+            Path root=Path.of("").toRealPath();
+            String configured=getConfig().getString("recovery.experimental-player-data-directory","");
+            if(configured.isBlank())throw new IllegalArgumentException("Explicit player-data directory required");
+            Path relative=Path.of(configured);
+            if(relative.isAbsolute())throw new IllegalArgumentException("Use a relative player-data directory under the server root");
+            Path dir=root.resolve(relative).normalize();
+            if(!dir.startsWith(root)||dir.equals(root))throw new IllegalArgumentException("Player-data path outside server root");
+            var plan=RecoveryTransferPlan.plan(direction,playerSlot,storageSlot,p.getInventory().getStorageContents(),n.page(0).getStorageContents());
+            operation=new RecoveryControlledTransfer(this,data,dir.resolve(p.getUniqueId()+".dat"),store,catalog,n,0,p,plan,guard,snapshot->{previous=snapshot;dirty=false;});
+        }catch(Exception ex){
+            tell(p,"Controlled transfer refused: "+ex.getMessage(),"Kontrollierter Transfer verweigert: "+ex.getMessage());return;
+        }
+        controlledTransferActive=true;ready=false;quarantined=true;
+        try{
+            RecoveryControlledTransfer.Result result=operation.execute();
+            controlledTransferActive=false;quarantined=false;ready=true;
+            tell(p,"Controlled transfer saved and verified: "+result.transaction(),"Kontrollierter Transfer gespeichert und geprüft: "+result.transaction());
+        }catch(Exception ex){
+            controlledTransferActive=false;quarantined=false;ready=false;
+            persistenceQuarantine(ex);
+            quarantineMessage(p);
+        }
+    }
+
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
         observePersistenceFault();
         if(cmd.getName().equals("chestflow")&&args.length>0&&args[0].equalsIgnoreCase("recovery")){
@@ -1841,6 +1910,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             if(!quarantined){sender.sendMessage("Recovery inspection is available only in quarantine.");return true;}
             RecoveryInspection.report(sender,catalog,store==null,args);
             if(RecoveryIntentGate.pending(data.getParent())) RecoveryInspection.reportIntent(sender,data.getParent());
+            RecoveryInspection.reportCompletion(sender,data.getParent(),catalog.lastRecoveryTransaction());
             return true;
         }
         if(quarantined){
@@ -1851,6 +1921,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(!ready)return true;
         try{args=CommandWords.quoted(args);}catch(IllegalArgumentException ex){sender.sendMessage(ex.getMessage());return true;}
         if(cmd.getName().equals("chestflow")){
+            if(args.length>0&&args[0].equalsIgnoreCase("transfer")){if(sender instanceof Player player)controlledTransfer(player,args);else sender.sendMessage("In-game controlled transfer only.");return true;}
             if(args.length>0&&args[0].equalsIgnoreCase("migrate")){migrate(sender,args.length>1&&args[1].equalsIgnoreCase("confirm"));return true;}
             if(args.length>0&&args[0].equalsIgnoreCase("version")){sender.sendMessage(getPluginMeta().getName()+" "+getPluginMeta().getVersion());return true;}
             if(args.length>0&&args[0].equalsIgnoreCase("reload")){
@@ -2131,7 +2202,17 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(quarantined||!ready||args.length==0)return List.of();
         if(!(sender instanceof Player p))return List.of();List<String> candidates=new ArrayList<>();
         if(args.length==1)candidates.addAll(cmd.getName().equals("chestflow")?List.of("version","reload","trust","party","filter","migrate","help"):List.of("add","open","manage","menu","list","party","port","golem","cart","depot","furnace","hopper-rate","resize","pages","page","unlink","remove","rename","public","members","sort","batch","ingredients","remainders","overflow","help"));
-        else if(args.length==2){
+        if(cmd.getName().equals("chestflow")&&getConfig().getBoolean("recovery.experimental-controlled-transfer",false)&&p.hasPermission("chestflow.experimental.transfer")){
+            if(args.length==1)candidates.add("transfer");
+            else if(args[0].equalsIgnoreCase("transfer")){
+                if(args.length==2)candidates.addAll(List.of("deposit","withdraw"));
+                else if(args.length==3){for(Network n:catalog.groups.values())if(n.kind==Network.Kind.CHEST&&n.owner.equals(p.getUniqueId()))candidates.add(n.id.toString());}
+                else if(args.length==4)candidates.add("1");
+                String prefix=args[args.length-1].toLowerCase(Locale.ROOT);
+                return candidates.stream().filter(x->x.toLowerCase(Locale.ROOT).startsWith(prefix)).sorted().toList();
+            }
+        }
+        if(args.length==2){
             if(args[0].equalsIgnoreCase("members")||args[0].equalsIgnoreCase("trust"))candidates.addAll(List.of("add","remove","list"));
             else if(args[0].equalsIgnoreCase("party"))candidates.addAll(List.of("create","invite","accept","leave","kick","delete","list","scope","grant","revoke","show","menu"));
             else if(args[0].equalsIgnoreCase("hopper-rate"))candidates.addAll(List.of("1","4","8","16","32","64"));
