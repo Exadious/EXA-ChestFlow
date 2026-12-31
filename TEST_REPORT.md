@@ -17,6 +17,47 @@ Run: 2026-12-31. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **
 - Serial scale: 128 networks and 256 hoppers; 16,384 items conserved. 101 recent positive tick samples: baseline p50/95/99 1.163/5.101/42.481 ms (mean 2.980); loaded 0.965/6.194/12.170 ms (mean 2.286). Normal 2,000 transfer micro-benchmark 59.08 ms including harness, run alongside independent suites (not directly comparable). Bounded isolated synthetic workloads, not a production player/TPS guarantee.
 - Serial 2,400 tick saturated crafter profile: 119,877 ms, server-main-thread allocations 110,681,080 B; explicit-GC whole-server heap 279,019,936 B before and 280,653,104 B after. Six exact saturated stocks retained and resumed once. The longer completed one-hour profile used Alpha.25; the separate five-hour hosted profile of Alpha.28 is in progress, not an Alpha.30 result.
 
+## Test-only offline recovery audit and full selected-save matrix (same Alpha.30 distribution)
+
+The production and QA JARs remain unchanged. The optional CLI uses pinned,
+hash-verified PyYAML 6.0.5 wheels on Python 3.12; no new dependency is bundled in
+or required by the server plugin. **27 synthetic parser, refusal and CLI tests
+passed** (including no writes, duplicate/ambiguous inputs, unknown versions,
+oversized and invalid files, multi-page and multi-player selected counts,
+nested-content exclusion, baseline player/owner mismatch and input changes).
+The read-only CLI prints selected material counts, exact input SHA-256
+fingerprints and slots only; it does not restore data or establish item
+identity or whole-world consistency.
+
+**144 actual Paper characterization assertions passed** for all eight
+selected-file persistence combinations, using the exact published Alpha.30
+JAR and fresh isolated loopback servers. Each case had a known 16-diamond
+starting total and an actual native shift-click by a survival player; the
+specified independent save(s) were verified by disk hashes, then the
+disposable process was killed and Paper restarted. The intentionally long
+plugin periodic save interval isolates the ordering and does not measure
+frequency in production.
+
+| Saved after transfer | Withdrawal: player / virtual / total | Deposit: player / virtual / total |
+|---|---:|---:|
+| Neither | 0 / 16 / **16** | 16 / 0 / **16** |
+| Vanilla player only | 16 / 16 / **32** | 0 / 0 / **0** |
+| Plugin only | 0 / 0 / **0** | 16 / 16 / **32** |
+| Both | 16 / 0 / **16** | 0 / 16 / **16** |
+
+Quarantine refused normal remote and physical linked access in **all eight**
+dirty restarts, including those with equal selected totals; it retained the
+actual durable plugin snapshot and dirty marker through clean stop. The CLI
+reported each exact baseline and crash-selected material total, including
+the four divergent cases. Independently repeated the final CLI against all
+eight captured pairs using the pinned dependency: exact matching fingerprints
+and counts in each, with all six selected/marker files per case byte-identical.
+The reverse plugin-first failure is now independently reproduced, not
+inferred from the original vanilla-first experiment. Neither- and both-saved
+cases only establish observed selected diamond conservation, not other item
+or world data consistency. **No crash outcome has been automatically
+reconciled or fixed.** See the [recovery audit guide](docs/RECOVERY_AUDIT.md).
+
 ## Remaining release gates
 
 The actual independently persisted vanilla player/world and plugin snapshots remain a cross-file crash consistency hazard. Quarantine/login containment is not recovery. Historical production backups, v2 config cleanup, arbitrary third-party integrations, graphical clients and broad remaining GUI combinations, special/dynamic recipes, longer mixed multiplayer workloads, exhaustive original regressions and full cross-file crash reconciliation remain unqualified. Stable release not approved.

@@ -21,6 +21,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Verify optional offline recovery audit
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: -r scripts/requirements-recovery-audit.txt
+          python scripts/test_recovery_audit.py -v
       - uses: gradle/actions/wrapper-validation@v4
       - run: ./gradlew --no-daemon clean build qaJar
       - run: RUN_PAPER_QA_EULA=true scripts/paper-qa.sh
@@ -67,7 +74,7 @@ jobs:
           python3 scripts/recovery-inspect-qa.py --paper-runtime "$RUNNER_TEMP/chestflow-paper" --plugin "${jars[0]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
           python3 scripts/mixed-client-qa.py --paper-runtime "$RUNNER_TEMP/chestflow-paper" --plugin "${jars[0]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
           python3 scripts/migration-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
-          python3 scripts/player-crash-qa.py "${args[@]}"
+          python3 scripts/player-crash-qa.py "${args[@]}" --persistence-order matrix --audit-material-counts
           python3 scripts/lockdown-client-qa.py --paper-runtime "$RUNNER_TEMP/chestflow-paper" --plugin "${jars[0]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
       - name: Native recipe remainders, filter conveyor and blocked crafter profile
         shell: bash
