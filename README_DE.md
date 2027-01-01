@@ -69,6 +69,10 @@ Paper 26.3 (Build 278), Java 25 LTS. Keine NMS-Abhängigkeit, keine kostenpflich
 - Hopper: schleichen und mit leerer Hand rechtsklicken; Filter wählen. Exakte/familienbezogene Regeln annehmen/ablehnen; Ablehnung hat Vorrang. Itemframes funktionieren ebenfalls.
 - `/chestflow party` für Gruppen und Einladungen, `/chestflow trust` für gemeinsame Zugriffsrechte, `/chestflow reload` für Konfiguration. Gruppennamen mit Leerzeichen in Verwaltungsbefehlen in Anführungszeichen setzen. Freigegebene fremde Netzwerke explizit mit `Besitzer:Gruppenname` (z. B. `/cl page 2 Darwin:Iron Ore`) öffnen.
 
+**Mehrere Mitglieder gleichzeitig:** `/cl members add-many Building Materials -> Alice Bob` sowie `remove-many` verwalten 1–32 direkte Mitgliedschaften nach vollständiger gemeinsamer Prüfung. Auch für `/ac` und für besitzerweites Vertrauen mit `/chestflow trust add-many|remove-many Alice Bob`. Unbekannte, doppelte, eigene, bereits enthaltene oder bei Entzug fehlende Spieler lehnen den gesamten Vorgang ab. `/cl members add-to-all Alice` bzw. `remove-from-all` betrifft ausschließlich bestehende eigene Truhengruppen; `/ac` nur eigene Werkbankgruppen. Später erstellte Gruppen, fremde Gruppen, unabhängige öffentliche, Party- oder Vertrauensfreigaben bleiben unverändert. Kein dateiübergreifender Absturzschutz.
+
+`compatibility.legacy-permission-denials: true` berücksichtigt optional explizit verweigerte alte Berechtigungen für dokumentierte Truhen-, Werkbank- und Party-Aktionen einschließlich Menüeinladung und Annahme. Alte Erlaubnisse überschreiben keine neuen Verweigerungen; `chestlink.openall` gewährt keinen neuen Admin-Bypass. Standardmäßig aus; alte Berechtigungen vor Migration einzeln prüfen.
+
 Vollständige Befehle, Berechtigungen und Konfigurationshinweise in [README.md](README.md).
 
 ## WorldGuard-Kompatibilität

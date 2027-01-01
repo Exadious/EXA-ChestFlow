@@ -1,4 +1,52 @@
-# Test report — 1.0.0-alpha.35
+# Test report — 1.0.0-alpha.36
+
+- Corrected production JAR SHA-256 `160db99370a1e0a56724da87a41f70de3d9a3a731c5d6b80b905b39bbcffdfaa`, 319,673 bytes; QA harness SHA-256 `f433563cc2b82b8d366c1d54e660465cdfa1c1bfe7d7cb1a3a87c2c80d003165`. Paper 26.3-278, Java 25; isolated test instances only.
+- 175 JUnit/MockBukkit tests (zero failed, errored or skipped) and 37 offline audit Python tests passed. New tests include detached all-or-none planning, bounds, alias/UUID validation, multiword selection, real command dispatch and exact owner UUID even under canonical administrator bypass, canonical deny-only policy, and deferred legacy party GUI denial checks. A pre-release scope defect found and actually reproduced in an isolated old candidate has been corrected; that old artifact is not eligible for release.
+- **18 actual three-native-client membership assertions passed**: multiword chest and AutoCraft groups, unknown/self/duplicate/already-included/foreign/missing-target whole-batch refusal, exact catalog unchanged, two independent actual remote viewers, retained trust after direct revocation, actual owner-wide trust grants/revokes, independent craft membership, exact persisted state and native access after clean restart.
+- **19 actual two-native-client legacy compatibility assertions passed**: default-off, explicit deny-only and canonical grant precedence, one-time existing-owned-kind scope, future-group independence, remote-only denial closes actual remote view while local still works, old openall not a grant, separate party create/invite/accept commands, actual deferred GUI invitation and acceptance denial with exact unchanged catalog for denied actions and exact allowed state afterward, explicit admin bypass cannot add to a foreign group through implicit all-owned operation or remove its independently granted foreign membership.
+- Full native regression passed on the final corrected exact production artifact. Initial isolated candidate reproduced a scope bug under actual canonical admin bypass (four groups updated including a foreign-owned group), then production source was corrected to match exact owner UUID and the candidate rebuilt. Both actual native add/remove scope checks passed after correction. The initial sign QA attempt also reached a console count query before its asynchronous response; the test harness now awaits the actual response. Prior incomplete/defective artifacts are excluded from final counts. No automatic legacy grant migration, no guarantee of whole-world abrupt-crash conservation; Stable release gates remain open.
+
+## Exact distribution regression qualification
+
+The exact production and QA JARs remained byte-identical across full
+qualification. Passed: 168 normal/native Paper, 71 two-client WorldGuard,
+16 Silk Touch, 39 native permissions, 40 double chest, 22 sign/name-tag,
+33 recipe/filter editor, 29 furnace with XP, 35 furnace-sign/XP restart,
+34 overflow, 11 browse/search, 12 block protection, 27 feature/display
+lifecycle, 26 persistence fault, 14 recovery inspection, 19 Copper Golem
+lifecycle, 27 original migration, 34 paired migration, 16 native player
+migration, 144 native independent-save crash characterization and stopped-copy
+audit assertions (known mixed divergent outcomes deliberately reproduced),
+80 native player PDC/codec, 15 lockdown, 12 recipe remainders, 4 filter
+conveyor, 11 mixed two-client automation, 41 depot/restart/scale, 5 blocked
+crafter profile, 26 storage-marker schema/independent audit, 8 actual
+two-client controlled-transfer guard, 166 actual V2 controlled executor
+crash matrix, 18 actual prior-bound, 30 actual read-only preview/lifecycle,
+39 actual explicit resolution command, and 130 actual resolution executor
+process-kill/restart assertions, 18 native three-client bulk membership and
+19 legacy-denial/scope/GUI checks. **1,439 full-suite + 29 separate
+focused native controlled-command/live-witness checks = 1,468 isolated Paper QA assertions**,
+including independent read-only audit and deliberate divergent crash
+characterization. Separate prior draft tests are not added to this total.
+Both exact JARs verified before and after the full run.
+
+- Mixed workload: 64 networks, 128 hoppers, six crafters, two native survival
+  clients. Exact 14,336 iron ingots, 192 player diamonds and recipe stocks
+  conserved; access revoke and blocked recipe resume verified. 101 tick
+  samples per window, baseline p50/95/99 2.649/4.481/4.814 ms (mean 2.769);
+  loaded 3.355/11.518/28.715 ms (mean 4.992); drained 2.499/4.800/10.685 ms (mean 2.906).
+- Serial scale: 128 networks and 256 hoppers; 16,384 items conserved.
+  101 recent positive tick samples, baseline p50/95/99 1.135/3.367/5.435 ms (mean 1.694);
+  loaded 0.903/8.084/21.714 ms (mean 2.756). Normal 2,000 transfer micro-benchmark
+  24.03 ms including harness, run alongside independent suites.
+  Bounded isolated synthetic workloads, not a production player/TPS guarantee.
+- Serial 2,400-tick saturated crafter profile: 119,889 ms; server-main-thread
+  allocations 110,392,424 B; explicit-GC whole-server heap 279,255,976 B
+  before and 280,916,448 B after. Six exact saturated stocks retained and
+  resumed once. The separate five-hour hosted exact Alpha.28 profile remained
+  in progress; not an Alpha.36 result.
+
+# Historical qualification — 1.0.0-alpha.35
 
 Run: 2027-01-01. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**, local Linux ext4. Exact distribution SHA-256: `a93bdf44df310f112ffaa763b43af4d942873322b9c5e5475553b62f78e2ded0` (313,067 bytes); separate QA-only JAR SHA-256: `f433563cc2b82b8d366c1d54e660465cdfa1c1bfe7d7cb1a3a87c2c80d003165`.
 

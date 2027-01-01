@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-alpha.36 (2027-01-01)
+
+- Add bounded all-or-none membership/trust commands and one-time add-to-all/remove-from-all for existing owned storage or crafting networks. Independent grants remain unaffected.
+- Add opt-in deny-only bridge for documented legacy chest, craft and party permission nodes. Canonical permissions remain required; no legacy allow creates a new grant or admin bypass.
+
 ## 1.0.0-alpha.35 (2027-01-01)
 
 - Add default-off explicit narrow recovery staging and execution at the local console, using a fresh expiring exact preview, explicit stopped-backup/no-player-activity operator attestations, immutable owner-only outer envelope and exact SHA confirmation. Align only the controlled virtual page to the existing durable player file; strict atomic catalog and receipt write/readback and ordered intent removal. Unknown phases remain quarantined. No automatic replay, player-file write, dirty-marker removal or unlock.

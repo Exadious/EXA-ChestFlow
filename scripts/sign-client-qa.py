@@ -35,6 +35,12 @@ def sign_edit(process,client,x,z,name,header='[ChestLink]'):
 def tag_count(process,log,client):
     offset=log.stat().st_size
     cmd(process,f'clear {client.name} minecraft:name_tag 0')
+    def response():
+        tail=log.read_bytes()[offset:].decode(errors='replace')
+        return re.search(r'Found (\d+) matching item',tail) is not None or 'No items were found' in tail
+    # Console dispatch is asynchronous on a loaded server. Wait for the
+    # actual response instead of assuming a fixed network/scheduler delay.
+    wait(response,'native name tag count response missing',10)
     tail=log.read_bytes()[offset:].decode(errors='replace')
     m=re.search(r'Found (\d+) matching item',tail)
     if m:return int(m[1])

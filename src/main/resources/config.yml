@@ -1,6 +1,9 @@
 language: en
 # Startup-only: list ac, cl and/or cpp to release conflicting legacy aliases.
 disabled-legacy-aliases: []
+compatibility:
+  # Default off: existing explicit legacy denials only; never grant new permissions.
+  legacy-permission-denials: false
 features:
   chestlinks: true
   # Experimental: explicitly link both halves of a preformed empty double chest.

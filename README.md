@@ -133,8 +133,11 @@ Sneak-right-click a hopper with an empty hand to edit up to eight ghost rules. P
 | `/cl rename <name> <new-name>` | Rename; use quotes for spaces |
 | `/cl public <name> true\|false` | Public access (`setpublic` alias) |
 | `/cl members add\|remove\|list <name> [player]` | Member access (`member` alias) |
+| `/cl members add-many\|remove-many <name> -> <players>` (also `/ac`) | Atomic validation of 1–32 direct membership changes |
+| `/cl members add-to-all\|remove-from-all <player>` (also `/ac`) | One-time direct membership changes across current owned groups of the selected kind |
 | `/cl sort <name> off\|name\|amount_asc\|amount_desc` | Sorting |
 | `/chestflow trust add\|remove\|list [player]` | Owner-wide sharing |
+| `/chestflow trust add-many\|remove-many <players>` | 1–32 owner-wide trust changes |
 | `/chestflow party create\|invite\|accept\|leave\|kick\|delete\|list\|scope\|grant\|revoke\|show [name] [value]` | Parties; use `owner:name` to accept/leave |
 | `/cl party` / `/ac party` | Paginated party management, invites and selected-network menu |
 | `/chestflow migrate [confirm]` | Dry-run / explicitly apply v2 storage import |
@@ -142,9 +145,13 @@ Sneak-right-click a hopper with an empty hand to edit up to eight ghost rules. P
 
 Player lookup uses currently known players or UUIDs; no network lookup is done from the game thread.
 
+**Bulk membership:** `/cl members add-many Building Materials -> Alice Bob` adds two direct members; `/cl members remove-many Building Materials -> Alice Bob` removes both. The `->` separates the entire group name from individual names or full UUIDs. Unknown, self, repeated, already included or absent removal targets reject the entire batch before a single structural checkpoint. The same applies to `/ac members` and `/chestflow trust add-many|remove-many Alice Bob` (owner-wide trust). `members add-to-all Alice` and `members remove-from-all Alice` deliberately affect only already existing groups owned by the sender, of the invoked chest/craft kind. Future groups, foreign groups, and independent public/party/trust grants are unaffected. This is not a cross-file crash transaction.
+
 ## Permissions
 
 `chestflow.chestlink.{create,open,remote,menu,remove,members,sort,resize,hopperrate}`, `chestflow.autocraft.{create,open,remote,menu,remove,members}`, `chestflow.filter`, `chestflow.trust`, `chestflow.party` default to players. `chestflow.admin.{bypass,reload,migrate}` default to operators. Set `chestflow.limit.chestlink.<n>` or `chestflow.limit.autocraft.<n>` to override the configured default number of groups.
+
+Optional `compatibility.legacy-permission-denials: true` respects explicitly effective denied old nodes for documented chestlink create (`chestlink.add`), open, remote-open, menu, remove, member and sort; AutoCraft add/open/remote-open/remove (`chestlink.autocraft.*`); and party create/invite/accept_invite (`chestlink.party.*`). Canonical permissions remain required, and legacy allows do not grant new permissions or interpret `chestlink.openall` as a new admin bypass. Existing canonical bypass semantics are unchanged. Off by default; review permission mappings manually before migrating a live server. Unmapped actions use only canonical permissions. Local and remote open remain distinct.
 
 ## Storage and migration
 

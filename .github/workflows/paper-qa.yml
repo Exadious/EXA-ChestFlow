@@ -66,6 +66,8 @@ jobs:
           python3 scripts/client-protection-qa.py "${args[@]}"
           python3 scripts/silk-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
           python3 scripts/permissions-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
+          python3 scripts/membership-client-qa.py "${args[@]}"
+          python3 scripts/legacy-compatibility-client-qa.py "${args[@]}"
           python3 scripts/double-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
           python3 scripts/sign-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
           python3 scripts/editor-client-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
