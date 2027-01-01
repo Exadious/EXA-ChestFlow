@@ -149,3 +149,5 @@ This last command explicitly and deliberately kills **fresh isolated test
 servers**, with the Minecraft EULA acknowledgement; never point it at a live
 server. These are controlled risk-characterization checks, not a declaration
 that any of the crash outcomes are repaired.
+
+Alpha.35: a version-2 resolution receipt is reported under distinct `resolution_receipt` with before/after alignment, resolution ID and full execution-envelope digest; it is not an ordinary version-1 completion. Matching selected hashes never authorize replay or unlock.

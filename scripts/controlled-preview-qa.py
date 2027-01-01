@@ -64,7 +64,7 @@ def main():
             helper=work/'plugins/EXA-RecoveryPreviewLifecycleQA.jar'
             with zipfile.ZipFile(helper,'w',zipfile.ZIP_DEFLATED) as z:
                 for file in classes.rglob('*.class'):z.write(file,str(file.relative_to(classes)))
-                z.writestr('plugin.yml',"name: EXA-RecoveryPreviewLifecycleQA\nversion: '0.1'\nmain: de.exadious.chestflow.qa.RecoveryPreviewLifecycleProbe\napi-version: '26.3'\ndepend: [EXA-ChestFlow]\ncommands:\n  qa-preview-reload-event: {}\n")
+                z.writestr('plugin.yml',"name: EXA-RecoveryPreviewLifecycleQA\nversion: '0.1'\nmain: de.exadious.chestflow.qa.RecoveryPreviewLifecycleProbe\napi-version: '26.3'\ndepend: [EXA-ChestFlow]\ncommands:\n  qa-preview-reload-event: {}\n  qa-preview-cycle: {}\n")
             print('Separate lifecycle QA helper SHA-256:',digest(helper),flush=True)
         log=work/'preview.log'
         previous_options=os.environ.get('JAVA_TOOL_OPTIONS')
@@ -92,6 +92,13 @@ def main():
                     f['wait'](lambda:'QA PREVIEW RELOAD EVENT DISPATCHED' in log.read_bytes()[offset:].decode(errors='replace'),'QA RELOAD event stimulus did not complete',30)
                     command('Recovery preview: UNKNOWN_RETAIN')
                     f['check'](True,'Actual Bukkit RELOAD event from separate QA helper is not qualified STARTUP; preview refuses')
+                    offset=log.stat().st_size;f['cmd'](p,'qa-preview-cycle',.1)
+                    f['wait'](lambda:'QA PREVIEW PLUGIN CYCLE COMPLETE' in log.read_bytes()[offset:].decode(errors='replace'),'Actual isolated plugin cycle did not complete',45)
+                    output=log.read_bytes()[offset:].decode(errors='replace')
+                    f['check']('re-enabled without a fresh server startup' in output and 'Duplicate network name' not in output,'Actual same-instance re-enable loads fresh catalog and retains quarantine')
+                    command('Recovery preview: UNKNOWN_RETAIN')
+                    f['check'](True,'Actual same-instance re-enable cannot regain qualified startup preview')
+                    f['check'](lock['refused'](args.port,'QAOwning'),'Actual native login still refused after same-instance re-enable')
 
             else:
                 command('Recovery preview: UNKNOWN_RETAIN')

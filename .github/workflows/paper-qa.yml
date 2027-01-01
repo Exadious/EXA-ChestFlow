@@ -85,6 +85,8 @@ jobs:
           python3 scripts/controlled-bound-prior-qa.py "${args[@]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar | tee "$RUNNER_TEMP/chestflow-bound-prior-qa.log"
           python3 scripts/controlled-preview-qa.py "${args[@]}" --matrix-log "$RUNNER_TEMP/chestflow-executor-qa.log" --prior-log "$RUNNER_TEMP/chestflow-bound-prior-qa.log" --check-reload
           python3 scripts/controlled-live-resolution-guard-qa.py "${args[@]}"
+          python3 scripts/controlled-resolution-command-qa.py "${args[@]}" --matrix-log "$RUNNER_TEMP/chestflow-executor-qa.log" --prior-log "$RUNNER_TEMP/chestflow-bound-prior-qa.log"
+          python3 scripts/controlled-resolution-crash-qa.py "${args[@]}" --matrix-log "$RUNNER_TEMP/chestflow-executor-qa.log" --prior-log "$RUNNER_TEMP/chestflow-bound-prior-qa.log"
           python3 scripts/lockdown-client-qa.py --paper-runtime "$RUNNER_TEMP/chestflow-paper" --plugin "${jars[0]}" --qa-jar build/libs/EXA-ChestFlow-QA.jar
       - name: Native recipe remainders, filter conveyor and blocked crafter profile
         shell: bash

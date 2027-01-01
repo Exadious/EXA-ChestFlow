@@ -377,22 +377,35 @@ def inspect_intent(blob: bytes) -> dict:
 
 
 def inspect_receipt(blob: bytes) -> dict:
-    """Bounded latest completion receipt; checks only canonical structure and its own checksum."""
-    if len(blob)>512:
-        raise AuditError("Oversized completion witness")
+    """Strict bounded distinct ordinary/resolution witnesses, never a replay decision."""
+    if len(blob)>1024:
+        raise AuditError("Oversized latest witness")
     text=blob.decode("ascii")
-    match=re.fullmatch(r"version=1\ntransaction=([0-9a-f-]{36})\njournal-sha256=([0-9a-f]{64})\n"
-                       r"state-sha256=([0-9a-f]{64})\nplayer-sha256=([0-9a-f]{64})\nreceipt-sha256=([0-9a-f]{64})\n",text)
-    if not match:
-        raise AuditError("Malformed completion witness")
-    tx,journal,state,player,checksum=match.groups()
+    ordinary=re.fullmatch(r"version=1\ntransaction=([0-9a-f-]{36})\njournal-sha256=([0-9a-f]{64})\n"
+                          r"state-sha256=([0-9a-f]{64})\nplayer-sha256=([0-9a-f]{64})\nreceipt-sha256=([0-9a-f]{64})\n",text)
+    resolved=re.fullmatch(r"version=2\ntransaction=([0-9a-f-]{36})\nresolution=([0-9a-f-]{36})\n"
+                          r"alignment=(before|after)\njournal-sha256=([0-9a-f]{64})\nresolution-sha256=([0-9a-f]{64})\n"
+                          r"state-sha256=([0-9a-f]{64})\nplayer-sha256=([0-9a-f]{64})\nreceipt-sha256=([0-9a-f]{64})\n",text)
+    if ordinary and len(blob)<=512:
+        tx,journal,state,player,checksum=ordinary.groups()
+        result={"format":1,"kind":"ordinary-completion","transaction_id":tx,"journal_sha256":journal,
+                "state_sha256":state,"player_sha256":player,
+                "assessment":"receipt_only; matching selected hashes do NOT prove later save or whole-world consistency"}
+    elif resolved:
+        tx,resolution,alignment,journal,plan,state,player,checksum=resolved.groups()
+        if canonical_uuid(resolution)!=resolution or tx==resolution:
+            raise AuditError("Noncanonical or conflicting resolution ID")
+        result={"format":2,"kind":"aligned-"+alignment,"transaction_id":tx,"resolution_id":resolution,
+                "alignment":alignment,"journal_sha256":journal,"resolution_sha256":plan,"state_sha256":state,"player_sha256":player,
+                "assessment":"resolution_receipt_only; not ordinary completion; matching hashes do NOT authorize replay, unlock or prove whole-world consistency"}
+    else:
+        raise AuditError("Malformed latest witness")
     if canonical_uuid(tx)!=tx:
-        raise AuditError("Noncanonical completion transaction ID")
+        raise AuditError("Noncanonical witness transaction ID")
     body=blob[:blob.rindex(b"receipt-sha256=")]
     if hashlib.sha256(body).hexdigest()!=checksum:
-        raise AuditError("Completion witness checksum mismatch")
-    return {"transaction_id":tx,"journal_sha256":journal,"state_sha256":state,"player_sha256":player,
-            "assessment":"receipt_only; matching selected hashes do NOT prove later save or whole-world consistency"}
+        raise AuditError("Latest witness checksum mismatch")
+    return result
 
 
 def snapshot(state: Path, players: list[Path], groups: list[str], material: str):
@@ -454,7 +467,7 @@ def audit(args):
         receipt = inspect_receipt(blob)
         inputs.append((receipt_path, stamp, digest))
         pending = result.get("pending_intent")
-        result["completion_receipt"] = receipt | {
+        result["completion_receipt" if receipt["format"]==1 else "resolution_receipt"] = receipt | {
             "sha256": digest,
             "storage_marker_matches": receipt["transaction_id"] == current["storage_transaction_id"],
             "selected_state_sha256_matches": receipt["state_sha256"] == current["state_sha256"],

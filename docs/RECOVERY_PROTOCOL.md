@@ -233,3 +233,63 @@ mutation, explicit stopped backup/maintenance confirmation, full
 independent durable execution and repeated crash/restart qualification
 remain mandatory. Whole-world/ordinary GUI/automation/power-loss safety
 is not established.
+
+
+## Alpha.35 explicit narrow resolution (experimental, default off)
+
+Only a fresh quarantined startup with held exclusive lock, configured
+server-wide login lockdown, actual STARTUP event, no successful join or
+online player, pinned local Linux ext4/Paper 26.3-278, and explicit local
+console commands is eligible. The operator must stop and back up the
+complete affected plugin/world/player dataset and attest that the bound
+player has not logged in/saved/been externally edited since the crash.
+These are operator attestations, not a proof of broader consistency.
+
+With `recovery.experimental-explicit-resolution: true`, the existing
+preview displays a short-lived exact confirmation challenge. The operator
+manually runs `chestflow recovery stage <challenge> backup-confirmed
+no-player-activity-confirmed`. The current preview is re-captured with
+all exact hashes and semantic reconstruction of the entire original
+catalog, then matched to the confirmed plan. The immutable private
+`transfer-resolution.pending` outer envelope contains the original exact
+V2 transfer bytes, selected source catalog bytes, prior selected receipt
+bytes or absence, exact dirty and player hashes, alignment and target
+catalog. It is created exclusively, forced, directory forced, read back
+exact; staging does not change participants/receipt.
+
+`chestflow recovery status` re-reads and qualifies the exact outer envelope
+and current phase. `chestflow recovery resume <envelope SHA-256>
+backup-confirmed no-player-activity-confirmed` explicitly executes or
+resumes. Before each transition, actual maintenance guard and exact selected
+files and immutable frame must match a supported phase. The embedded
+original V2 intent, source catalog and selected prior receipt permit fresh
+semantic reconstruction even after the initial receipt or original intent
+has been removed. The sequence is original catalog -> exact target catalog
+(or already target without rewrite) -> distinct V2 resolution receipt ->
+remove original pending transfer -> remove staged resolution. Catalog and
+receipt writes use owner-only sibling temp, data force, atomic replacement,
+strict directory force and exact reread. No code ever opens the player
+file for writing; dirty marker is retained. The final receipt hashes the
+full executable envelope, original transfer, exact final catalog and exact
+unchanged player file. The exact original intent is removed only after the
+distinct witness is durable and verified; the outer envelope is removed
+only after both final participants, receipt and absent original intent are
+verified. A failure is sticky for this boot: preserve every witness and
+restart only into qualified maintenance, never blindly retry. Unknown or
+torn plan evidence cannot be replayed. The startup gate never automatically
+runs stage/resume or removes dirty marker.
+
+The versioned receipt reader distinguishes ordinary version 1 from resolved
+version 2. A resolved receipt can bind the persisted latest storage marker
+as a prior witness for a future normal opt-in controlled transfer, after
+explicit full offline reconciliation and restart. It cannot establish the
+ordinary completion of a different transfer. A later successful ordinary
+transfer still writes version 1 after exact prior-receipt hash and actual
+new participant verification. Optional stopped-copy Python audit labels
+the resolution form separately. Whole-world/normal vanilla, GUI, hopper,
+entity, power-loss, Windows/filesystem/version qualification remain open.
+
+Same-instance plugin re-enable explicitly loads a fresh detached catalog
+but forces quarantine; it cannot regain genuine server STARTUP eligibility.
+Do not use hot reload as a maintenance route. A full stop and verified
+offline reconciliation are still required.

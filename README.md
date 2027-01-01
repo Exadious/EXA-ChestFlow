@@ -236,6 +236,35 @@ replays or exits quarantine. An existing or unreadable
 `transfer-resolution.pending` forces quarantine even without the original
 intent or dirty marker; controlled transfers also refuse it.
 
+**Alpha.35 explicit experimental resolution (default off):** Before using this
+path, stop and back up *all* affected plugin, player and world data. Confirm
+that the selected player's file was never logged into, saved, or externally
+modified after the interruption. The plugin cannot prove the operator's backup
+or broader world history. Enable both `recovery.lockdown-player-logins` and
+`recovery.experimental-explicit-resolution` in the stopped server config,
+then start into existing quarantine under the pinned Linux ext4/Paper runtime.
+From the **local console only**, use:
+
+1. `chestflow recovery preview` to capture a fresh exact qualified plan and
+   expiring confirmation. Refusal means keep the server offline.
+2. `chestflow recovery stage <preview challenge> backup-confirmed no-player-activity-confirmed`
+   to stage only a private immutable resolution envelope. The catalog,
+   player file and prior receipt are not written by staging.
+3. `chestflow recovery status` to inspect the exact staged phase/hash.
+4. `chestflow recovery resume <exact envelope SHA-256> backup-confirmed no-player-activity-confirmed`
+   to explicitly execute or resume the same selected plan. The exact catalog
+   page can be aligned to the durable player file, never the other way
+   around. A distinct resolution receipt precedes ordered removal of selected
+   intents. Any uncertainty retains quarantine; after a write fault stop
+   and restart only into qualified maintenance, never blindly retry.
+
+Even after success, the dirty marker and quarantine remain and the loaded
+startup view may be stale. Stop the whole server and separately reconcile
+unrelated world/physical/player data from the complete backup; no automatic
+unlock is provided. Ordinary GUI/hopper/world transfers cannot use this
+protocol. Do not hot-reload the plugin; same-instance re-enable is forced
+into quarantine rather than resuming operations.
+
 **Do not simply delete `state.running`, `transfer-intent.pending`,
 `transfer-completion.last` or `transfer-resolution.pending`.** Shut down the server, back up the entire plugin
 data directory and all relevant world and player data, then reconcile the

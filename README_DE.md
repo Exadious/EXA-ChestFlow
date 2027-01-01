@@ -158,6 +158,39 @@ aufgehoben. Vorhandenes oder nicht lesbares `transfer-resolution.pending`
 erzwingt auch ohne ursprüngliches Transferjournal oder Dirty-Marker die
 Quarantäne und blockiert kontrollierte Transfers.
 
+**Alpha.35, explizite experimentelle Wiederherstellung (standardmäßig aus):**
+Vorab den Server stoppen und alle betroffenen Plugin-, Welt- und
+Spielerdaten vollständig sichern. Bestätige, dass der ausgewählte Spieler
+seit dem Absturz nicht eingeloggt war, nicht gespeichert und nicht extern
+verändert wurde. Das Plugin kann weder das vollständige Backup noch den
+bisherigen Verlauf der Weltdaten verifizieren. Im ausgeschalteten Server
+`recovery.lockdown-player-logins` und
+`recovery.experimental-explicit-resolution` aktivieren. Dann unter den
+unterstützten Voraussetzungen (Linux ext4, Paper 26.3-278) in bestehende
+Quarantäne starten. Ausschließlich an der **lokalen Konsole**:
+
+1. `chestflow recovery preview`: Nur-Lese-Vorschau mit kurz gültiger
+   Bestätigung. Bei Ablehnung offline lassen.
+2. `chestflow recovery stage <Vorschau-Bestätigung> backup-confirmed no-player-activity-confirmed`:
+   Legt ausschließlich das private unveränderliche Wiederherstellungsjournal
+   an, ohne Katalog, Spielerdatei oder bisherigen Abschlussnachweis zu ändern.
+3. `chestflow recovery status`: Exakte Phase und Prüfsumme auslesen.
+4. `chestflow recovery resume <exakte Journal-SHA-256> backup-confirmed no-player-activity-confirmed`:
+   Ausgewählten Plan ausdrücklich anwenden oder fortsetzen. Nur die
+   kontrollierte virtuelle Lagerseite wird an die vorhandene dauerhafte
+   Spielerdatei angepasst, niemals umgekehrt. Ein eigener
+   Wiederherstellungsnachweis kommt vor der geordneten Entfernung der
+   ausgewählten Journale. Bei Unklarheit bleibt die Quarantäne erhalten;
+   nach einem Schreibfehler nicht blind wiederholen, sondern den Server
+   stoppen und erneut nur in qualifizierte Wartung starten.
+
+Auch nach Erfolg bleiben Dirty-Marker und Quarantäne bestehen, die beim
+Start geladene Ansicht kann veraltet sein. Server vollständig stoppen,
+übrige Physik-, Welt- und Spielerdaten separat anhand der Sicherung
+abgleichen. Keine automatische Entsperrung. Normale GUI-, Hopper-, Welt-
+und Automatisierungstransfers sind nicht abgedeckt. Kein Hot-Reload:
+Wiederaktivierung derselben Plugininstanz erzwingt Quarantäne.
+
 **`state.running`, `transfer-intent.pending`, `transfer-completion.last` und
 `transfer-resolution.pending` nicht einfach löschen.** Server stoppen, Plugin-, Welt- und Spielerdaten samt
 Nachweisen vollständig sichern und offline abgleichen. Nur bei einem

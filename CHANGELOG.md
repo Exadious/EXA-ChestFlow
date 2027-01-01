@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-alpha.35 (2027-01-01)
+
+- Add default-off explicit narrow recovery staging and execution at the local console, using a fresh expiring exact preview, explicit stopped-backup/no-player-activity operator attestations, immutable owner-only outer envelope and exact SHA confirmation. Align only the controlled virtual page to the existing durable player file; strict atomic catalog and receipt write/readback and ordered intent removal. Unknown phases remain quarantined. No automatic replay, player-file write, dirty-marker removal or unlock.
+- Introduce distinct version-2 resolution receipt and strict phase validation; ordinary controlled completion remains version 1 and binds the exact previous raw receipt, including a qualified resolution receipt. Stopped-copy audit distinguishes resolution from ordinary completion.
+- Re-enable of the same plugin instance loads a new independent catalog, refuses preview and keeps quarantine until full stopped reconciliation/restart; do not hot reload the plugin.
+
 ## 1.0.0-alpha.34 (2027-01-01)
 
 - Add read-only local-console recovery preview for narrow bound V2 intents. Require a real quarantined STARTUP event, held exclusive lock, configured pre-login lockdown, no observed join/online players and the pinned Linux ext4/Paper runtime. Reconstruct the entire exact prior catalog and align the detached target to durable player inventory; both-after requires no catalog rewrite. No plan is written or applied.

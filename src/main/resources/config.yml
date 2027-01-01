@@ -35,6 +35,8 @@ work-per-tick: 64
 craft-batch-work-budget: 64
 save-interval-ticks: 100
 recovery:
+  # Default off: explicit narrow console staging/resume; never automatic replay.
+  experimental-explicit-resolution: false
   # Experimental controlled transfer, off by default. Qualified Linux ext4/Paper only.
   experimental-controlled-transfer: false
   # Explicit relative player-data path, e.g. world/players/data; verify on isolated test server.

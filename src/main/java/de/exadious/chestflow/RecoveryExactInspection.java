@@ -55,7 +55,7 @@ final class RecoveryExactInspection {
             RecoveryIntentJournal.Intent intent=RecoveryIntentJournal.decode(frame);
             Path playerPath=selectedPlayer(root,intent,requestedPlayerFile);
             Path receiptFile=directory.resolve(RecoveryCompletionReceipt.NAME);
-            byte[] receipt=optional(receiptFile,512);
+            byte[] receipt=optional(receiptFile,RecoveryReceiptEvidence.MAX_BYTES);
             byte[] state=read(data,RecoveryPlayerEvidence.MAX_NBT),player=read(playerPath,RecoveryPlayerEvidence.MAX_NBT);
             Catalog independent=new Catalog();independent.loadSnapshot(text(state));
             if(!loaded.sameState(independent))throw new IOException("Loaded catalog differs from selected on-disk snapshot");
@@ -77,11 +77,9 @@ final class RecoveryExactInspection {
                 priorReceiptMatches=Objects.equals(actualReceiptHash,intent.binding().priorReceiptSha256());
                 if(receipt!=null){
                     try{
-                        var witness=RecoveryCompletionReceipt.decode(receipt);
+                        var witness=RecoveryReceiptEvidence.decode(receipt);
                         if(priorReceiptMatches&&!Objects.equals(witness.transaction(),intent.storage().priorMarker()))priorReceiptMatches=false;
-                        completionReceiptMatches=witness.transaction().equals(intent.transaction())
-                                &&witness.journalSha256().equals(RecoveryCompletionReceipt.sha256(frame))
-                                &&witness.stateSha256().equals(stateHash)&&witness.playerSha256().equals(playerHash);
+                        completionReceiptMatches=witness.isOrdinaryCompletion(intent.transaction(),RecoveryCompletionReceipt.sha256(frame),stateHash,playerHash);
                     }catch(IOException invalid){priorReceiptMatches=false;}
                 }
                 boolean playerBeforeInvalid=result.player()==RecoveryExactClassification.Side.BEFORE&&!intent.binding().beforePlayerSha256().equals(playerHash);
@@ -98,7 +96,7 @@ final class RecoveryExactInspection {
                     ||!MessageDigest.isEqual(frame,read(pending,RecoveryIntentJournal.MAX_FRAME))
                     ||!MessageDigest.isEqual(state,read(data,RecoveryPlayerEvidence.MAX_NBT))
                     ||!MessageDigest.isEqual(player,read(playerPath,RecoveryPlayerEvidence.MAX_NBT))
-                    ||!Arrays.equals(receipt,optional(receiptFile,512)))
+                    ||!Arrays.equals(receipt,optional(receiptFile,RecoveryReceiptEvidence.MAX_BYTES)))
                 throw new IOException("Selected evidence changed during review");
             sender.sendMessage("Exact controlled intent "+result.transaction()+": player="+result.player()+" storage="+result.storage()+" assessment="+result.assessment());
             sender.sendMessage("Player path: "+(intent.binding()==null?"legacy explicitly selected; not bound to journal":"bound relative path"));

@@ -128,8 +128,8 @@ final class RecoveryControlledTransfer {
         }finally{player.getPersistentDataContainer().remove(probe);}
     }
     private String receiptHash()throws IOException{
-        Path receipt=directory.resolve(RecoveryCompletionReceipt.NAME);
-        return Files.notExists(receipt,LinkOption.NOFOLLOW_LINKS)?null:RecoveryCompletionReceipt.sha256(read(receipt,512));
+        byte[] receipt=RecoveryReceiptEvidence.readOptional(directory);
+        return receipt==null?null:RecoveryCompletionReceipt.sha256(receipt);
     }
     private void verifyHashes(String stateHash,String playerHash)throws IOException{
         if(!stateHash.equals(RecoveryCompletionReceipt.sha256(read(state,RecoveryPlayerEvidence.MAX_NBT)))

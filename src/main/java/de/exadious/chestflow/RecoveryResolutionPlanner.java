@@ -59,7 +59,7 @@ final class RecoveryResolutionPlanner {
             throw new IOException("Exact prior player file changed after acknowledgement");
         String receiptHash=receipt==null?null:sha(receipt);
         if(Objects.equals(receiptHash,i.binding().priorReceiptSha256())){
-            if(receipt!=null&& !RecoveryCompletionReceipt.decode(receipt).transaction().equals(i.storage().priorMarker()))
+            if(receipt!=null&& !RecoveryReceiptEvidence.decode(receipt).transaction().equals(i.storage().priorMarker()))
                 throw new IOException("Bound previous receipt marker disagrees");
         }else{
             // The only other qualified witness is actual ordinary completion

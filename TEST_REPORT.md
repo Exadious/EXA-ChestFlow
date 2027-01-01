@@ -1,4 +1,65 @@
-# Test report — 1.0.0-alpha.34
+# Test report — 1.0.0-alpha.35
+
+Run: 2027-01-01. Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**, local Linux ext4. Exact distribution SHA-256: `a93bdf44df310f112ffaa763b43af4d942873322b9c5e5475553b62f78e2ded0` (313,067 bytes); separate QA-only JAR SHA-256: `f433563cc2b82b8d366c1d54e660465cdfa1c1bfe7d7cb1a3a87c2c80d003165`.
+
+## Explicit narrow controlled resolution (reference issue #61)
+
+- **169 JUnit and 37 optional Python audit tests passed**, no nonpassing/skipped Java checks. New units exercise the immutable outer execution envelope with exact embedded original catalog/intent/previous witness, bounded checksum/identity and full-frame receipt binding, actual expected phases and fail-closed changed evidence, and exact distinct prior-witness compatibility. Python audit reports version 2 as resolution_receipt, never ordinary completion.
+- **130 actual Paper assertions passed** across eleven fresh isolated process-kill/restart cases with the exact production artifact. The input is actual stopped V2 controlled mixed evidence from Alpha.34 (both transfer directions, plus one actual prior-receipt case). The actual local console creates the qualified BEFORE preview. A separate QA-only reflected wrapper of the **production executor's actual maintenance guard** pauses at five observed durable boundaries, so the external fixture terminates the real disposable Java process with SIGKILL. No test hooks ship in production. The actual restart remains quarantined, with every selected durable byte unchanged before any operator action. Local status identifies exact outer phase, and the actual local-console resume command completes only after explicit exact envelope SHA and backup/no-player-activity operator attestations. At the final already-resolved phase status has no pending envelope; there is no replay. Actual native login is refused after explicit recovery; normal stop preserves final selected witnesses. Independent selected material counts conserve the original 16 diamonds, exact selected player/dirty bytes and all source witness hashes are retained, and the distinct resolution receipt's exact selected hashes agree. This is a narrow controlled-storage recovery qualification, not whole-world or power-loss safety.
+
+| Actual stopped resolution barrier | Durable catalog | Durable resolution receipt | Original transfer intent | Outer resolution envelope |
+|---|---|---|---|---|
+| Staged | Original mixed | Previous or absent | Present | Present |
+| Catalog saved | Exact target | Previous or absent | Present | Present |
+| Receipt published | Exact target | Distinct V2 | Present | Present |
+| Original intent removed | Exact target | Distinct V2 | Absent | Present |
+| Outer envelope removed | Exact target | Distinct V2 | Absent | Absent |
+
+- **23 ordinary native controlled-command and 6 live unexpected resolution-witness guard checks passed** with the exact production artifact. Existing normal controlled deposit/withdraw, absence/corrupt witness startup, unique actual player-save path proof and safety refusals remain intact. Adding a synthetic unexpected live resolution witness after an actual narrow deposit causes sticky quarantine before a withdrawal, preserves exact checked player/catalog/receipt/dirty/old witness bytes, and refuses subsequent native access.
+- **39 actual native console explicit-resolution checks passed** on the exact artifact's own isolated V2 prior/mixed and both-after source copies: disabled setting gives no challenge; changed dirty evidence after preview refuses stage, preserves other bytes and makes further staging uncertain that boot; missing attestations and wrong challenge/hash refuse; stage writes only private exact immutable evidence, read-only status identifies exact phase; actual explicit resume aligns mixed virtual stock, both-after catalog remains byte-identical; exact player/dirty unchanged and distinct receipt; login/preview remain blocked. In a separate new synthetic QA fixture modeling explicitly operator-reconciled stopped data, the genuine native survival owner later completes a normal controlled deposit preserving exact 16 items and replacing exact prior V2 with new ordinary V1 receipt; prior resolved fixture and its dirty marker were not modified. Even an actual operator player cannot invoke local-console recovery.
+- **30 actual native preview/lifecycle checks** passed during the full suite. Same-instance disable/enable loads a fresh catalog rather than the prior duplicate-name failure, remains quarantined, refuses fresh preview without real STARTUP, real login still refuses, exact selected evidence is unchanged. This is containment, not support for hot reload as a recovery route; full stopped reconciliation/restart is required.
+- Full exact-distribution regression passed. No automatic replay, player-file write, dirty-marker removal, whole-world reconciliation or automatic unlock. Normal GUI, hopper, entity, world and other vanilla cross-file saves remain outside this narrow experimental operation.
+
+## Exact distribution regression qualification
+
+The exact production and QA JARs remained byte-identical across full
+qualification. Passed: 168 normal/native Paper, 71 two-client WorldGuard,
+16 Silk Touch, 39 native permissions, 40 double chest, 22 sign/name-tag,
+33 recipe/filter editor, 29 furnace with XP, 35 furnace-sign/XP restart,
+34 overflow, 11 browse/search, 12 block protection, 27 feature/display
+lifecycle, 26 persistence fault, 14 recovery inspection, 19 Copper Golem
+lifecycle, 27 original migration, 34 paired migration, 16 native player
+migration, 144 native independent-save crash characterization and stopped-copy
+audit assertions (known mixed divergent outcomes deliberately reproduced),
+80 native player PDC/codec, 15 lockdown, 12 recipe remainders, 4 filter
+conveyor, 11 mixed two-client automation, 41 depot/restart/scale, 5 blocked
+crafter profile, 26 storage-marker schema/independent audit, 8 actual
+two-client controlled-transfer guard, 166 actual V2 controlled executor
+crash matrix, 18 actual prior-bound, 30 actual read-only preview/lifecycle,
+39 actual explicit resolution command, and 130 actual resolution executor
+process-kill/restart assertions. **1,402 full-suite + 29 separate
+focused native controlled-command/live-witness checks = 1,431 isolated Paper QA assertions**,
+including independent read-only audit and deliberate divergent crash
+characterization. Separate prior draft tests are not added to this total.
+Both exact JARs verified before and after the full run.
+
+- Mixed workload: 64 networks, 128 hoppers, six crafters, two native survival
+  clients. Exact 14,336 iron ingots, 192 player diamonds and recipe stocks
+  conserved; access revoke and blocked recipe resume verified. 101 tick
+  samples per window, baseline p50/95/99 2.843/5.573/14.064 ms (mean 3.463);
+  loaded 3.745/16.534/62.896 ms (mean 6.665); drained 2.599/7.159/16.886 ms (mean 4.447).
+- Serial scale: 128 networks and 256 hoppers; 16,384 items conserved.
+  101 recent positive tick samples, baseline p50/95/99 1.216/3.216/4.797 ms (mean 1.641);
+  loaded 0.913/5.736/18.136 ms (mean 2.274). Normal 2,000 transfer micro-benchmark
+  37.54 ms including harness, run alongside independent suites.
+  Bounded isolated synthetic workloads, not a production player/TPS guarantee.
+- Serial 2,400-tick saturated crafter profile: 119,869 ms; server-main-thread
+  allocations 110,613,048 B; explicit-GC whole-server heap 279,114,912 B
+  before and 280,663,696 B after. Six exact saturated stocks retained and
+  resumed once. The separate five-hour hosted exact Alpha.28 profile remained
+  in progress; not an Alpha.35 result.
+
+# Historical qualification — 1.0.0-alpha.34
 
 Run: 2027-01-01 (CET). Eclipse Temurin **25.0.5.1+2**, Gradle **9.9.4**, real Paper **26.3-278**, local Linux ext4. Exact distribution SHA-256: `42fb56dc1d18019f383694d9934cc6ccf9876553f3cb9e73d0fa981c306a5b85` (289,079 bytes); separate QA-only JAR SHA-256: `f433563cc2b82b8d366c1d54e660465cdfa1c1bfe7d7cb1a3a87c2c80d003165`.
 

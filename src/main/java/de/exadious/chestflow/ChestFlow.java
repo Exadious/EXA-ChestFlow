@@ -32,6 +32,9 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     // The preview is read-only, but eligibility models the future narrow
     // maintenance gate. Reloaded plugins and any observed join disqualify it.
     private boolean recoveryStartupCandidate,recoveryStartupConfirmed,recoveryJoinObserved;
+    private boolean enabledBefore;
+    private RecoveryResolutionPreview.Preview pendingRecoveryPreview;
+    private boolean recoveryWriteFault;
     private Path data;
     private NamespacedKey silk;
     private boolean ready,dirty;
@@ -86,11 +89,26 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     }
 
     @Override public void onEnable(){
-        recoveryStartupCandidate=false;recoveryStartupConfirmed=false;recoveryJoinObserved=false;
+        boolean sameInstanceReenable=enabledBefore;enabledBefore=true;
+        recoveryStartupCandidate=false;recoveryStartupConfirmed=false;recoveryJoinObserved=false;pendingRecoveryPreview=null;recoveryWriteFault=false;
+        if(sameInstanceReenable){
+            // Paper does not promise a hot-plugin reload as fresh server
+            // startup. Preserve any outstanding writer/lock; otherwise load
+            // a new independent catalog and remain quarantined, never resume.
+            if(store!=null&&!store.terminated()){
+                getLogger().severe("Previous writer has not terminated; refusing a second instance. Stop the entire server.");
+                getServer().getPluginManager().disablePlugin(this);return;
+            }
+            closeRunGuard();store=null;ready=false;quarantined=true;controlledTransferActive=false;dirty=false;
+            quarantineLoginLockdown=false;previous="";rebuild=true;invalidateDeferredWork();
+            cooldown.clear();overflowDue.clear();depotInFlight.clear();furnaceInFlight.clear();boostedInFlight.clear();
+            furnaceRecipes.clear();furnaceRecipesDue=0;stationEvents.clear();stationInFlight.clear();work.clear();
+            displays.clear();displayDue.clear();remoteViews.clear();
+        }
         saveDefaultConfig();
         data=getDataFolder().toPath().resolve("state.yml");
         silk=new NamespacedKey(this,"network-id");
-        try{runGuard=RunGuard.acquire(data.getParent());catalog.load(data);previous=catalog.snapshot();}
+        try{runGuard=RunGuard.acquire(data.getParent());Catalog loaded=new Catalog();loaded.load(data);catalog=loaded;previous=catalog.snapshot();}
         catch(Exception e){getLogger().log(Level.SEVERE,"State could not be locked or loaded; refusing to overwrite it. Restore a verified backup before restarting.",e);closeRunGuard();getServer().getPluginManager().disablePlugin(this);return;}
         getServer().getPluginManager().registerEvents(this,this);
         for(String c:List.of("chestlink","autocraft","chestflow")){
@@ -100,6 +118,10 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         boolean interrupted=Files.isRegularFile(data.getParent().resolve("state.running"),LinkOption.NOFOLLOW_LINKS);
         try{quarantined=!runGuard.begin();}
         catch(Exception e){quarantined=true;getLogger().log(Level.SEVERE,"Unable to record active state session; entering quarantine.",e);}
+        if(sameInstanceReenable){
+            quarantined=true;
+            getLogger().severe("ChestFlow was re-enabled without a fresh server startup. Keep quarantine; stop and restart the entire server after reconciliation.");
+        }
         if(RecoveryIntentGate.pending(data.getParent())){
             quarantined=true;
             getLogger().severe("ChestFlow recovery: pending or unreadable transfer intent; preserve it and both participant records. No automatic replay.");
@@ -116,7 +138,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(quarantined){
             getLogger().severe("ChestFlow quarantine: prior run was not confirmed clean or marker could not be written. Known linked inventories are blocked. Back up and reconcile plugin, world and player inventories offline before removing state.running.");
             activateQuarantineLoginLockdown();
-            recoveryStartupCandidate=interrupted&&quarantineLoginLockdown&&Bukkit.getOnlinePlayers().isEmpty();
+            recoveryStartupCandidate=!sameInstanceReenable&&interrupted&&quarantineLoginLockdown&&Bukkit.getOnlinePlayers().isEmpty();
             if(quarantineLoginLockdown)getServer().getScheduler().runTask(this,this::disconnectQuarantinedPlayers);
             return;
         }
@@ -143,7 +165,7 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         }
     }
     @Override public void onDisable(){
-        recoveryStartupCandidate=false;recoveryStartupConfirmed=false;
+        recoveryStartupCandidate=false;recoveryStartupConfirmed=false;pendingRecoveryPreview=null;
         boolean clean=ready&&!quarantined&&!RecoveryIntentGate.pending(getDataFolder().toPath())&&!RecoveryResolutionJournal.pending(getDataFolder().toPath());
         ready=false;
         try{
@@ -208,11 +230,12 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
     @EventHandler(priority=EventPriority.HIGHEST)
     public void quarantineJoin(PlayerJoinEvent event){
         // Covers a login that passed pre-login just before a runtime fault.
-        if(quarantined)recoveryJoinObserved=true;
+        if(quarantined){recoveryJoinObserved=true;pendingRecoveryPreview=null;}
         if(quarantineLoginLockdown)event.getPlayer().kick(QUARANTINE_LOGIN_MESSAGE,PlayerKickEvent.Cause.PLUGIN);
     }
     @EventHandler(priority=EventPriority.MONITOR)
     public void recoveryServerLoad(org.bukkit.event.server.ServerLoadEvent event){
+        pendingRecoveryPreview=null;
         recoveryStartupConfirmed=event.getType()==org.bukkit.event.server.ServerLoadEvent.LoadType.STARTUP
                 &&recoveryStartupCandidate&&!recoveryJoinObserved&&Bukkit.getOnlinePlayers().isEmpty();
     }
@@ -230,10 +253,77 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
             var preview=RecoveryResolutionPreview.capture(Path.of("").toRealPath(),data,this::requireRecoveryPreview);
             var plan=preview.plan();
             sender.sendMessage("Qualified narrow preview: transaction="+plan.transaction()+"; alignment="+plan.alignment()+"; catalog rewrite would be required="+!plan.originalCatalogSha256().equals(plan.targetCatalogSha256())+".");
-            sender.sendMessage("The selected player file would not be changed. No recovery action is implemented by this preview.");
+            sender.sendMessage("The selected player file would not be changed by alignment.");
             sender.sendMessage("Keep the server offline, preserve a stopped-server backup, and reconcile unrelated world/player/physical contents separately.");
+            pendingRecoveryPreview=null;
+            if(getConfig().getBoolean("recovery.experimental-explicit-resolution",false)&&!recoveryWriteFault){
+                pendingRecoveryPreview=preview;
+                sender.sendMessage("Explicit staging confirmation (expires in two minutes; stage writes ONLY immutable evidence):");
+                sender.sendMessage("chestflow recovery stage "+preview.challenge()+" backup-confirmed no-player-activity-confirmed");
+                sender.sendMessage("Only confirm after a complete stopped-server backup and no player login/save/external edit since the interrupted transaction.");
+            }else sender.sendMessage("Explicit resolution is disabled or uncertain in this boot; no staging command is authorized.");
         }catch(Exception invalid){
+            pendingRecoveryPreview=null;
             sender.sendMessage("Recovery preview: UNKNOWN_RETAIN; maintenance context or exact bound evidence is not qualified. No files written.");
+        }
+    }
+    private void requireExplicitResolution()throws java.io.IOException{
+        requireRecoveryPreview();
+        if(recoveryWriteFault||!isEnabled()||!getConfig().getBoolean("recovery.experimental-explicit-resolution",false))
+            throw new java.io.IOException("Explicit recovery is disabled or uncertain in this boot");
+    }
+    private boolean explicitBackupConfirmation(String[] args){
+        return args.length==5&&args[3].equals("backup-confirmed")&&args[4].equals("no-player-activity-confirmed")
+                &&args[2].matches("[0-9a-f]{64}");
+    }
+    private void recoveryResolutionStatus(CommandSender sender,String[] args){
+        sender.sendMessage("ChestFlow resolution status: READ ONLY; quarantine remains.");
+        if(args.length!=2){sender.sendMessage("Usage: chestflow recovery status");return;}
+        try{
+            var status=RecoveryResolutionExecutor.inspect(Path.of("").toRealPath(),data,this::requireRecoveryPreview);
+            sender.sendMessage("Exact staged resolution: transaction="+status.transaction()+"; alignment="+status.alignment()+"; phase="+status.phase()+".");
+            sender.sendMessage("Envelope SHA-256: "+status.envelopeSha256());
+            sender.sendMessage("A resolution is never resumed automatically. Keep the stopped backup and confirm no player activity before explicit execution.");
+        }catch(Exception invalid){sender.sendMessage("Resolution status: UNKNOWN_RETAIN or no staged envelope; no files written.");}
+    }
+    private void recoveryResolutionStage(CommandSender sender,String[] args){
+        if(!explicitBackupConfirmation(args)){
+            sender.sendMessage("Usage: chestflow recovery stage <preview challenge> backup-confirmed no-player-activity-confirmed");return;
+        }
+        var preview=pendingRecoveryPreview;pendingRecoveryPreview=null;
+        if(preview==null||!RecoveryResolutionPreview.challengeMatches(preview,args[2],System.nanoTime())){
+            sender.sendMessage("Stage refused: obtain a fresh exact preview and explicitly confirm the stopped backup and no subsequent player activity.");return;
+        }
+        try{
+            requireExplicitResolution();
+            RecoveryResolutionExecutor.stage(Path.of("").toRealPath(),data,preview,args[2],this::requireExplicitResolution);
+            var status=RecoveryResolutionExecutor.inspect(Path.of("").toRealPath(),data,this::requireExplicitResolution);
+            sender.sendMessage("Exact immutable resolution evidence staged. No catalog, player or receipt was changed by staging.");
+            sender.sendMessage("Execute only after reviewing the exact status and same stopped backup:");
+            sender.sendMessage("chestflow recovery resume "+status.envelopeSha256()+" backup-confirmed no-player-activity-confirmed");
+        }catch(Exception uncertain){
+            recoveryWriteFault=true;
+            getLogger().log(Level.SEVERE,"Explicit resolution staging uncertain or refused; preserve evidence and restart only into qualified maintenance.",uncertain);
+            sender.sendMessage("Resolution staging refused or uncertain. Quarantine retained; keep all evidence, no automatic retry this boot.");
+        }
+    }
+    private void recoveryResolutionResume(CommandSender sender,String[] args){
+        if(!explicitBackupConfirmation(args)){
+            sender.sendMessage("Usage: chestflow recovery resume <exact envelope SHA-256> backup-confirmed no-player-activity-confirmed");return;
+        }
+        pendingRecoveryPreview=null;
+        try{
+            requireExplicitResolution();
+            var status=RecoveryResolutionExecutor.inspect(Path.of("").toRealPath(),data,this::requireExplicitResolution);
+            if(!status.envelopeSha256().equals(args[2])){sender.sendMessage("Resolution execution refused: exact envelope hash differs. No writes.");return;}
+            var result=RecoveryResolutionExecutor.resume(Path.of("").toRealPath(),data,args[2],this::requireExplicitResolution);
+            recoveryStartupConfirmed=false;
+            sender.sendMessage("Explicit narrow resolution saved and verified: "+result.transaction()+"; alignment="+result.alignment()+".");
+            sender.sendMessage("Player file was not written. Dirty marker and quarantine remain. The startup in-memory view can be stale. Stop the server and reconcile unrelated world/player/physical contents from the complete backup; no automatic unlock.");
+        }catch(Exception uncertain){
+            recoveryWriteFault=true;
+            getLogger().log(Level.SEVERE,"Explicit resolution execution uncertain; keep all evidence and restart only into qualified maintenance.",uncertain);
+            sender.sendMessage("Resolution execution refused or uncertain. Quarantine retained; keep all evidence, no automatic retry this boot.");
         }
     }
     private void invalidateDeferredWork(){
@@ -1946,6 +2036,9 @@ public class ChestFlow extends JavaPlugin implements Listener,CommandExecutor,Ta
         if(cmd.getName().equals("chestflow")&&args.length>0&&args[0].equalsIgnoreCase("recovery")){
             if(sender!=Bukkit.getConsoleSender()){denied(sender);return true;}
             if(!quarantined){sender.sendMessage("Recovery inspection is available only in quarantine.");return true;}
+            if(args.length>=2&&args[1].equalsIgnoreCase("status")){recoveryResolutionStatus(sender,args);return true;}
+            if(args.length>=2&&args[1].equalsIgnoreCase("stage")){recoveryResolutionStage(sender,args);return true;}
+            if(args.length>=2&&args[1].equalsIgnoreCase("resume")){recoveryResolutionResume(sender,args);return true;}
             if(args.length>=2&&args[1].equalsIgnoreCase("preview")){
                 recoveryPreview(sender,args);
                 return true;

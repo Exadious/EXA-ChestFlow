@@ -157,6 +157,25 @@ class RecoveryAuditTests(unittest.TestCase):
         for bad in [valid[:-1],valid[:-10]+b"0"*10,receipt_frame(tx=TX.upper()),b"x"*513,valid+b"junk"]:
             with self.subTest(bad=bad[:32]),self.assertRaises(AuditError):inspect(bad)
 
+    def test_distinct_resolution_receipt_and_matching_selected_hashes(self):
+        def frame(resolution="11111111-2222-3333-4444-555555555555",alignment="before",tx=TX):
+            body=(f"version=2\ntransaction={tx}\nresolution={resolution}\nalignment={alignment}\n"
+                  f"journal-sha256={'0'*64}\nresolution-sha256={'3'*64}\n"
+                  f"state-sha256={hashlib.sha256(self.state.read_bytes()).hexdigest()}\n"
+                  f"player-sha256={hashlib.sha256(self.player.read_bytes()).hexdigest()}\n").encode("ascii")
+            return body+b"receipt-sha256="+hashlib.sha256(body).hexdigest().encode("ascii")+b"\n"
+        encoded=frame();parsed=module["inspect_receipt"](encoded)
+        self.assertEqual(parsed["format"],2);self.assertEqual(parsed["kind"],"aligned-before")
+        self.assertIn("not ordinary completion",parsed["assessment"])
+        path=self.root/"resolution.last";path.write_bytes(encoded)
+        # Match only selected hashes; the optional receipt is not a completion proof.
+        output=audit(self.args(receipt=path))
+        self.assertNotIn("completion_receipt",output)
+        self.assertTrue(output["resolution_receipt"]["selected_state_sha256_matches"])
+        self.assertEqual(module["inspect_receipt"](frame(alignment="after"))["kind"],"aligned-after")
+        for bad in (frame(resolution=TX),frame(alignment="unknown"),encoded[:-1],b"x"*1025):
+            with self.assertRaises(AuditError):module["inspect_receipt"](bad)
+
     def test_receipt_pending_match_only_comparisons(self):
         path=self.root/"transfer-completion.last";pending=self.root/"transfer-intent.pending"
         pending.write_bytes(intent_frame())

@@ -62,9 +62,9 @@ final class RecoveryCompletionReceipt {
         return Files.notExists(file,LinkOption.NOFOLLOW_LINKS)?null:decode(read(file,MAX_BYTES));
     }
     static void requireMarker(Path dir,UUID storageMarker)throws IOException{
-        Receipt receipt=load(dir);
-        if(!Objects.equals(receipt==null?null:receipt.transaction(),storageMarker))
-            throw new IOException("Completion witness and storage marker disagree");
+        // A distinct resolved witness can bind the latest catalog marker,
+        // never establish ordinary completion of a subsequent transaction.
+        RecoveryReceiptEvidence.requireMarker(dir,storageMarker);
     }
     /** Preconditions: exclusive process/mutation guard, actual exact BEFORE/AFTER
      * evidence from both namespaces, verified durable state and player bytes.
@@ -79,7 +79,8 @@ final class RecoveryCompletionReceipt {
             throw new IOException("Previous completion and storage marker disagree");
         Path pending=dir.resolve(RecoveryIntentGate.PENDING_NAME),receipt=dir.resolve(NAME);
         if(intent.binding()!=null){
-            String actual=Files.notExists(receipt,LinkOption.NOFOLLOW_LINKS)?null:sha256(read(receipt,MAX_BYTES));
+            byte[] raw=RecoveryReceiptEvidence.readOptional(dir);
+            String actual=raw==null?null:sha256(raw);
             if(!Objects.equals(intent.binding().priorReceiptSha256(),actual))throw new IOException("Bound prior receipt bytes changed");
         }
         if(!MessageDigest.isEqual(exactIntent,RecoveryIntentJournal.encode(intent))
